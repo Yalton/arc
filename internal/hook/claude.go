@@ -30,6 +30,8 @@ type claudeBashResponse struct {
 type claudeToolInput struct {
 	FilePath     string `json:"file_path"`     // Write, Edit, MultiEdit
 	NotebookPath string `json:"notebook_path"` // NotebookEdit
+	Content      string `json:"content"`       // Write
+	NewString    string `json:"new_string"`    // Edit
 	Command      string `json:"command"`       // Bash
 }
 
@@ -58,12 +60,20 @@ func ClaudeEvent(payload []byte) (Event, string, error) {
 	}
 	ev := Event{SessionID: p.SessionID, Cwd: p.Cwd}
 	switch p.HookEventName {
+	case "SessionStart":
+		ev.Kind = SessionStart
 	case "PreToolUse":
 		switch p.ToolName {
 		case "Write", "Edit", "MultiEdit":
-			ev.Kind, ev.Paths = PreWrite, nonEmpty(p.ToolInput.FilePath)
+			c := p.ToolInput.Content
+			if c == "" {
+				c = p.ToolInput.NewString
+			}
+			ev.Kind, ev.Paths, ev.Content = PreWrite, nonEmpty(p.ToolInput.FilePath), c
 		case "NotebookEdit":
 			ev.Kind, ev.Paths = PreWrite, nonEmpty(p.ToolInput.NotebookPath)
+		case "Bash":
+			ev.Kind, ev.Command = PreShell, p.ToolInput.Command
 		}
 	case "PostToolUse":
 		if p.ToolName == "Bash" {

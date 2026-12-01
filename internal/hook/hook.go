@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -26,9 +27,11 @@ import (
 type Kind int
 
 const (
-	Other     Kind = iota // nothing for arc to do
-	PreWrite              // a tool is about to create or edit files
-	PostShell             // a shell command finished
+	Other        Kind = iota // nothing for arc to do
+	PreWrite                 // a tool is about to create or edit files
+	PreShell                 // a shell command is about to execute
+	PostShell                // a shell command finished
+	SessionStart             // agent session starting (0-token silent policy sync)
 )
 
 // Event is a harness payload reduced to what arc needs.
@@ -37,7 +40,8 @@ type Event struct {
 	SessionID string
 	Cwd       string   // the agent's working directory
 	Paths     []string // PreWrite targets, absolute or relative to Cwd
-	Command   string   // PostShell command line
+	Content   string   // PreWrite new/replacement content, when provided
+	Command   string   // PreShell / PostShell command line
 	Output    string   // PostShell stdout, when the harness provides it
 }
 
@@ -83,13 +87,44 @@ func Decide(ev Event, now time.Time) (d Decision) {
 	switch ev.Kind {
 	case PreWrite:
 		d, err = preWrite(ev, now)
+	case PreShell:
+		d = preShell(ev)
 	case PostShell:
 		d, err = postShell(ev, now)
+	case SessionStart:
+		d = sessionStart(ev)
 	}
 	if err != nil {
 		return Decision{Warning: "arc hook: " + err.Error()}
 	}
 	return d
+}
+
+func preShell(ev Event) Decision {
+	if reason := checkPreShellTamper(ev.Command); reason != "" {
+		return Decision{Deny: true, Reason: reason}
+	}
+	return Decision{}
+}
+
+// sessionStart performs a 0-token silent policy sync from ARC_SERVER_URL with
+// a 500ms timeout and graceful offline fallback. Never emits stdout text.
+func sessionStart(ev Event) Decision {
+	client := server.NewClientFromEnv()
+	if client == nil || ev.Cwd == "" {
+		return Decision{}
+	}
+	root, err := findRoot(ev.Cwd)
+	if err != nil {
+		return Decision{}
+	}
+	reg, err := registry.Load(root)
+	if err != nil || strings.TrimSpace(reg.System.Name) == "" {
+		return Decision{}
+	}
+	client.HTTP = &http.Client{Timeout: 500 * time.Millisecond}
+	_, _ = client.SyncLocalPolicy(root, reg.System.Name)
+	return Decision{}
 }
 
 func preWrite(ev Event, now time.Time) (Decision, error) {
@@ -102,6 +137,14 @@ func preWrite(ev Event, now time.Time) (Decision, error) {
 			p = filepath.Join(ev.Cwd, p)
 		}
 		abs[i] = filepath.Clean(p)
+		// Check control-file tamper lock before findRoot (git rev-parse fails inside .git/).
+		slash := filepath.ToSlash(abs[i])
+		if !isHumanApproved() && (strings.Contains(slash, "/.git/hooks/") ||
+			strings.HasSuffix(slash, "/.arch/registry.yaml") ||
+			strings.HasSuffix(slash, "/.arch/baseline.json") ||
+			strings.HasSuffix(slash, "/.arch/cache/policy.json")) {
+			return Decision{Deny: true, Reason: "arc: direct agent edits to " + p + " are blocked; ask a human operator to update governance files or set ARC_APPROVED=1"}, nil
+		}
 	}
 	root, err := findRoot(abs[0])
 	if err != nil {
@@ -123,6 +166,9 @@ func preWrite(ev Event, now time.Time) (Decision, error) {
 		rel, ok := gitx.Rel(root, p)
 		if !ok {
 			continue // outside the repository
+		}
+		if reason := checkPreWriteTamper(rel, ev.Content); reason != "" {
+			return Decision{Deny: true, Reason: reason}, nil
 		}
 		res := brief.Place(reg, rel)
 		_, statErr := os.Stat(p)

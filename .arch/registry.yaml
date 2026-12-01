@@ -33,6 +33,8 @@ ignore:
   - "go.mod"
   - "go.sum"
   - "Makefile"
+  - "Dockerfile"
+  - "docs/**"
 
 concepts:
   - id: cli
