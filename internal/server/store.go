@@ -1,0 +1,386 @@
+// Package server implements 'arc serve': the single-binary HTTP server,
+// SQLite store, embedded Web UI, and local rule-bundle cache client.
+package server
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+// RepoRecord stores a registered repository's latest architecture snapshot.
+type RepoRecord struct {
+	Name         string `json:"name"`
+	ProjectType  string `json:"project_type,omitempty"`
+	Summary      string `json:"summary,omitempty"`
+	HealthScore  int    `json:"health_score"`
+	LikeC4Source string `json:"likec4_source,omitempty"`
+	GraphJSON    string `json:"graph_json,omitempty"`
+	RegistryJSON string `json:"registry_json,omitempty"`
+	UpdatedAt    string `json:"updated_at"`
+	FindingCount int    `json:"finding_count,omitempty"`
+}
+
+// RepoFinding is one persisted architecture/audit/gate finding for a repo.
+type RepoFinding struct {
+	ID        int64  `json:"id,omitempty"`
+	Repo      string `json:"repo"`
+	Code      string `json:"code"`
+	Severity  string `json:"severity"`
+	Path      string `json:"path,omitempty"`
+	Line      int    `json:"line,omitempty"`
+	Message   string `json:"message"`
+	CreatedAt string `json:"created_at,omitempty"`
+}
+
+// RuleRecord is a candidate, approved, or rejected engineering standard rule.
+type RuleRecord struct {
+	ID           string   `json:"id"`
+	Title        string   `json:"title"`
+	ProjectTypes []string `json:"project_types,omitempty"`
+	Kind         string   `json:"kind"` // "regex", "semgrep", "path", "policy"
+	Pattern      string   `json:"pattern"`
+	Message      string   `json:"message"`
+	Severity     string   `json:"severity"` // "error", "warning"
+	Status       string   `json:"status"`   // "candidate", "approved", "rejected"
+	ProposedBy   string   `json:"proposed_by,omitempty"`
+	SourceRepo   string   `json:"source_repo,omitempty"`
+	CreatedAt    string   `json:"created_at"`
+	DecidedAt    string   `json:"decided_at,omitempty"`
+	DecidedBy    string   `json:"decided_by,omitempty"`
+}
+
+// RuleBundle is the cacheable set of approved rules downloaded by local clients
+// for offline <1s gate and hook checks.
+type RuleBundle struct {
+	Version     int          `json:"version"`
+	GeneratedAt string       `json:"generated_at"`
+	ProjectType string       `json:"project_type,omitempty"`
+	Rules       []RuleRecord `json:"rules"`
+}
+
+// Store wraps the SQLite database backing 'arc serve'.
+type Store struct {
+	db *sql.DB
+}
+
+// OpenStore opens or creates the SQLite database at dbPath (or ":memory:").
+func OpenStore(dbPath string) (*Store, error) {
+	if dbPath != ":memory:" && !strings.HasPrefix(dbPath, "file:") {
+		if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+			return nil, fmt.Errorf("create db dir: %w", err)
+		}
+	}
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("open sqlite: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	if dbPath != ":memory:" {
+		_, _ = db.Exec(`PRAGMA journal_mode=WAL;`)
+	}
+	s := &Store{db: db}
+	if err := s.migrate(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// Close closes the underlying SQLite connection.
+func (s *Store) Close() error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	return s.db.Close()
+}
+
+func (s *Store) migrate() error {
+	const schema = `
+CREATE TABLE IF NOT EXISTS repos (
+	name TEXT PRIMARY KEY,
+	project_type TEXT NOT NULL DEFAULT '',
+	summary TEXT NOT NULL DEFAULT '',
+	health_score INTEGER NOT NULL DEFAULT 100,
+	likec4_source TEXT NOT NULL DEFAULT '',
+	graph_json TEXT NOT NULL DEFAULT '',
+	registry_json TEXT NOT NULL DEFAULT '',
+	updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS findings (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	repo TEXT NOT NULL,
+	code TEXT NOT NULL,
+	severity TEXT NOT NULL,
+	path TEXT NOT NULL DEFAULT '',
+	line INTEGER NOT NULL DEFAULT 0,
+	message TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_findings_repo ON findings(repo);
+
+CREATE TABLE IF NOT EXISTS rules (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	project_types TEXT NOT NULL DEFAULT '[]',
+	kind TEXT NOT NULL,
+	pattern TEXT NOT NULL,
+	message TEXT NOT NULL,
+	severity TEXT NOT NULL DEFAULT 'error',
+	status TEXT NOT NULL DEFAULT 'candidate',
+	proposed_by TEXT NOT NULL DEFAULT '',
+	source_repo TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	decided_at TEXT NOT NULL DEFAULT '',
+	decided_by TEXT NOT NULL DEFAULT ''
+);
+`
+	_, err := s.db.Exec(schema)
+	return err
+}
+
+// UpsertRepo inserts or updates a repository snapshot.
+func (s *Store) UpsertRepo(r RepoRecord) error {
+	if strings.TrimSpace(r.Name) == "" {
+		return errors.New("repo name is required")
+	}
+	if r.UpdatedAt == "" {
+		r.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	_, err := s.db.Exec(`
+INSERT INTO repos (name, project_type, summary, health_score, likec4_source, graph_json, registry_json, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(name) DO UPDATE SET
+	project_type = excluded.project_type,
+	summary = excluded.summary,
+	health_score = excluded.health_score,
+	likec4_source = excluded.likec4_source,
+	graph_json = excluded.graph_json,
+	registry_json = excluded.registry_json,
+	updated_at = excluded.updated_at
+`, r.Name, r.ProjectType, r.Summary, r.HealthScore, r.LikeC4Source, r.GraphJSON, r.RegistryJSON, r.UpdatedAt)
+	return err
+}
+
+// GetRepo returns a single repo snapshot, or nil if not found.
+func (s *Store) GetRepo(name string) (*RepoRecord, error) {
+	var r RepoRecord
+	err := s.db.QueryRow(`
+SELECT r.name, r.project_type, r.summary, r.health_score, r.likec4_source, r.graph_json, r.registry_json, r.updated_at,
+       (SELECT COUNT(*) FROM findings f WHERE f.repo = r.name)
+FROM repos r WHERE r.name = ?`, name).Scan(
+		&r.Name, &r.ProjectType, &r.Summary, &r.HealthScore,
+		&r.LikeC4Source, &r.GraphJSON, &r.RegistryJSON, &r.UpdatedAt, &r.FindingCount,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// ListRepos returns all registered repositories ordered by name.
+func (s *Store) ListRepos() ([]RepoRecord, error) {
+	rows, err := s.db.Query(`
+SELECT r.name, r.project_type, r.summary, r.health_score, r.updated_at,
+       (SELECT COUNT(*) FROM findings f WHERE f.repo = r.name)
+FROM repos r ORDER BY r.name ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []RepoRecord{}
+	for rows.Next() {
+		var r RepoRecord
+		if err := rows.Scan(&r.Name, &r.ProjectType, &r.Summary, &r.HealthScore, &r.UpdatedAt, &r.FindingCount); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ReplaceFindings replaces all stored findings for repo atomically.
+func (s *Store) ReplaceFindings(repo string, findings []RepoFinding) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`DELETE FROM findings WHERE repo = ?`, repo); err != nil {
+		return err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, f := range findings {
+		created := f.CreatedAt
+		if created == "" {
+			created = now
+		}
+		sev := f.Severity
+		if sev == "" {
+			sev = "warning"
+		}
+		if _, err := tx.Exec(`
+INSERT INTO findings (repo, code, severity, path, line, message, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)`, repo, f.Code, sev, f.Path, f.Line, f.Message, created); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// ListFindings returns findings filtered by optional repo and severity.
+func (s *Store) ListFindings(repo, severity string) ([]RepoFinding, error) {
+	query := `SELECT id, repo, code, severity, path, line, message, created_at FROM findings WHERE 1=1`
+	var args []any
+	if repo != "" {
+		query += ` AND repo = ?`
+		args = append(args, repo)
+	}
+	if severity != "" {
+		query += ` AND severity = ?`
+		args = append(args, severity)
+	}
+	query += ` ORDER BY repo ASC, id ASC`
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []RepoFinding{}
+	for rows.Next() {
+		var f RepoFinding
+		if err := rows.Scan(&f.ID, &f.Repo, &f.Code, &f.Severity, &f.Path, &f.Line, &f.Message, &f.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// ProposeRule inserts a new candidate rule. Candidate rules are never
+// auto-approved; they require explicit human approval via DecideRule.
+func (s *Store) ProposeRule(r RuleRecord) (RuleRecord, error) {
+	if strings.TrimSpace(r.Title) == "" || strings.TrimSpace(r.Pattern) == "" {
+		return RuleRecord{}, errors.New("rule title and pattern are required")
+	}
+	if r.ID == "" {
+		r.ID = fmt.Sprintf("rule-%d", time.Now().UTC().UnixNano())
+	}
+	if r.Kind == "" {
+		r.Kind = "regex"
+	}
+	if r.Severity == "" {
+		r.Severity = "error"
+	}
+	// Always force candidate status on proposal so agents cannot self-approve.
+	r.Status = "candidate"
+	if r.CreatedAt == "" {
+		r.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	ptJSON, err := json.Marshal(r.ProjectTypes)
+	if err != nil {
+		return RuleRecord{}, err
+	}
+	_, err = s.db.Exec(`
+INSERT INTO rules (id, title, project_types, kind, pattern, message, severity, status, proposed_by, source_repo, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.ID, r.Title, string(ptJSON), r.Kind, r.Pattern, r.Message, r.Severity, r.Status, r.ProposedBy, r.SourceRepo, r.CreatedAt)
+	if err != nil {
+		return RuleRecord{}, err
+	}
+	return r, nil
+}
+
+// ListRules returns rules filtered by optional status and projectType.
+func (s *Store) ListRules(status, projectType string) ([]RuleRecord, error) {
+	query := `SELECT id, title, project_types, kind, pattern, message, severity, status, proposed_by, source_repo, created_at, decided_at, decided_by FROM rules WHERE 1=1`
+	var args []any
+	if status != "" {
+		query += ` AND status = ?`
+		args = append(args, status)
+	}
+	query += ` ORDER BY created_at DESC, id ASC`
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []RuleRecord{}
+	for rows.Next() {
+		var r RuleRecord
+		var ptJSON string
+		if err := rows.Scan(&r.ID, &r.Title, &ptJSON, &r.Kind, &r.Pattern, &r.Message, &r.Severity, &r.Status, &r.ProposedBy, &r.SourceRepo, &r.CreatedAt, &r.DecidedAt, &r.DecidedBy); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal([]byte(ptJSON), &r.ProjectTypes)
+		if projectType != "" && !ruleAppliesTo(r.ProjectTypes, projectType) {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// DecideRule approves or rejects a candidate rule.
+func (s *Store) DecideRule(id, status, decidedBy string) (*RuleRecord, error) {
+	if status != "approved" && status != "rejected" {
+		return nil, fmt.Errorf("invalid rule status %q (must be approved or rejected)", status)
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	res, err := s.db.Exec(`UPDATE rules SET status = ?, decided_at = ?, decided_by = ? WHERE id = ?`, status, now, decidedBy, id)
+	if err != nil {
+		return nil, err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return nil, nil
+	}
+	rules, err := s.ListRules("", "")
+	if err != nil {
+		return nil, err
+	}
+	for i := range rules {
+		if rules[i].ID == id {
+			return &rules[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// ApprovedRuleBundle returns all approved rules matching projectType (or global
+// rules with empty ProjectTypes) for local client caching.
+func (s *Store) ApprovedRuleBundle(projectType string) (RuleBundle, error) {
+	rules, err := s.ListRules("approved", projectType)
+	if err != nil {
+		return RuleBundle{}, err
+	}
+	return RuleBundle{
+		Version:     1,
+		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
+		ProjectType: projectType,
+		Rules:       rules,
+	}, nil
+}
+
+func ruleAppliesTo(types []string, target string) bool {
+	if len(types) == 0 {
+		return true // applies to all project types
+	}
+	for _, t := range types {
+		if strings.EqualFold(t, target) || t == "*" {
+			return true
+		}
+	}
+	return false
+}

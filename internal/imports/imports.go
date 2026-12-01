@@ -43,10 +43,17 @@ func Imports(root string, files []string) (map[string][]Import, error) {
 // it to judge staged content). Resolution still looks at the working tree.
 func ImportsWith(root string, files []string, read ReadFunc) (map[string][]Import, error) {
 	out := map[string][]Import{}
-	var goFiles []string
+	var (
+		goFiles    []string
+		csIndex    map[string][]string
+		gdClasses  map[string]string
+		gdRoot     string
+		gdIndexed  bool
+	)
 	for _, f := range files {
+		ext := strings.ToLower(path.Ext(f))
 		var parse func(root, file string, data []byte) []Import
-		switch strings.ToLower(path.Ext(f)) {
+		switch ext {
 		case ".go":
 			goFiles = append(goFiles, f)
 			continue
@@ -54,6 +61,21 @@ func ImportsWith(root string, files []string, read ReadFunc) (map[string][]Impor
 			parse = pythonImports
 		case ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts":
 			parse = jsImports
+		case ".cs":
+			if csIndex == nil {
+				csIndex = buildCSharpNamespaceIndex(root)
+			}
+			parse = func(r, file string, data []byte) []Import {
+				return csharpImports(r, file, data, csIndex)
+			}
+		case ".gd":
+			if !gdIndexed {
+				gdClasses, gdRoot = buildGDIndex(root)
+				gdIndexed = true
+			}
+			parse = func(r, file string, data []byte) []Import {
+				return gdscriptImports(r, file, data, gdClasses, gdRoot)
+			}
 		default:
 			continue
 		}

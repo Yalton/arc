@@ -27,7 +27,8 @@ type Options struct {
 	CI string // "github" or "gitea" ("none" or ""): write a CI workflow running arc gate (ci.go)
 	// CIDetected marks CI as chosen by detection rather than requested: an
 	// existing workflow arc does not manage is then a notice, not an error.
-	CIDetected bool
+	CIDetected  bool
+	ProjectType string // optional canonical .fleet.json project type (profiles.go)
 }
 
 // Result lists what Run did. Paths are repo-relative and slash-separated
@@ -55,6 +56,9 @@ func Run(root string, opts Options) (*Result, error) {
 		opts.CI = ""
 	}
 	if err := checkCI(opts.CI); err != nil {
+		return res, err
+	}
+	if err := ensureFleetProfile(root, opts.ProjectType, res); err != nil {
 		return res, err
 	}
 	reg, err := ensureRegistry(root, opts, res)

@@ -13,10 +13,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bmatcuk/doublestar/v4"
+
 	"github.com/Yalton/arc/internal/beads"
 	"github.com/Yalton/arc/internal/brief"
 	"github.com/Yalton/arc/internal/gitx"
 	"github.com/Yalton/arc/internal/registry"
+	"github.com/Yalton/arc/internal/server"
 	"github.com/Yalton/arc/internal/symbols"
 )
 
@@ -53,6 +56,20 @@ type Decision struct {
 
 // cacheDir holds per-session hook state (gitignored by arc init).
 const cacheDir = ".arch/cache"
+
+// activeTileContracts loads tile contracts for active/claimed beads in root.
+// Replaced in tests.
+var activeTileContracts = func(root string) ([]beads.TileContract, error) {
+	if !beads.HasWorkspace(root) {
+		return nil, nil
+	}
+	c, _ := beads.Open(root)
+	if c == nil {
+		return nil, nil
+	}
+	c.Timeout = 2 * time.Second
+	return beads.ActiveTileContracts(c)
+}
 
 // Decide answers ev. It never fails: any internal error yields an allow
 // with a warning, so a broken arc install never blocks an agent.
@@ -98,6 +115,9 @@ func preWrite(ev Event, now time.Time) (Decision, error) {
 		return Decision{}, err
 	}
 
+	tiles, _ := activeTileContracts(root)
+	bundle, _ := server.LoadCachedRuleBundle(root)
+
 	var concepts, created, newPaths []string
 	for _, p := range abs {
 		rel, ok := gitx.Rel(root, p)
@@ -107,10 +127,28 @@ func preWrite(ev Event, now time.Time) (Decision, error) {
 		res := brief.Place(reg, rel)
 		_, statErr := os.Stat(p)
 		isNew := errors.Is(statErr, os.ErrNotExist)
-		switch res.Status {
-		case brief.StatusModule:
+		if res.Status == brief.StatusModule {
 			m, _ := reg.ModuleOf(rel)
 			return Decision{Deny: true, Reason: m.EditDenial(rel)}, nil
+		}
+		if v := beads.CheckContracts(tiles, rel); v != nil {
+			return Decision{Deny: true, Reason: "arc: " + v.Message}, nil
+		}
+		if bundle != nil {
+			for _, r := range bundle.Rules {
+				if r.Status != "approved" || r.Kind != "path" || r.Severity == "warning" {
+					continue
+				}
+				if matched, err := doublestar.PathMatch(r.Pattern, rel); err == nil && matched {
+					msg := r.Message
+					if msg == "" {
+						msg = fmt.Sprintf("blocked by approved rule %q (%s)", r.Title, r.ID)
+					}
+					return Decision{Deny: true, Reason: "arc: " + msg}, nil
+				}
+			}
+		}
+		switch res.Status {
 		case brief.StatusUnowned:
 			if isNew {
 				return Decision{Deny: true, Reason: "arc: " + brief.PlaceMessage(res) +

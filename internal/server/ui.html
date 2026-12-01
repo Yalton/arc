@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arc — Architecture &amp; Standards</title>
+<style>
+  :root {
+    --bg: #0f1117; --surface: #181c25; --border: #282e3d;
+    --text: #e6ebf5; --muted: #8b95ab; --accent: #6aa9ff;
+    --ok: #3dd68c; --warn: #f5b942; --err: #f06565;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: 0.02em; }
+  header .meta { font-size: 13px; color: var(--muted); }
+  main { max-width: 1120px; margin: 24px auto; padding: 0 24px 48px; display: grid; gap: 24px; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; }
+  h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .score-ok { background: rgba(61,214,140,.15); color: var(--ok); }
+  .score-warn { background: rgba(245,185,66,.15); color: var(--warn); }
+  .score-err { background: rgba(240,101,101,.15); color: var(--err); }
+  .tag { background: #232938; color: var(--muted); padding: 2px 6px; border-radius: 4px; font-size: 12px; font-family: ui-monospace, monospace; }
+  button { cursor: pointer; border: 1px solid var(--border); background: #222836; color: var(--text); padding: 5px 10px; border-radius: 6px; font-size: 12px; }
+  button:hover { border-color: var(--accent); }
+  button.approve { background: rgba(61,214,140,.16); border-color: rgba(61,214,140,.4); color: var(--ok); }
+  button.reject { background: rgba(240,101,101,.14); border-color: rgba(240,101,101,.4); color: var(--err); }
+  pre { background: #0c0e14; border: 1px solid var(--border); border-radius: 6px; padding: 12px; overflow: auto; font-size: 12px; max-height: 360px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  .actions { display: flex; gap: 6px; }
+  #drawer { display: none; }
+  #drawer.open { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Arc Daemon</h1>
+  <div class="meta">MCP endpoint: <code>/mcp</code> &middot; <a href="/healthz" style="color:var(--accent)">/healthz</a></div>
+</header>
+<main>
+  <section>
+    <h2>Registered Repositories <button onclick="loadAll()">Refresh</button></h2>
+    <div id="repos"></div>
+  </section>
+
+  <section id="drawer">
+    <h2><span id="drawer-title">Repository Architecture</span> <button onclick="closeDrawer()">Close</button></h2>
+    <div id="drawer-body"></div>
+  </section>
+
+  <section>
+    <h2>Candidate Rule Approval Queue</h2>
+    <div id="candidates"></div>
+  </section>
+
+  <section>
+    <h2>Approved Standards Rules</h2>
+    <div id="approved"></div>
+  </section>
+</main>
+<script>
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+function scoreClass(s) {
+  if (s >= 85) return 'score-ok';
+  if (s >= 60) return 'score-warn';
+  return 'score-err';
+}
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+async function loadAll() {
+  const [repos, candidates, approved] = await Promise.all([
+    api('/api/repos'),
+    api('/api/rules?status=candidate'),
+    api('/api/rules?status=approved')
+  ]);
+  renderRepos(repos.repos || []);
+  renderRules('candidates', candidates.rules || [], true);
+  renderRules('approved', approved.rules || [], false);
+}
+function renderRepos(list) {
+  const el = document.getElementById('repos');
+  if (!list.length) { el.innerHTML = '<div class="empty">No repositories synced yet. Run <code>arc sync</code> in a repo.</div>'; return; }
+  el.innerHTML = '<table><thead><tr><th>Repository</th><th>Type</th><th>Health</th><th>Findings</th><th>Updated</th><th></th></tr></thead><tbody>' +
+    list.map(r => `<tr>
+      <td><strong>${esc(r.name)}</strong><div style="color:var(--muted);font-size:12px">${esc(r.summary)}</div></td>
+      <td><span class="tag">${esc(r.project_type || 'unspecified')}</span></td>
+      <td><span class="badge ${scoreClass(r.health_score)}">${r.health_score}</span></td>
+      <td>${r.finding_count || 0}</td>
+      <td style="color:var(--muted);font-size:12px">${esc(r.updated_at)}</td>
+      <td class="actions">
+        <button onclick="viewRepo('${esc(r.name)}')">Inspect</button>
+        <a href="/api/repos/${encodeURIComponent(r.name)}/embed" target="_blank"><button>Embed</button></a>
+      </td>
+    </tr>`).join('') + '</tbody></table>';
+}
+async function viewRepo(name) {
+  const [repo, findings] = await Promise.all([
+    api('/api/repos/' + encodeURIComponent(name)),
+    api('/api/repos/' + encodeURIComponent(name) + '/findings')
+  ]);
+  document.getElementById('drawer-title').textContent = name + ' — Architecture & Findings';
+  const flist = (findings.findings || []).map(f =>
+    `<li><span class="tag">${esc(f.code)}</span> <strong>${esc(f.severity)}</strong> ${esc(f.path ? f.path + ': ' : '')}${esc(f.message)}</li>`
+  ).join('') || '<li class="empty">No findings.</li>';
+  document.getElementById('drawer-body').innerHTML =
+    `<h3>Findings</h3><ul>${flist}</ul>` +
+    `<h3>LikeC4 Source</h3><pre>${esc(repo.likec4_source || '(not synced)')}</pre>`;
+  document.getElementById('drawer').classList.add('open');
+}
+function closeDrawer() { document.getElementById('drawer').classList.remove('open'); }
+function renderRules(targetId, list, actionable) {
+  const el = document.getElementById(targetId);
+  if (!list.length) { el.innerHTML = '<div class="empty">None.</div>'; return; }
+  el.innerHTML = '<table><thead><tr><th>Rule</th><th>Kind / Pattern</th><th>Types</th><th>Source</th>' + (actionable ? '<th>Decision</th>' : '') + '</tr></thead><tbody>' +
+    list.map(r => `<tr>
+      <td><strong>${esc(r.title)}</strong><div style="color:var(--muted);font-size:12px">${esc(r.message)}</div></td>
+      <td><span class="tag">${esc(r.kind)}</span> <code>${esc(r.pattern)}</code></td>
+      <td>${(r.project_types && r.project_types.length ? r.project_types : ['all']).map(t => `<span class="tag">${esc(t)}</span>`).join(' ')}</td>
+      <td style="color:var(--muted);font-size:12px">${esc(r.source_repo || '')} ${esc(r.proposed_by ? '(' + r.proposed_by + ')' : '')}</td>
+      ${actionable ? `<td class="actions">
+        <button class="approve" onclick="decideRule('${esc(r.id)}','approve')">Approve</button>
+        <button class="reject" onclick="decideRule('${esc(r.id)}','reject')">Reject</button>
+      </td>` : ''}
+    </tr>`).join('') + '</tbody></table>';
+}
+async function decideRule(id, action) {
+  await api(`/api/rules/${encodeURIComponent(id)}/${action}`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({decided_by: 'web-ui'}) });
+  loadAll();
+}
+loadAll();
+</script>
+</body>
+</html>

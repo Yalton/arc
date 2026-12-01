@@ -1,0 +1,323 @@
+package server
+
+import (
+	"crypto/subtle"
+	_ "embed"
+	"encoding/json"
+	"html"
+	"io"
+	"net/http"
+	"strings"
+)
+
+//go:embed ui.html
+var uiHTML []byte
+
+// Config configures the HTTP server for 'arc serve'.
+type Config struct {
+	Store      *Store
+	MCPHandler http.Handler
+	Token      string // optional bearer token; empty disables auth (localhost mode)
+	Version    string
+}
+
+// Server serves Arc's Web UI, REST API, embeddable architecture views, and MCP endpoint.
+type Server struct {
+	cfg Config
+	mux *http.ServeMux
+}
+
+// New constructs a Server ready to mount on net/http.
+func New(cfg Config) *Server {
+	if cfg.Version == "" {
+		cfg.Version = "dev"
+	}
+	s := &Server{cfg: cfg, mux: http.NewServeMux()}
+	s.routes()
+	return s
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mux.ServeHTTP(w, r)
+}
+
+func (s *Server) routes() {
+	s.mux.HandleFunc("/healthz", s.handleHealthz)
+	s.mux.HandleFunc("/", s.handleUI)
+	if s.cfg.MCPHandler != nil {
+		s.mux.Handle("/mcp", s.requireAuth(s.cfg.MCPHandler))
+	}
+	s.mux.Handle("/api/repos", s.requireAuth(http.HandlerFunc(s.handleRepos)))
+	s.mux.Handle("/api/repos/", s.requireAuth(http.HandlerFunc(s.handleRepoSub)))
+	s.mux.Handle("/api/rules", s.requireAuth(http.HandlerFunc(s.handleRules)))
+	s.mux.Handle("/api/rules/", s.requireAuth(http.HandlerFunc(s.handleRuleSub)))
+	s.mux.Handle("/api/bundle", s.requireAuth(http.HandlerFunc(s.handleBundle)))
+}
+
+func (s *Server) requireAuth(next http.Handler) http.Handler {
+	if s.cfg.Token == "" {
+		return next
+	}
+	want := "Bearer " + s.cfg.Token
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := r.Header.Get("Authorization")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": s.cfg.Version})
+}
+
+func (s *Server) handleUI(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(uiHTML)
+}
+
+func (s *Server) handleRepos(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	repos, err := s.cfg.Store.ListRepos()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"repos": repos})
+}
+
+func (s *Server) handleRepoSub(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/api/repos/")
+	parts := strings.Split(strings.Trim(rest, "/"), "/")
+	if len(parts) == 0 || parts[0] == "" {
+		http.NotFound(w, r)
+		return
+	}
+	name := parts[0]
+	action := ""
+	if len(parts) > 1 {
+		action = parts[1]
+	}
+
+	switch action {
+	case "":
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		repo, err := s.cfg.Store.GetRepo(name)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if repo == nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "repo not found"})
+			return
+		}
+		writeJSON(w, http.StatusOK, repo)
+	case "snapshot":
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		var req SnapshotRequest
+		if err := json.Unmarshal(body, &req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
+			return
+		}
+		req.Name = name
+		if err := s.cfg.Store.UpsertRepo(RepoRecord{
+			Name:         req.Name,
+			ProjectType:  req.ProjectType,
+			Summary:      req.Summary,
+			HealthScore:  req.HealthScore,
+			LikeC4Source: req.LikeC4Source,
+			GraphJSON:    req.GraphJSON,
+			RegistryJSON: req.RegistryJSON,
+		}); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if req.Findings != nil {
+			if err := s.cfg.Store.ReplaceFindings(req.Name, req.Findings); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "repo": req.Name})
+	case "findings":
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		findings, err := s.cfg.Store.ListFindings(name, r.URL.Query().Get("severity"))
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"repo": name, "findings": findings})
+	case "embed":
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		s.handleEmbed(w, name)
+	case "graph":
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		repo, err := s.cfg.Store.GetRepo(name)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if repo == nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "repo not found"})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if repo.GraphJSON == "" {
+			_, _ = w.Write([]byte(`{"nodes":[],"edges":[],"findings":[]}`))
+			return
+		}
+		_, _ = w.Write([]byte(repo.GraphJSON))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *Server) handleEmbed(w http.ResponseWriter, name string) {
+	repo, err := s.cfg.Store.GetRepo(name)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if repo == nil {
+		http.NotFound(w, nil)
+		return
+	}
+	findings, _ := s.cfg.Store.ListFindings(name, "")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	var b strings.Builder
+	b.WriteString("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>")
+	b.WriteString(html.EscapeString(repo.Name))
+	b.WriteString(" — Arc Architecture</title><style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#0f1117;color:#e6ebf5}pre{background:#181c25;border:1px solid #282e3d;padding:12px;border-radius:8px;overflow:auto;font-size:12px}.meta{color:#8b95ab;font-size:13px;margin-bottom:12px}</style></head><body>")
+	b.WriteString("<h2>" + html.EscapeString(repo.Name) + "</h2>")
+	b.WriteString(`<div class="meta">Type: ` + html.EscapeString(repo.ProjectType) + ` &middot; Health: ` + html.EscapeString(itoa(repo.HealthScore)) + ` &middot; Findings: ` + html.EscapeString(itoa(len(findings))) + `</div>`)
+	b.WriteString("<pre>" + html.EscapeString(repo.LikeC4Source) + "</pre>")
+	b.WriteString("</body></html>")
+	_, _ = w.Write([]byte(b.String()))
+}
+
+func (s *Server) handleRules(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		status := r.URL.Query().Get("status")
+		pt := r.URL.Query().Get("project_type")
+		rules, err := s.cfg.Store.ListRules(status, pt)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"rules": rules})
+	case http.MethodPost:
+		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		var req RuleRecord
+		if err := json.Unmarshal(body, &req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
+			return
+		}
+		created, err := s.cfg.Store.ProposeRule(req)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusCreated, created)
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (s *Server) handleRuleSub(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	rest := strings.TrimPrefix(r.URL.Path, "/api/rules/")
+	parts := strings.Split(strings.Trim(rest, "/"), "/")
+	if len(parts) != 2 {
+		http.NotFound(w, r)
+		return
+	}
+	id, action := parts[0], parts[1]
+	status := ""
+	switch action {
+	case "approve":
+		status = "approved"
+	case "reject":
+		status = "rejected"
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	var payload struct {
+		DecidedBy string `json:"decided_by"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&payload)
+	if payload.DecidedBy == "" {
+		payload.DecidedBy = "human"
+	}
+	updated, err := s.cfg.Store.DecideRule(id, status, payload.DecidedBy)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if updated == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "rule not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *Server) handleBundle(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	bundle, err := s.cfg.Store.ApprovedRuleBundle(r.URL.Query().Get("project_type"))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, bundle)
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func itoa(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}

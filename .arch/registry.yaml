@@ -14,12 +14,6 @@ non_goals:
   - id: no-model-calls
     text: arc never invokes an LLM or agent CLI; judgment is left to the caller.
     keywords: [llm, model call, openai, anthropic api, agent cli]
-  - id: no-server
-    text: No daemon, server or web UI; arc is one static binary.
-    keywords: [daemon, server, web ui, dashboard]
-  - id: no-custom-analysis
-    text: No custom dead-code or call-graph analysis; external tools are wrapped.
-    keywords: [call graph, dead code analysis]
 
 ignore:
   - "**/*_test.go"
@@ -27,6 +21,7 @@ ignore:
   - "*.md"
   - ".arch/**"
   - ".beads/**"
+  - ".worktrees/**"
   - ".claude/**"
   - ".codex/**"
   - ".cursor/**"
@@ -85,9 +80,9 @@ concepts:
 
   - id: imports
     name: Import extraction
-    summary: Imports of Go, Python and TS/JS files resolved to repository paths, for the boundaries check.
+    summary: Imports of Go, Python, TS/JS, C# and GDScript files resolved to repository paths, for the boundaries check and graph audits.
     paths: ["internal/imports/**"]
-    aliases: [import, boundary, go list, require]
+    aliases: [import, boundary, go list, require, csharp, gdscript]
     reason: Boundary enforcement needs per-language import resolution kept apart from the checks that judge it.
     rules:
       - Go resolves through go list with network and toolchain downloads off; Python and TS/JS parse import lines.
@@ -104,9 +99,9 @@ concepts:
 
   - id: symbols
     name: Symbols
-    summary: Exported symbols per file and concept (Go via go/parser, Python and TS/JS by line scanning), shown as what a concept provides, and arc find's ranked search over them and the registry.
+    summary: Exported symbols per file and concept (Go via go/parser, Python, TS/JS, C# and GDScript by line scanning), shown as what a concept provides, and arc find's ranked search over them and the registry.
     paths: ["internal/symbols/**"]
-    aliases: [symbol, provides, exported, api, find, search]
+    aliases: [symbol, provides, exported, api, find, search, csharp, gdscript]
     reason: Agents rebuild code mostly because they do not know it exists; one extractor feeds brief, hook, find and triage.
     rules:
       - Deterministic and read-only; never fail on unparseable source, keep what was read.
@@ -134,9 +129,11 @@ concepts:
 
   - id: beads
     name: Beads integration
-    summary: bd CLI wrapper and bead triage against the registry; optional, skipped when bd or a workspace is missing.
+    summary: bd CLI wrapper, bead triage against the registry, and active bead tile-contract enforcement; optional, skipped when bd or a workspace is missing.
     paths: ["internal/beads/**"]
-    aliases: [bead, bd, triage, label, note]
+    aliases: [bead, bd, triage, label, note, tile, allowed_paths, read_only_interfaces]
+    env:
+      - ARC_BEAD_ID # optional active bead id to scope tile-contract enforcement (internal/beads/tile.go)
     reason: Beads is reached only through the bd CLI (SPEC principle 4); one wrapper keeps that rule and the triage logic in one place.
     rules:
       - Run bd as a subprocess with a timeout; never open the beads database.
@@ -144,13 +141,37 @@ concepts:
 
   - id: audit
     name: Audit
-    summary: arc audit — deterministic drift report from registry and git history, the architect prompt around it, and filing consolidation beads.
+    summary: arc audit — deterministic drift report, LikeC4 architecture sync, and graph audits (cycles, hubs, layers, dead modules).
     paths: ["internal/audit/**"]
-    aliases: [drift, report, architect, prompt, hotspot, consolidation]
-    reason: Drift is judged by an architect agent the caller runs (SPEC principle 1); arc only gathers the facts reproducibly and prints the prompt.
+    aliases: [drift, report, architect, prompt, hotspot, consolidation, likec4, graph, cycles, hubs]
+    reason: Drift and graph structure are gathered deterministically (SPEC principle 1); arc never calls a model.
     rules:
       - Never call a model; --prompt prints text for the caller to run.
       - Output depends only on repository state, the window and the clock passed in; findings never fail the command.
+
+  - id: server
+    name: Server daemon
+    summary: arc serve — single-binary local/remote HTTP server, SQLite store, embedded Web UI, and offline rule-bundle cache client.
+    paths: ["internal/server/**"]
+    storage: [repos, findings, rules]
+    aliases: [serve, daemon, sqlite, ui, bundle, snapshot, rules]
+    env:
+      - ARC_SERVER_URL # optional remote arc serve URL for sync and rule-bundle fetches (internal/server/client.go)
+      - ARC_SERVER_TOKEN # optional bearer token for arc serve auth (cmd/arc/serve.go, internal/server/client.go)
+      - XDG_DATA_HOME # default location for SQLite database (cmd/arc/serve.go)
+    reason: One lightweight single-binary daemon serves local or central architecture graphs and human-approved rules without bespoke wiring.
+    rules:
+      - Keep zero bespoke host or homelab names in code or UI.
+      - Candidate rules never enforce until explicitly human-approved.
+
+  - id: mcp
+    name: MCP server
+    summary: Streamable HTTP and stdio JSON-RPC 2.0 MCP tools backed by the server store.
+    paths: ["internal/mcp/**"]
+    aliases: [mcp, rpc, tools, streamable]
+    reason: Exposes architecture graphs, tile suggestions, findings, standards, and rule proposals to any MCP-compatible agent harness.
+    rules:
+      - Never call a model; every tool is deterministic over stored snapshots and rules.
 
 limits:
   file_lines: 1000

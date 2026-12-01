@@ -14,8 +14,6 @@ the section.
 ### Non-goals
 
 - **no-model-calls**: arc never invokes an LLM or agent CLI; judgment is left to the caller.
-- **no-server**: No daemon, server or web UI; arc is one static binary.
-- **no-custom-analysis**: No custom dead-code or call-graph analysis; external tools are wrapped.
 
 ### Concepts
 
@@ -25,11 +23,13 @@ the section.
 | registry (Registry) | `internal/registry/**` |  |  | Schema, load, validation, glob ownership and rendering of .arch/registry.yaml. *Why:* The registry is the single source of truth; every command reads it through one loader and validator. |
 | gitx (Git access) | `internal/gitx/**` |  |  | Repository root, file lists and change sets, by shelling out to git. *Why:* All git access in one place, shelling out instead of a git library (SPEC principle 5). |
 | gate (Gate) | `internal/gate/**` |  |  | Deterministic checks over a change set for pre-commit and CI, one file per check. *Why:* The enforcement point for pre-commit and CI; checks share one change-set model. |
-| imports (Import extraction) | `internal/imports/**` |  |  | Imports of Go, Python and TS/JS files resolved to repository paths, for the boundaries check. *Why:* Boundary enforcement needs per-language import resolution kept apart from the checks that judge it. |
+| imports (Import extraction) | `internal/imports/**` |  |  | Imports of Go, Python, TS/JS, C# and GDScript files resolved to repository paths, for the boundaries check and graph audits. *Why:* Boundary enforcement needs per-language import resolution kept apart from the checks that judge it. |
 | brief (Brief and place) | `internal/brief/**` |  |  | Owning-concept lookup with closest-concept suggestions, and compact agent-facing briefs. *Why:* Agents need small, targeted context at the moment they edit; place and brief share ownership lookup. |
-| symbols (Symbols) | `internal/symbols/**` |  |  | Exported symbols per file and concept (Go via go/parser, Python and TS/JS by line scanning), shown as what a concept provides, and arc find's ranked search over them and the registry. *Why:* Agents rebuild code mostly because they do not know it exists; one extractor feeds brief, hook, find and triage. |
+| symbols (Symbols) | `internal/symbols/**` |  |  | Exported symbols per file and concept (Go via go/parser, Python, TS/JS, C# and GDScript by line scanning), shown as what a concept provides, and arc find's ranked search over them and the registry. *Why:* Agents rebuild code mostly because they do not know it exists; one extractor feeds brief, hook, find and triage. |
 | initcmd (Init) | `internal/initcmd/**` |  |  | arc init — registry skeleton, --scan drafts, render, pre-commit hook and harness setup. *Why:* Adoption must be one idempotent command that never destroys existing files or hooks. |
 | hook (Harness hooks) | `internal/hook/**`, `adapters/**` |  |  | Harness-agnostic hook decisions plus per-harness payload adapters. *Why:* Harness integrations stay thin adapters over shared decisions (SPEC principle 2). |
-| beads (Beads integration) | `internal/beads/**` |  |  | bd CLI wrapper and bead triage against the registry; optional, skipped when bd or a workspace is missing. *Why:* Beads is reached only through the bd CLI (SPEC principle 4); one wrapper keeps that rule and the triage logic in one place. |
-| audit (Audit) | `internal/audit/**` |  |  | arc audit — deterministic drift report from registry and git history, the architect prompt around it, and filing consolidation beads. *Why:* Drift is judged by an architect agent the caller runs (SPEC principle 1); arc only gathers the facts reproducibly and prints the prompt. |
+| beads (Beads integration) | `internal/beads/**` |  | ARC_BEAD_ID | bd CLI wrapper, bead triage against the registry, and active bead tile-contract enforcement; optional, skipped when bd or a workspace is missing. *Why:* Beads is reached only through the bd CLI (SPEC principle 4); one wrapper keeps that rule and the triage logic in one place. |
+| audit (Audit) | `internal/audit/**` |  |  | arc audit — deterministic drift report, LikeC4 architecture sync, and graph audits (cycles, hubs, layers, dead modules). *Why:* Drift and graph structure are gathered deterministically (SPEC principle 1); arc never calls a model. |
+| server (Server daemon) | `internal/server/**` | repos, findings, rules | ARC_SERVER_URL, ARC_SERVER_TOKEN, XDG_DATA_HOME | arc serve — single-binary local/remote HTTP server, SQLite store, embedded Web UI, and offline rule-bundle cache client. *Why:* One lightweight single-binary daemon serves local or central architecture graphs and human-approved rules without bespoke wiring. |
+| mcp (MCP server) | `internal/mcp/**` |  |  | Streamable HTTP and stdio JSON-RPC 2.0 MCP tools backed by the server store. *Why:* Exposes architecture graphs, tile suggestions, findings, standards, and rule proposals to any MCP-compatible agent harness. |
 <!-- arc:end -->

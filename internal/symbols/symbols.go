@@ -17,12 +17,14 @@ import (
 
 // Symbol kinds.
 const (
-	KindFunc   = "func"
-	KindMethod = "method"
-	KindType   = "type"
-	KindClass  = "class"
-	KindConst  = "const"
-	KindVar    = "var"
+	KindFunc      = "func"
+	KindMethod    = "method"
+	KindType      = "type"
+	KindClass     = "class"
+	KindInterface = "interface"
+	KindConst     = "const"
+	KindVar       = "var"
+	KindSignal    = "signal"
 )
 
 // Symbol is one exported name. Methods are named Type.Method.
@@ -137,6 +139,18 @@ func extractor(file string) func(file string, data []byte) []Symbol {
 			return nil
 		}
 		return jsSymbols
+	case ".cs":
+		stem := strings.TrimSuffix(base, path.Ext(base))
+		if strings.HasSuffix(stem, "Tests") || strings.HasSuffix(stem, "Test") ||
+			strings.HasSuffix(stem, ".Tests") || strings.HasSuffix(stem, ".Test") {
+			return nil
+		}
+		return csharpSymbols
+	case ".gd":
+		if strings.HasPrefix(base, "test_") || strings.HasSuffix(base, "_test.gd") {
+			return nil
+		}
+		return gdscriptSymbols
 	}
 	return nil
 }
