@@ -776,32 +776,93 @@ filed again.
 Registry validation only, including the `modules` rules under "Registry
 schema".
 
+### `arc sync [--write] [--out <path>] [--server <url>] [--token <tok>] [--push]`
+
+Deterministic L4 architecture sync and graph audit (0 LLM calls):
+
+- Builds the concept-level dependency graph from `.arch/registry.yaml`,
+  `internal/imports` (Go, Python, TS/JS, C#, GDScript), and `internal/symbols`.
+- Runs four deterministic graph audits and computes a 0–100 health score:
+  - `AUDIT-CYCLES` (error): strongly connected components with >= 2 concepts.
+  - `AUDIT-LAYERS` (error): edges violating `boundaries` (`from` -> `deny`).
+  - `AUDIT-HUBS` (warning): concepts with fan-in > 3x median (and >= 3).
+  - `AUDIT-DEAD` (warning): non-entry concepts with code files and 0 incoming/outgoing concept edges.
+- Emits marker-delimited LikeC4 (`// arc:likec4:begin` … `// arc:likec4:end`)
+  to `architecture/<system>.c4` (preserving manual notes outside the markers).
+- When `--server` or `ARC_SERVER_URL` is set, pushes the snapshot (LikeC4,
+  graph JSON, registry JSON, findings, health score, `.fleet.json` project type)
+  to `arc serve` and refreshes `.arch/cache/rules-bundle.json`.
+
+### `arc serve [--listen 127.0.0.1:8742] [--db <path>] [--token <tok>] [--stdio]`
+
+Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
+
+- **HTTP endpoints:**
+  - `GET /healthz` — public health and version check.
+  - `GET /` — embedded Web UI showing registered repos, health scores, an
+    interactive SVG component dependency graph, collapsible LikeC4 source,
+    findings, and a human-only Candidate Rule Approval Queue.
+  - `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP server (`--stdio` serves
+    the same tools over stdin/stdout).
+  - `GET /api/repos`, `GET /api/repos/{name}`, `POST /api/repos/{name}/snapshot`,
+    `GET /api/repos/{name}/findings`, `GET /api/repos/{name}/graph`,
+    `GET /api/repos/{name}/embed`.
+  - `GET /api/rules`, `POST /api/rules`, `POST /api/rules/{id}/approve`,
+    `POST /api/rules/{id}/reject`, `GET /api/bundle`.
+- **Auth:** optional Bearer token (`--token` / `ARC_SERVER_TOKEN`) protects
+  `/mcp` and `/api/*` when exposed on a network interface.
+- **MCP tools:** `arc_get_architecture`, `arc_suggest_tile`,
+  `arc_repo_findings`, `arc_get_standards`, `arc_propose_rule`. Candidate rules
+  submitted via `arc_propose_rule` or `POST /api/rules` never enforce until
+  explicitly approved by a human in the Web UI.
+
+### Additional built-in gate checks (`tile`, `standards`, `rules`)
+
+- **`tile`:** enforces active/claimed bead "numbered tile" contracts
+  (`allowed_paths` and `read_only_interfaces`) in both `arc hook` (`PreWrite`)
+  and local `arc gate`. Locked `read_only_interfaces` take precedence over
+  `allowed_paths`, and Artifactory module locks take precedence over both.
+  Violations instruct the worker to flag `interface_change_needed`. Set
+  `ARC_BEAD_ID` to pin a single bead in parallel sessions.
+- **`standards`:** reads canonical project types from `.fleet.json` (`game`,
+  `game-kit`, `agent-tool`, `agent-pipeline`, `web-service`, `infrastructure`,
+  `knowledge`, `orchestrator`, `library`; scaffolded via `arc init --project-type`).
+  Blocks hardcoded private RFC1918 IPs, personal host paths, and LLM model
+  strings on added code lines (skipped for `infrastructure`/`knowledge` repos,
+  test files, and lines marked `arc:allow`), and blocks newly added files that
+  duplicate an existing exported interface symbol.
+- **`rules`:** runs approved `regex` rules from the local offline cache
+  (`.arch/cache/rules-bundle.json`) in `<1ms` without network I/O; `arc hook`
+  similarly enforces approved `path` rules offline.
+
 ## Beads integration details
 
 - Detection: `bd` on `PATH` and `bd where` succeeds.
 - All access via `bd show --json`, `bd list --json`, `bd label add`/`bd label remove`,
   `bd note`/`bd update`, `bd create`. No direct database access.
 - Labels used: `arch:ok`, `arch:review`, `arch:consolidation`,
-  `arc:<entry-id>`.
-- `brief --bead`, `triage` and `audit` (removal bead status, and
-  `--file-beads` deduplication) are the only commands that read beads;
+  `arc:<entry-id>`, `interface_change_needed` (advisory flag for workers).
+- `brief --bead`, `triage`, `hook`/`gate` (active tile contracts), and `audit`
+  (removal bead status, and `--file-beads` deduplication) read beads;
   `audit --file-beads` and `triage` are the only ones that write.
 
 ## Code layout (arc's own)
 
 ```
-cmd/arc/            main, flag parsing, commands (incl. arc module)
+cmd/arc/            main, flag parsing, commands (incl. arc module, serve, sync)
 internal/registry/  schema, load, validate, glob ownership, render,
                     yaml.Node edits for arc module
 internal/gitx/      diff, staged set, history stats
-internal/gate/      one file per check
-internal/imports/   import extraction: go, python, ts/js
+internal/gate/      one file per check (incl. tile, standards, rules)
+internal/imports/   import extraction: go, python, ts/js, c#, gdscript
 internal/brief/     brief and place
-internal/symbols/   exported symbol extraction (go, python, ts/js) and find
-internal/initcmd/   arc init: scaffold, --scan, hooks, adapters
+internal/symbols/   exported symbol extraction (go, python, ts/js, c#, gdscript) and find
+internal/initcmd/   arc init: scaffold, --scan, hooks, adapters, .fleet.json profiles
 internal/hook/      harness payload adapters (claude, codex, opencode)
-internal/beads/     bd CLI wrapper and triage
-internal/audit/     report, prompt template
+internal/beads/     bd CLI wrapper, triage, and active bead tile contracts
+internal/audit/     drift report, prompt template, dependency graph audits, LikeC4 emitter
+internal/server/    arc serve HTTP server, SQLite store, embedded Web UI, bundle cache client
+internal/mcp/       Streamable HTTP and stdio JSON-RPC 2.0 MCP server
 adapters/claude/    plugin: hook config + short skill
 adapters/opencode/  JS plugin shim
 testdata/           fixture repos and hook payloads
@@ -819,16 +880,13 @@ arc dogfoods itself: its repo has its own `.arch/registry.yaml` and runs
   `brief --bead`, Codex adapter.
 - **M3:** `audit` (+ `--prompt`, `--file-beads`), opencode adapter, CI
   snippets.
+- **M4 (Pillar 2 / `arc-bd4`):** `arc serve` daemon (SQLite, Web UI with
+  interactive SVG graph & rule approval queue, Streamable HTTP/stdio MCP),
+  `arc sync` (LikeC4 emitter + graph audits), active bead tile contracts,
+  C#/GDScript extractors, and `.fleet.json` standards packs.
 
-The pilot starts after M1: `arc init --scan`, an architect agent refines the
-drafts using `audit --prompt` (or a manual equivalent until M3), then agents
-work normally for a couple of weeks while we watch what `gate` and the hook
-catch.
+## Out of scope
 
-## Out of scope for v1
-
-- Any LLM or agent invocation.
-- Custom dead-code or call-graph analysis.
-- A daemon, server, or web UI.
+- Any LLM or agent invocation (Principle 1 remains permanent).
 - Syncing beads to remote trackers.
 - Function-length limits for languages other than Go.

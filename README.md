@@ -2,10 +2,13 @@
 
 arc keeps agent-built codebases from outgrowing their architecture. It reads a
 small registry (`.arch/registry.yaml`) that says which concept owns which code,
-then tells agents who owns what before they write, and blocks commits and CI
-when new structure lands without an owner, boundaries are crossed, or flags
-and scheduled removals expire. It is one deterministic Go binary and never
-calls a model.
+then tells agents who owns what before they write, enforces active bead tile
+contracts (`allowed_paths` and `read_only_interfaces`), blocks commits and CI
+when new structure lands without an owner, boundaries are crossed, hardcoded
+IPs/paths/models or duplicate interfaces slip in, or flags and scheduled
+removals expire. It ships as one deterministic Go binary — running locally as a
+CLI or as a lightweight `arc serve` daemon with an embedded Web UI, SQLite
+store, and MCP server — and never calls a model.
 
 ## Quick start
 
@@ -64,8 +67,10 @@ calls a model.
 
 Any item can be turned off or forced: `--claude=false`, `--codex=false`,
 `--opencode=false`, `--scan=false`, `--beads=false`, `--dupl=false`,
-`--jscpd=false`, `--ci none|github|gitea`. `--no-detect`
-applies only the flags you pass.
+`--jscpd=false`, `--ci none|github|gitea`, `--project-type <type>` (writes a
+canonical `.fleet.json` profile such as `game`, `game-kit`, `agent-tool`,
+`web-service`, `infrastructure`, `library`). `--no-detect` applies only the
+flags you pass.
 
 ## Everyday commands
 
@@ -73,14 +78,35 @@ applies only the flags you pass.
 |---|---|
 | `arc brief [<path>...]` | The concepts, rules and boundaries for some paths (or everything) |
 | `arc place <path>...` | Which concept owns a path, or the closest ones if none does |
-| `arc gate` | Judge uncommitted work; `--staged`, `--base <ref>` or `--all` for other scopes |
+| `arc find <query>` | Search registry concepts, modules, and exported symbols (Go, Python, TS/JS, C#, GDScript) |
+| `arc gate` | Judge uncommitted work (`--staged`, `--base <ref>`, `--all`); includes tile contracts, standards, and cached approved rules |
 | `arc render` / `arc validate` | Regenerate the rendered views / check the registry |
+| `arc sync` | Emit factual LikeC4 (`architecture/<name>.c4`), run graph audits (`AUDIT-CYCLES`, `AUDIT-LAYERS`, `AUDIT-HUBS`, `AUDIT-DEAD`), push snapshots to `ARC_SERVER_URL`, and refresh local rule cache |
+| `arc serve` | Run the single-binary daemon (embedded Web UI with interactive SVG graph & rule approval queue, SQLite store, Streamable HTTP `/mcp` or `--stdio`) |
 | `arc baseline <check>` | Accept the current findings of an external check |
 | `arc triage [--new]` | Check beads against the registry (when [beads](https://github.com/gastownhall/beads) is installed) |
 | `arc audit [--prompt]` | Drift report, or a prompt for an architect agent |
+| `arc module` | Register, inspect, or remove locked third-party modules |
 
 Every command accepts `--json`. Exit codes: `0` ok, `1` violations, `2`
 usage, configuration or environment error.
+
+## Daemon & MCP (`arc serve`)
+
+`arc serve` runs locally on `127.0.0.1:8742` by default or on a shared host
+with `--listen 0.0.0.0:8742 --token <secret>`:
+
+- **Web UI (`/`):** registered repositories, health scores, interactive SVG
+  component dependency graphs, findings, and a human-only Candidate Rule
+  Approval Queue.
+- **Embeddable & JSON views:** `/api/repos/<name>/graph` and
+  `/api/repos/<name>/embed`.
+- **MCP server (`/mcp` or `arc serve --stdio`):** exposes
+  `arc_get_architecture`, `arc_suggest_tile`, `arc_repo_findings`,
+  `arc_get_standards`, and `arc_propose_rule`.
+- **Offline `<1s` local checks:** `arc sync` caches approved rules to
+  `.arch/cache/rules-bundle.json`, so `arc gate` and `arc hook` enforce them
+  locally with zero network I/O.
 
 ## Harness notes
 
