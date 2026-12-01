@@ -15,26 +15,42 @@
   header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
   header h1 { margin: 0; font-size: 18px; letter-spacing: 0.02em; }
   header .meta { font-size: 13px; color: var(--muted); }
-  main { max-width: 1120px; margin: 24px auto; padding: 0 24px 48px; display: grid; gap: 24px; }
-  section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; }
-  h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+  main { max-width: 1160px; margin: 24px auto; padding: 0 24px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; min-width: 0; }
+  h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  h3 { margin: 16px 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .table-wrap { overflow-x: auto; max-width: 100%; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
   .score-ok { background: rgba(61,214,140,.15); color: var(--ok); }
   .score-warn { background: rgba(245,185,66,.15); color: var(--warn); }
   .score-err { background: rgba(240,101,101,.15); color: var(--err); }
-  .tag { background: #232938; color: var(--muted); padding: 2px 6px; border-radius: 4px; font-size: 12px; font-family: ui-monospace, monospace; }
-  button { cursor: pointer; border: 1px solid var(--border); background: #222836; color: var(--text); padding: 5px 10px; border-radius: 6px; font-size: 12px; }
+  .tag { background: #232938; color: var(--muted); padding: 2px 6px; border-radius: 4px; font-size: 12px; font-family: ui-monospace, monospace; white-space: nowrap; }
+  button { cursor: pointer; border: 1px solid var(--border); background: #222836; color: var(--text); padding: 5px 10px; border-radius: 6px; font-size: 12px; white-space: nowrap; }
   button:hover { border-color: var(--accent); }
   button.approve { background: rgba(61,214,140,.16); border-color: rgba(61,214,140,.4); color: var(--ok); }
   button.reject { background: rgba(240,101,101,.14); border-color: rgba(240,101,101,.4); color: var(--err); }
-  pre { background: #0c0e14; border: 1px solid var(--border); border-radius: 6px; padding: 12px; overflow: auto; font-size: 12px; max-height: 360px; }
+  pre { background: #0c0e14; border: 1px solid var(--border); border-radius: 6px; padding: 12px; overflow: auto; font-size: 12px; max-height: 360px; max-width: 100%; white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; }
   .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
   .actions { display: flex; gap: 6px; }
   #drawer { display: none; }
   #drawer.open { display: block; }
+  .graph-wrap { background: #0c0e14; border: 1px solid var(--border); border-radius: 8px; overflow: auto; position: relative; }
+  .graph-wrap svg { display: block; margin: 0 auto; }
+  .graph-legend { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .node-box { cursor: pointer; transition: opacity .15s ease; }
+  .node-box rect { fill: #1a2030; stroke: #364158; stroke-width: 1.5; rx: 8; }
+  .node-box.active rect, .node-box:hover rect { stroke: var(--accent); fill: #202a40; }
+  .node-box.dimmed { opacity: 0.25; }
+  .edge-path { fill: none; stroke: #475572; stroke-width: 1.5; opacity: 0.65; transition: opacity .15s ease, stroke .15s ease; }
+  .edge-path.out { stroke: var(--accent); stroke-width: 2.2; opacity: 1; }
+  .edge-path.in { stroke: var(--ok); stroke-width: 2.2; opacity: 1; }
+  .edge-path.dimmed { opacity: 0.1; }
+  .node-detail { margin-top: 10px; padding: 10px 12px; background: #121620; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; color: var(--muted); }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-size: 13px; color: var(--accent); user-select: none; }
 </style>
 </head>
 <body>
@@ -45,7 +61,7 @@
 <main>
   <section>
     <h2>Registered Repositories <button onclick="loadAll()">Refresh</button></h2>
-    <div id="repos"></div>
+    <div id="repos" class="table-wrap"></div>
   </section>
 
   <section id="drawer">
@@ -55,12 +71,12 @@
 
   <section>
     <h2>Candidate Rule Approval Queue</h2>
-    <div id="candidates"></div>
+    <div id="candidates" class="table-wrap"></div>
   </section>
 
   <section>
     <h2>Approved Standards Rules</h2>
-    <div id="approved"></div>
+    <div id="approved" class="table-wrap"></div>
   </section>
 </main>
 <script>
@@ -96,25 +112,182 @@ function renderRepos(list) {
       <td><span class="tag">${esc(r.project_type || 'unspecified')}</span></td>
       <td><span class="badge ${scoreClass(r.health_score)}">${r.health_score}</span></td>
       <td>${r.finding_count || 0}</td>
-      <td style="color:var(--muted);font-size:12px">${esc(r.updated_at)}</td>
+      <td style="color:var(--muted);font-size:12px;white-space:nowrap">${esc(r.updated_at)}</td>
       <td class="actions">
         <button onclick="viewRepo('${esc(r.name)}')">Inspect</button>
         <a href="/api/repos/${encodeURIComponent(r.name)}/embed" target="_blank"><button>Embed</button></a>
       </td>
     </tr>`).join('') + '</tbody></table>';
 }
+
+function renderGraphSVG(graph) {
+  const nodes = (graph && graph.nodes) || [];
+  const edges = (graph && graph.edges) || [];
+  if (!nodes.length) return '<div class="empty">No component graph data synced yet.</div>';
+
+  // Assign layers via longest-path topological rank (high-level callers on top, foundations on bottom).
+  const outMap = {}, inMap = {};
+  nodes.forEach(n => { outMap[n.id] = []; inMap[n.id] = []; });
+  edges.forEach(e => {
+    if (outMap[e.from] && inMap[e.to]) {
+      outMap[e.from].push(e.to);
+      inMap[e.to].push(e.from);
+    }
+  });
+  const rank = {};
+  nodes.forEach(n => { rank[n.id] = 0; });
+  for (let pass = 0; pass < nodes.length; pass++) {
+    let changed = false;
+    edges.forEach(e => {
+      if (rank[e.from] !== undefined && rank[e.to] !== undefined && rank[e.to] <= rank[e.from]) {
+        rank[e.to] = Math.min(rank[e.from] + 1, nodes.length - 1);
+        changed = true;
+      }
+    });
+    if (!changed) break;
+  }
+
+  const layers = [];
+  nodes.forEach(n => {
+    const r = rank[n.id] || 0;
+    if (!layers[r]) layers[r] = [];
+    layers[r].push(n);
+  });
+  const compactLayers = layers.filter(Boolean);
+  compactLayers.forEach(row => row.sort((a, b) => (b.fan_in + b.fan_out) - (a.fan_in + a.fan_out) || a.id.localeCompare(b.id)));
+
+  const nodeW = 156, nodeH = 56, gapX = 28, gapY = 74, padX = 32, padY = 28;
+  const maxCols = Math.max(...compactLayers.map(r => r.length), 1);
+  const svgW = Math.max(640, maxCols * nodeW + (maxCols - 1) * gapX + padX * 2);
+  const svgH = compactLayers.length * nodeH + (compactLayers.length - 1) * gapY + padY * 2;
+
+  const pos = {};
+  compactLayers.forEach((row, rIdx) => {
+    const rowW = row.length * nodeW + (row.length - 1) * gapX;
+    const startX = (svgW - rowW) / 2;
+    const y = padY + rIdx * (nodeH + gapY);
+    row.forEach((n, cIdx) => {
+      pos[n.id] = { x: startX + cIdx * (nodeW + gapX), y, node: n };
+    });
+  });
+
+  const edgeSVG = edges.map((e, i) => {
+    const a = pos[e.from], b = pos[e.to];
+    if (!a || !b) return '';
+    const x1 = a.x + nodeW / 2, y1 = a.y + nodeH;
+    const x2 = b.x + nodeW / 2, y2 = b.y;
+    let d;
+    if (b.y > a.y) {
+      const cy = (y1 + y2) / 2;
+      d = `M ${x1} ${y1} C ${x1} ${cy}, ${x2} ${cy}, ${x2} ${y2 - 4}`;
+    } else if (b.y === a.y) {
+      const arcY = a.y - 24;
+      d = `M ${x1} ${a.y} Q ${(x1 + x2) / 2} ${arcY}, ${x2} ${b.y - 4}`;
+    } else {
+      const bend = Math.max(a.x, b.x) + nodeW + 30;
+      d = `M ${a.x + nodeW} ${a.y + nodeH / 2} C ${bend} ${a.y}, ${bend} ${b.y + nodeH}, ${b.x + nodeW} ${b.y + nodeH / 2}`;
+    }
+    return `<path class="edge-path" data-from="${esc(e.from)}" data-to="${esc(e.to)}" d="${d}" marker-end="url(#arrow)" />`;
+  }).join('');
+
+  const nodeSVG = nodes.map(n => {
+    const p = pos[n.id];
+    const title = (n.name || n.id).slice(0, 18);
+    const meta = `${n.file_count || 0}f · ${n.symbol_count || 0}s · in:${n.fan_in || 0} out:${n.fan_out || 0}`;
+    return `<g class="node-box" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})">
+      <rect width="${nodeW}" height="${nodeH}" />
+      <text x="${nodeW / 2}" y="23" text-anchor="middle" fill="#e6ebf5" font-size="13" font-weight="600">${esc(title)}</text>
+      <text x="${nodeW / 2}" y="41" text-anchor="middle" fill="#8b95ab" font-size="11" font-family="ui-monospace, monospace">${esc(meta)}</text>
+    </g>`;
+  }).join('');
+
+  return `<div class="graph-wrap">
+    <div class="graph-legend">
+      <span><strong>${nodes.length}</strong> concepts &middot; <strong>${edges.length}</strong> dependency edges</span>
+      <span>Hover or click a component to highlight <span style="color:var(--accent)">outgoing</span> &amp; <span style="color:var(--ok)">incoming</span> imports</span>
+    </div>
+    <svg id="arch-svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d7c9c" />
+        </marker>
+      </defs>
+      <g class="edges">${edgeSVG}</g>
+      <g class="nodes">${nodeSVG}</g>
+    </svg>
+  </div>
+  <div id="node-detail" class="node-detail">Click any component above to inspect its summary and imports.</div>`;
+}
+
+function wireGraphInteractivity(graph) {
+  const svg = document.getElementById('arch-svg');
+  if (!svg) return;
+  const nodeMap = {};
+  (graph.nodes || []).forEach(n => { nodeMap[n.id] = n; });
+  const edges = graph.edges || [];
+  let pinned = null;
+
+  function highlight(id) {
+    const boxes = svg.querySelectorAll('.node-box');
+    const paths = svg.querySelectorAll('.edge-path');
+    if (!id) {
+      boxes.forEach(b => b.classList.remove('active', 'dimmed'));
+      paths.forEach(p => p.classList.remove('out', 'in', 'dimmed'));
+      return;
+    }
+    const connected = new Set([id]);
+    paths.forEach(p => {
+      const f = p.dataset.from, t = p.dataset.to;
+      p.classList.remove('out', 'in', 'dimmed');
+      if (f === id) { p.classList.add('out'); connected.add(t); }
+      else if (t === id) { p.classList.add('in'); connected.add(f); }
+      else { p.classList.add('dimmed'); }
+    });
+    boxes.forEach(b => {
+      const bid = b.dataset.id;
+      b.classList.toggle('active', bid === id);
+      b.classList.toggle('dimmed', !connected.has(bid));
+    });
+    const n = nodeMap[id];
+    const outs = edges.filter(e => e.from === id).map(e => `${e.to} (${e.count})`);
+    const ins = edges.filter(e => e.to === id).map(e => `${e.from} (${e.count})`);
+    const detail = document.getElementById('node-detail');
+    if (detail && n) {
+      detail.innerHTML = `<strong style="color:var(--text)">${esc(n.name || n.id)}</strong> <span class="tag">${esc(n.id)}</span> — ${esc(n.summary || 'No summary')}` +
+        `<div style="margin-top:6px"><span style="color:var(--accent)">Imports:</span> ${esc(outs.join(', ') || 'none')} &nbsp;&middot;&nbsp; <span style="color:var(--ok)">Imported by:</span> ${esc(ins.join(', ') || 'none')}</div>`;
+    }
+  }
+
+  svg.querySelectorAll('.node-box').forEach(box => {
+    box.addEventListener('mouseenter', () => { if (!pinned) highlight(box.dataset.id); });
+    box.addEventListener('mouseleave', () => { if (!pinned) highlight(null); });
+    box.addEventListener('click', (e) => {
+      e.stopPropagation();
+      pinned = pinned === box.dataset.id ? null : box.dataset.id;
+      highlight(pinned);
+    });
+  });
+  svg.addEventListener('click', () => { pinned = null; highlight(null); });
+}
+
 async function viewRepo(name) {
   const [repo, findings] = await Promise.all([
     api('/api/repos/' + encodeURIComponent(name)),
     api('/api/repos/' + encodeURIComponent(name) + '/findings')
   ]);
+  let graph = null;
+  if (repo.graph_json) {
+    try { graph = JSON.parse(repo.graph_json); } catch (_) {}
+  }
   document.getElementById('drawer-title').textContent = name + ' — Architecture & Findings';
   const flist = (findings.findings || []).map(f =>
     `<li><span class="tag">${esc(f.code)}</span> <strong>${esc(f.severity)}</strong> ${esc(f.path ? f.path + ': ' : '')}${esc(f.message)}</li>`
   ).join('') || '<li class="empty">No findings.</li>';
   document.getElementById('drawer-body').innerHTML =
-    `<h3>Findings</h3><ul>${flist}</ul>` +
-    `<h3>LikeC4 Source</h3><pre>${esc(repo.likec4_source || '(not synced)')}</pre>`;
+    `<h3>Component Dependency Graph</h3>${renderGraphSVG(graph)}` +
+    `<h3>Findings</h3><ul style="margin:6px 0 0;padding-left:20px">${flist}</ul>` +
+    `<details><summary>LikeC4 Source</summary><pre>${esc(repo.likec4_source || '(not synced)')}</pre></details>`;
+  if (graph) wireGraphInteractivity(graph);
   document.getElementById('drawer').classList.add('open');
 }
 function closeDrawer() { document.getElementById('drawer').classList.remove('open'); }

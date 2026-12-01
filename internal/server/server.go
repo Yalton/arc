@@ -216,7 +216,7 @@ func (s *Server) handleEmbed(w http.ResponseWriter, name string) {
 	var b strings.Builder
 	b.WriteString("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>")
 	b.WriteString(html.EscapeString(repo.Name))
-	b.WriteString(" — Arc Architecture</title><style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#0f1117;color:#e6ebf5}pre{background:#181c25;border:1px solid #282e3d;padding:12px;border-radius:8px;overflow:auto;font-size:12px}.meta{color:#8b95ab;font-size:13px;margin-bottom:12px}</style></head><body>")
+	b.WriteString(" — Arc Architecture</title><style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#0f1117;color:#e6ebf5}pre{background:#181c25;border:1px solid #282e3d;padding:12px;border-radius:8px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-word}.meta{color:#8b95ab;font-size:13px;margin-bottom:12px}</style></head><body>")
 	b.WriteString("<h2>" + html.EscapeString(repo.Name) + "</h2>")
 	b.WriteString(`<div class="meta">Type: ` + html.EscapeString(repo.ProjectType) + ` &middot; Health: ` + html.EscapeString(itoa(repo.HealthScore)) + ` &middot; Findings: ` + html.EscapeString(itoa(len(findings))) + `</div>`)
 	b.WriteString("<pre>" + html.EscapeString(repo.LikeC4Source) + "</pre>")
