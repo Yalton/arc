@@ -5,10 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/Yalton/arc/internal/audit"
+	"github.com/Yalton/arc/internal/rules"
 	"github.com/Yalton/arc/internal/server"
 )
 
@@ -16,12 +18,17 @@ func runSync(out *output, args []string) int {
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
 	fs.SetOutput(out.stderr)
 	writeFile := fs.Bool("write", true, "write LikeC4 model to architecture/<name>.c4")
+	stage := fs.Bool("stage", false, "git add architecture/<name>.c4 after writing (for pre-commit hooks)")
+	quiet := fs.Bool("quiet", false, "suppress text output on success")
 	outPath := fs.String("out", "", "override LikeC4 output path (default: architecture/<system>.c4)")
 	serverURL := fs.String("server", os.Getenv("ARC_SERVER_URL"), "arc serve URL to push snapshot and pull rule bundle")
-	token := fs.String("token", os.Getenv("ARC_SERVER_TOKEN"), "bearer token for arc serve")
+	token := fs.String("token", os.Getenv("ARC_AGENT_TOKEN"), "bearer token for arc serve")
 	push := fs.Bool("push", true, "push snapshot to --server / ARC_SERVER_URL when configured")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
+	}
+	if *token == "" {
+		*token = os.Getenv("ARC_SERVER_TOKEN")
 	}
 
 	r, err := openRepo()
@@ -52,9 +59,14 @@ func runSync(out *output, args []string) int {
 		if err := audit.WriteLikeC4(absTarget, c4); err != nil {
 			return out.fail(exitUsage, "sync: write LikeC4: "+err.Error())
 		}
+		if *stage {
+			cmd := exec.Command("git", "-C", root, "add", filepath.ToSlash(target))
+			_ = cmd.Run()
+		}
 	}
 
 	projectType := readFleetProjectType(root)
+	stackProf := rules.DetectStack(root)
 	pushed := false
 	bundleSynced := false
 	if *push && strings.TrimSpace(*serverURL) != "" {
@@ -76,17 +88,27 @@ func runSync(out *output, args []string) int {
 			ProjectType:  projectType,
 			Summary:      strings.TrimSpace(reg.System.Summary),
 			HealthScore:  graph.HealthScore,
+			StackTags:    stackProf.Tags,
+			UnmappedDeps: stackProf.UnmappedDeps,
 			LikeC4Source: c4,
 			GraphJSON:    string(graphJSON),
 			RegistryJSON: string(regJSON),
 			Findings:     findings,
 		}); err != nil {
-			return out.fail(exitUsage, "sync: push snapshot: "+err.Error())
+			if !*stage {
+				return out.fail(exitUsage, "sync: push snapshot: "+err.Error())
+			}
+		} else {
+			pushed = true
+			if _, err := client.SyncLocalCache(root, projectType); err == nil {
+				bundleSynced = true
+			}
+			_, _ = client.SyncLocalPolicy(root, reg.System.Name)
 		}
-		pushed = true
-		if _, err := client.SyncLocalCache(root, projectType); err == nil {
-			bundleSynced = true
-		}
+	}
+
+	if *quiet && !out.json {
+		return exitOK
 	}
 
 	var text strings.Builder

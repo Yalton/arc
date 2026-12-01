@@ -35,6 +35,9 @@ const hookBlock = blockBegin + `
 		echo "arc pre-commit: 'arc' not found on PATH; skipping architecture gate" >&2
 		exit 0
 	fi
+	if [ -d "$top/architecture" ]; then
+		arc sync --stage --quiet >/dev/null 2>&1 || true
+	fi
 	exec arc gate --staged
 ) || exit $?
 ` + blockEnd + "\n"

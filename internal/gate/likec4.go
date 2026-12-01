@@ -1,0 +1,57 @@
+package gate
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const (
+	c4MarkerBegin = "// arc:likec4:begin"
+	c4MarkerEnd   = "// arc:likec4:end"
+)
+
+// checkLikeC4 verifies in CI (--base) that architecture/<system>.c4 (when
+// tracked in the repository) is up-to-date with the code's import graph.
+func checkLikeC4(ctx *Context) ([]Finding, error) {
+	if !ctx.Base || ctx.Reg == nil || ctx.ExpectedLikeC4 == nil || strings.TrimSpace(ctx.Reg.System.Name) == "" {
+		return nil, nil
+	}
+	rel := filepath.ToSlash(filepath.Join("architecture", strings.TrimSpace(ctx.Reg.System.Name)+".c4"))
+	abs := filepath.Join(ctx.Root, filepath.FromSlash(rel))
+	existing, err := os.ReadFile(abs)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	want, err := ctx.ExpectedLikeC4()
+	if err != nil {
+		return nil, err
+	}
+	got := extractC4Block(string(existing))
+	if got != want {
+		return []Finding{{
+			Severity: Error,
+			Path:     rel,
+			Entry:    "likec4.stale",
+			Message:  fmt.Sprintf("%s is stale relative to code imports; run 'arc sync' and commit the updated file", rel),
+		}}, nil
+	}
+	return nil, nil
+}
+
+func extractC4Block(src string) string {
+	bi := strings.Index(src, c4MarkerBegin)
+	ei := strings.Index(src, c4MarkerEnd)
+	if bi < 0 || ei <= bi {
+		return ""
+	}
+	end := ei + len(c4MarkerEnd)
+	if end < len(src) && src[end] == '\n' {
+		end++
+	}
+	return src[bi:end]
+}

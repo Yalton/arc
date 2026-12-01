@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -36,22 +37,30 @@ func c4Quote(s string) string {
 	return "'" + s + "'"
 }
 
-// RenderLikeC4 renders the factual L4 LikeC4 model and views for reg and g
-// with 0 LLM tokens.
+// RenderLikeC4 renders a standalone + Operation-Map-compatible LikeC4 model
+// and views for reg and g with 0 LLM tokens. Every view carries an explicit
+// description and autoLayout directive, and large components (>10 files) get
+// dedicated nested sub-views so the index view stays readable.
 func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 	sysID := c4Ident(reg.System.Name)
 	var b strings.Builder
 	b.WriteString(likeC4Begin + "\n")
 	b.WriteString("// Generated deterministically by 'arc sync'. Manual notes outside these markers are preserved.\n")
 	b.WriteString("specification {\n")
-	b.WriteString("  element system\n")
-	b.WriteString("  element component\n")
+	b.WriteString("  element system {\n    style {\n      shape rectangle\n    }\n  }\n")
+	b.WriteString("  element container {\n    style {\n      shape rectangle\n    }\n  }\n")
+	b.WriteString("  element component {\n    style {\n      shape component\n    }\n  }\n")
+	b.WriteString("  element module {\n    style {\n      shape rectangle\n    }\n  }\n")
+	b.WriteString("  element store {\n    style {\n      shape storage\n    }\n  }\n")
+	b.WriteString("  relationship uses\n")
+	b.WriteString("  relationship writes\n")
 	b.WriteString("}\n\n")
 	b.WriteString("model {\n")
 	fmt.Fprintf(&b, "  %s = system %s {\n", sysID, c4Quote(reg.System.Name))
 	if sum := strings.TrimSpace(reg.System.Summary); sum != "" {
 		fmt.Fprintf(&b, "    description %s\n", c4Quote(sum))
 	}
+	var largeComps []GraphNode
 	for _, n := range g.Nodes {
 		cid := c4Ident(n.ID)
 		title := n.Name
@@ -64,10 +73,13 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 		}
 		fmt.Fprintf(&b, "      technology %s\n", c4Quote(fmt.Sprintf("%d files, %d symbols", n.FileCount, n.SymbolCount)))
 		b.WriteString("    }\n")
+		if n.FileCount > 10 {
+			largeComps = append(largeComps, n)
+		}
 	}
 	b.WriteString("  }\n\n")
 	for _, e := range g.Edges {
-		fmt.Fprintf(&b, "  %s.%s -> %s.%s %s\n",
+		fmt.Fprintf(&b, "  %s.%s -[uses]-> %s.%s %s\n",
 			sysID, c4Ident(e.From),
 			sysID, c4Ident(e.To),
 			c4Quote(fmt.Sprintf("imports (%d)", e.Count)),
@@ -77,17 +89,30 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 	b.WriteString("views {\n")
 	b.WriteString("  view index {\n")
 	fmt.Fprintf(&b, "    title %s\n", c4Quote(reg.System.Name+" — L4 Components"))
+	fmt.Fprintf(&b, "    description %s\n", c4Quote("Auto-generated L4 component dependency map for "+reg.System.Name))
 	fmt.Fprintf(&b, "    include %s.*\n", sysID)
+	b.WriteString("    autoLayout TopBottom\n")
 	b.WriteString("  }\n")
+	for _, lc := range largeComps {
+		cid := c4Ident(lc.ID)
+		fmt.Fprintf(&b, "\n  view %s_%s of %s.%s {\n", sysID, cid, sysID, cid)
+		fmt.Fprintf(&b, "    title %s\n", c4Quote(lc.Name+" — Component Focus"))
+		fmt.Fprintf(&b, "    description %s\n", c4Quote(fmt.Sprintf("Focused view for %s (%d files, %d symbols)", lc.ID, lc.FileCount, lc.SymbolCount)))
+		fmt.Fprintf(&b, "    include %s.%s, -> %s.%s ->\n", sysID, cid, sysID, cid)
+		b.WriteString("    autoLayout LeftRight\n")
+		b.WriteString("  }\n")
+	}
 	b.WriteString("}\n")
 	b.WriteString(likeC4End + "\n")
 	return b.String()
 }
 
 // WriteLikeC4 writes rendered LikeC4 content to outPath, preserving any manual
-// text outside the arc:likec4:begin / arc:likec4:end markers if the file exists.
+// text outside the arc:likec4:begin / arc:likec4:end markers if the file exists,
+// and ensures a standalone likec4.config.json sits alongside it.
 func WriteLikeC4(outPath, rendered string) error {
-	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+	dir := filepath.Dir(outPath)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	existing, err := os.ReadFile(outPath)
@@ -103,5 +128,41 @@ func WriteLikeC4(outPath, rendered string) error {
 			rendered = s[:bi] + rendered + s[end:]
 		}
 	}
-	return os.WriteFile(outPath, []byte(rendered), 0o644)
+	if err := os.WriteFile(outPath, []byte(rendered), 0o644); err != nil {
+		return err
+	}
+	return EnsureLikeC4Config(dir)
+}
+
+// EnsureLikeC4Config writes a minimal standalone likec4.config.json in dir if
+// one does not already exist, so 'npx likec4 validate' succeeds with 0 errors.
+func EnsureLikeC4Config(dir string) error {
+	cfgPath := filepath.Join(dir, "likec4.config.json")
+	if _, err := os.Stat(cfgPath); err == nil {
+		return nil
+	}
+	cfg := map[string]any{
+		"$schema": "https://likec4.dev/schemas/config.json",
+		"name":    filepath.Base(filepath.Dir(dir)),
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(cfgPath, append(data, '\n'), 0o644)
+}
+
+// ExtractGeneratedLikeC4 returns the arc-managed block from an existing .c4
+// file, or "" if no markers exist.
+func ExtractGeneratedLikeC4(src string) string {
+	bi := strings.Index(src, likeC4Begin)
+	ei := strings.Index(src, likeC4End)
+	if bi < 0 || ei <= bi {
+		return ""
+	}
+	end := ei + len(likeC4End)
+	if end < len(src) && src[end] == '\n' {
+		end++
+	}
+	return src[bi:end]
 }

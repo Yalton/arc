@@ -78,7 +78,7 @@ func TestBuildGraph_AuditsAndLikeC4(t *testing.T) {
 	}
 
 	c4 := RenderLikeC4(reg, g)
-	if !strings.Contains(c4, "demo_app = system 'demo-app'") || !strings.Contains(c4, "demo_app.alpha -> demo_app.core") {
+	if !strings.Contains(c4, "demo_app = system 'demo-app'") || !strings.Contains(c4, "demo_app.alpha -[uses]-> demo_app.core") {
 		t.Fatalf("unexpected LikeC4 output:\n%s", c4)
 	}
 
@@ -96,7 +96,7 @@ func TestBuildGraph_AuditsAndLikeC4(t *testing.T) {
 	}
 	written, _ := os.ReadFile(outPath)
 	s := string(written)
-	if !strings.Contains(s, "// Manual header") || !strings.Contains(s, "// Manual footer") || !strings.Contains(s, "demo_app.alpha -> demo_app.core") {
+	if !strings.Contains(s, "// Manual header") || !strings.Contains(s, "// Manual footer") || !strings.Contains(s, "demo_app.alpha -[uses]-> demo_app.core") {
 		t.Errorf("WriteLikeC4 did not preserve manual sections:\n%s", s)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Yalton/arc/internal/audit"
 	"github.com/Yalton/arc/internal/gate"
 	"github.com/Yalton/arc/internal/gitx"
 	"github.com/Yalton/arc/internal/registry"
@@ -55,8 +56,17 @@ func runGate(out *output, args []string) int {
 	if err != nil {
 		return out.fail(exitUsage, err.Error())
 	}
-	ctx := &gate.Context{Root: r.root, Reg: r.reg, Files: r.files, All: *all, Staged: *staged,
-		Base: *base != "", Approved: os.Getenv(gate.ApprovedEnv) == "1", Now: time.Now().UTC()}
+	ctx := &gate.Context{
+		Root: r.root, Reg: r.reg, Files: r.files, All: *all, Staged: *staged,
+		Base: *base != "", Approved: os.Getenv(gate.ApprovedEnv) == "1", Now: time.Now().UTC(),
+		ExpectedLikeC4: func() (string, error) {
+			g, err := audit.BuildGraph(r.root, r.reg, r.files)
+			if err != nil {
+				return "", err
+			}
+			return audit.RenderLikeC4(r.reg, g), nil
+		},
+	}
 	baseRev := "HEAD" // where the registry is compared from (reasons check)
 	switch {
 	case *base != "":
