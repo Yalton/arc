@@ -13,19 +13,33 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/Yalton/arc/internal/analyzer"
 )
 
 // RepoRecord stores a registered repository's latest architecture snapshot.
 type RepoRecord struct {
-	Name         string `json:"name"`
-	ProjectType  string `json:"project_type,omitempty"`
-	Summary      string `json:"summary,omitempty"`
-	HealthScore  int    `json:"health_score"`
-	LikeC4Source string `json:"likec4_source,omitempty"`
-	GraphJSON    string `json:"graph_json,omitempty"`
-	RegistryJSON string `json:"registry_json,omitempty"`
-	UpdatedAt    string `json:"updated_at"`
-	FindingCount int    `json:"finding_count,omitempty"`
+	Name         string   `json:"name"`
+	ProjectType  string   `json:"project_type,omitempty"`
+	Summary      string   `json:"summary,omitempty"`
+	HealthScore  int      `json:"health_score"`
+	StackTags    []string `json:"stack_tags,omitempty"`
+	UnmappedDeps []string `json:"unmapped_deps,omitempty"`
+	LikeC4Source string   `json:"likec4_source,omitempty"`
+	GraphJSON    string   `json:"graph_json,omitempty"`
+	RegistryJSON string   `json:"registry_json,omitempty"`
+	UpdatedAt    string   `json:"updated_at"`
+	FindingCount int      `json:"finding_count,omitempty"`
+}
+
+// RepoRuleOverride stores a per-repo mode/threshold override set by Admin.
+type RepoRuleOverride struct {
+	Repo       string             `json:"repo"`
+	RuleID     string             `json:"rule_id"`
+	Mode       string             `json:"mode"` // "block", "warn", "off"
+	Thresholds map[string]float64 `json:"thresholds,omitempty"`
+	Reason     string             `json:"reason,omitempty"`
+	UpdatedAt  string             `json:"updated_at"`
 }
 
 // RepoFinding is one persisted architecture/audit/gate finding for a repo.
@@ -149,9 +163,30 @@ CREATE TABLE IF NOT EXISTS rules (
 	decided_at TEXT NOT NULL DEFAULT '',
 	decided_by TEXT NOT NULL DEFAULT ''
 );
+
+CREATE TABLE IF NOT EXISTS repo_rule_overrides (
+	repo TEXT NOT NULL,
+	rule_id TEXT NOT NULL,
+	mode TEXT NOT NULL,
+	thresholds_json TEXT NOT NULL DEFAULT '{}',
+	reason TEXT NOT NULL DEFAULT '',
+	updated_at TEXT NOT NULL,
+	PRIMARY KEY (repo, rule_id)
+);
+
+CREATE TABLE IF NOT EXISTS repo_baselines (
+	repo TEXT PRIMARY KEY,
+	baseline_json TEXT NOT NULL DEFAULT '{}',
+	updated_at TEXT NOT NULL
+);
 `
-	_, err := s.db.Exec(schema)
-	return err
+	if _, err := s.db.Exec(schema); err != nil {
+		return err
+	}
+	// Idempotent column additions for existing databases.
+	_, _ = s.db.Exec(`ALTER TABLE repos ADD COLUMN stack_tags_json TEXT NOT NULL DEFAULT '[]'`)
+	_, _ = s.db.Exec(`ALTER TABLE repos ADD COLUMN unmapped_deps_json TEXT NOT NULL DEFAULT '[]'`)
+	return nil
 }
 
 // UpsertRepo inserts or updates a repository snapshot.
@@ -162,29 +197,34 @@ func (s *Store) UpsertRepo(r RepoRecord) error {
 	if r.UpdatedAt == "" {
 		r.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	}
+	tagsJSON, _ := json.Marshal(r.StackTags)
+	unmappedJSON, _ := json.Marshal(r.UnmappedDeps)
 	_, err := s.db.Exec(`
-INSERT INTO repos (name, project_type, summary, health_score, likec4_source, graph_json, registry_json, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO repos (name, project_type, summary, health_score, stack_tags_json, unmapped_deps_json, likec4_source, graph_json, registry_json, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(name) DO UPDATE SET
 	project_type = excluded.project_type,
 	summary = excluded.summary,
 	health_score = excluded.health_score,
+	stack_tags_json = excluded.stack_tags_json,
+	unmapped_deps_json = excluded.unmapped_deps_json,
 	likec4_source = excluded.likec4_source,
 	graph_json = excluded.graph_json,
 	registry_json = excluded.registry_json,
 	updated_at = excluded.updated_at
-`, r.Name, r.ProjectType, r.Summary, r.HealthScore, r.LikeC4Source, r.GraphJSON, r.RegistryJSON, r.UpdatedAt)
+`, r.Name, r.ProjectType, r.Summary, r.HealthScore, string(tagsJSON), string(unmappedJSON), r.LikeC4Source, r.GraphJSON, r.RegistryJSON, r.UpdatedAt)
 	return err
 }
 
 // GetRepo returns a single repo snapshot, or nil if not found.
 func (s *Store) GetRepo(name string) (*RepoRecord, error) {
 	var r RepoRecord
+	var tagsJSON, unmappedJSON string
 	err := s.db.QueryRow(`
-SELECT r.name, r.project_type, r.summary, r.health_score, r.likec4_source, r.graph_json, r.registry_json, r.updated_at,
+SELECT r.name, r.project_type, r.summary, r.health_score, r.stack_tags_json, r.unmapped_deps_json, r.likec4_source, r.graph_json, r.registry_json, r.updated_at,
        (SELECT COUNT(*) FROM findings f WHERE f.repo = r.name)
 FROM repos r WHERE r.name = ?`, name).Scan(
-		&r.Name, &r.ProjectType, &r.Summary, &r.HealthScore,
+		&r.Name, &r.ProjectType, &r.Summary, &r.HealthScore, &tagsJSON, &unmappedJSON,
 		&r.LikeC4Source, &r.GraphJSON, &r.RegistryJSON, &r.UpdatedAt, &r.FindingCount,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -193,6 +233,8 @@ FROM repos r WHERE r.name = ?`, name).Scan(
 	if err != nil {
 		return nil, err
 	}
+	_ = json.Unmarshal([]byte(tagsJSON), &r.StackTags)
+	_ = json.Unmarshal([]byte(unmappedJSON), &r.UnmappedDeps)
 	return &r, nil
 }
 
@@ -390,4 +432,112 @@ func ruleAppliesTo(types []string, target string) bool {
 		}
 	}
 	return false
+}
+
+// SetRepoRuleOverride stores an Admin per-repo mode/threshold override.
+func (s *Store) SetRepoRuleOverride(ov RepoRuleOverride) error {
+	if ov.Repo == "" || ov.RuleID == "" {
+		return errors.New("repo and rule_id are required")
+	}
+	switch ov.Mode {
+	case "block", "warn", "off":
+	default:
+		return fmt.Errorf("invalid mode %q (must be block, warn, or off)", ov.Mode)
+	}
+	if ov.UpdatedAt == "" {
+		ov.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	thJSON, _ := json.Marshal(ov.Thresholds)
+	_, err := s.db.Exec(`
+INSERT INTO repo_rule_overrides (repo, rule_id, mode, thresholds_json, reason, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(repo, rule_id) DO UPDATE SET
+	mode = excluded.mode,
+	thresholds_json = excluded.thresholds_json,
+	reason = excluded.reason,
+	updated_at = excluded.updated_at`,
+		ov.Repo, ov.RuleID, ov.Mode, string(thJSON), ov.Reason, ov.UpdatedAt)
+	return err
+}
+
+// ListRepoRuleOverrides returns all per-repo rule overrides keyed by rule_id.
+func (s *Store) ListRepoRuleOverrides(repo string) (map[string]RepoRuleOverride, error) {
+	rows, err := s.db.Query(`SELECT repo, rule_id, mode, thresholds_json, reason, updated_at FROM repo_rule_overrides WHERE repo = ?`, repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]RepoRuleOverride{}
+	for rows.Next() {
+		var ov RepoRuleOverride
+		var thJSON string
+		if err := rows.Scan(&ov.Repo, &ov.RuleID, &ov.Mode, &thJSON, &ov.Reason, &ov.UpdatedAt); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal([]byte(thJSON), &ov.Thresholds)
+		out[ov.RuleID] = ov
+	}
+	return out, rows.Err()
+}
+
+// SetRepoBaseline stores the Admin-approved baseline JSON for repo.
+func (s *Store) SetRepoBaseline(repo, baselineJSON string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := s.db.Exec(`
+INSERT INTO repo_baselines (repo, baseline_json, updated_at) VALUES (?, ?, ?)
+ON CONFLICT(repo) DO UPDATE SET baseline_json = excluded.baseline_json, updated_at = excluded.updated_at`,
+		repo, baselineJSON, now)
+	return err
+}
+
+// GetRepoBaseline returns the stored baseline JSON for repo, or "".
+func (s *Store) GetRepoBaseline(repo string) (string, error) {
+	var raw string
+	err := s.db.QueryRow(`SELECT baseline_json FROM repo_baselines WHERE repo = ?`, repo).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return raw, err
+}
+
+// BuildRepoPolicy constructs the PolicyBundle for repo (before HMAC signing).
+func (s *Store) BuildRepoPolicy(repoName string) (*PolicyBundle, error) {
+	repo, err := s.GetRepo(repoName)
+	if err != nil {
+		return nil, err
+	}
+	projectType := ""
+	var tags []string
+	if repo != nil {
+		projectType = repo.ProjectType
+		tags = repo.StackTags
+	}
+	overrides, err := s.ListRepoRuleOverrides(repoName)
+	if err != nil {
+		return nil, err
+	}
+	anOverrides := map[string]analyzer.RuleConfig{}
+	for id, ov := range overrides {
+		anOverrides[id] = analyzer.RuleConfig{
+			Mode:       analyzer.Mode(ov.Mode),
+			Thresholds: ov.Thresholds,
+		}
+	}
+	approvedRules, err := s.ListRules("approved", projectType)
+	if err != nil {
+		return nil, err
+	}
+	baseline, err := s.GetRepoBaseline(repoName)
+	if err != nil {
+		return nil, err
+	}
+	return &PolicyBundle{
+		Version:           1,
+		Repo:              repoName,
+		GeneratedAt:       time.Now().UTC().Format(time.RFC3339),
+		StackTags:         tags,
+		AnalyzerOverrides: anOverrides,
+		Rules:             approvedRules,
+		BaselineJSON:      baseline,
+	}, nil
 }

@@ -23,6 +23,8 @@ type SnapshotRequest struct {
 	ProjectType  string        `json:"project_type,omitempty"`
 	Summary      string        `json:"summary,omitempty"`
 	HealthScore  int           `json:"health_score"`
+	StackTags    []string      `json:"stack_tags,omitempty"`
+	UnmappedDeps []string      `json:"unmapped_deps,omitempty"`
 	LikeC4Source string        `json:"likec4_source,omitempty"`
 	GraphJSON    string        `json:"graph_json,omitempty"`
 	RegistryJSON string        `json:"registry_json,omitempty"`
@@ -37,13 +39,56 @@ type Client struct {
 }
 
 // NewClientFromEnv returns a Client configured from ARC_SERVER_URL and
-// ARC_SERVER_TOKEN, or nil if ARC_SERVER_URL is unset.
+// ARC_AGENT_TOKEN / ARC_SERVER_TOKEN, or nil if ARC_SERVER_URL is unset.
 func NewClientFromEnv() *Client {
 	u := strings.TrimSpace(os.Getenv("ARC_SERVER_URL"))
 	if u == "" {
 		return nil
 	}
-	return NewClient(u, strings.TrimSpace(os.Getenv("ARC_SERVER_TOKEN")))
+	tok := strings.TrimSpace(os.Getenv("ARC_AGENT_TOKEN"))
+	if tok == "" {
+		tok = strings.TrimSpace(os.Getenv("ARC_SERVER_TOKEN"))
+	}
+	return NewClient(u, tok)
+}
+
+// FetchPolicy downloads the HMAC-signed PolicyBundle for repo.
+func (c *Client) FetchPolicy(repo string) (*PolicyBundle, error) {
+	endpoint := c.BaseURL + "/api/v1/repos/" + url.PathEscape(repo) + "/policy"
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return nil, fmt.Errorf("arc server policy returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	var b PolicyBundle
+	if err := json.NewDecoder(resp.Body).Decode(&b); err != nil {
+		return nil, fmt.Errorf("decode policy: %w", err)
+	}
+	return &b, nil
+}
+
+// SyncLocalPolicy fetches the signed PolicyBundle and writes it atomically to
+// <root>/.arch/cache/policy.json.
+func (c *Client) SyncLocalPolicy(root, repo string) (*PolicyBundle, error) {
+	b, err := c.FetchPolicy(repo)
+	if err != nil {
+		return nil, err
+	}
+	if err := WriteCachedPolicy(root, *b); err != nil {
+		return nil, err
+	}
+	return b, nil
 }
 
 // NewClient returns a Client for baseURL with optional bearer token.

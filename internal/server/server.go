@@ -7,7 +7,11 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
+
+	"github.com/Yalton/arc/internal/analyzer"
+	"github.com/Yalton/arc/internal/rules"
 )
 
 //go:embed ui.html
@@ -15,10 +19,13 @@ var uiHTML []byte
 
 // Config configures the HTTP server for 'arc serve'.
 type Config struct {
-	Store      *Store
-	MCPHandler http.Handler
-	Token      string // optional bearer token; empty disables auth (localhost mode)
-	Version    string
+	Store         *Store
+	MCPHandler    http.Handler
+	Token         string // legacy single bearer token (treated as AdminToken if AdminToken empty)
+	AdminToken    string // ARC_ADMIN_TOKEN: exclusive authority for rule toggles/baselines/approvals
+	AgentToken    string // ARC_AGENT_TOKEN: strictly read policy, push snapshot, propose rule (403 on mutations)
+	SigningSecret string // ARC_SIGNING_SECRET: HMAC-SHA256 key for .arch/cache/policy.json
+	Version       string
 }
 
 // Server serves Arc's Web UI, REST API, embeddable architecture views, and MCP endpoint.
@@ -41,32 +48,56 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
+func (s *Server) signingSecret() string {
+	if s.cfg.SigningSecret != "" {
+		return s.cfg.SigningSecret
+	}
+	return s.effectiveAdminToken()
+}
+
 func (s *Server) routes() {
 	s.mux.HandleFunc("/healthz", s.handleHealthz)
 	s.mux.HandleFunc("/", s.handleUI)
+	s.mux.HandleFunc("/api/v1/auth/login", s.handleAdminLogin)
 	if s.cfg.MCPHandler != nil {
-		s.mux.Handle("/mcp", s.requireAuth(s.cfg.MCPHandler))
+		s.mux.Handle("/mcp", s.requireAgentOrAdmin(s.cfg.MCPHandler))
 	}
-	s.mux.Handle("/api/repos", s.requireAuth(http.HandlerFunc(s.handleRepos)))
-	s.mux.Handle("/api/repos/", s.requireAuth(http.HandlerFunc(s.handleRepoSub)))
-	s.mux.Handle("/api/rules", s.requireAuth(http.HandlerFunc(s.handleRules)))
-	s.mux.Handle("/api/rules/", s.requireAuth(http.HandlerFunc(s.handleRuleSub)))
-	s.mux.Handle("/api/bundle", s.requireAuth(http.HandlerFunc(s.handleBundle)))
+
+	// Legacy & v1 repo endpoints
+	s.mux.Handle("/api/repos", s.requireAgentOrAdmin(http.HandlerFunc(s.handleRepos)))
+	s.mux.Handle("/api/repos/", http.HandlerFunc(s.handleRepoSub))
+	s.mux.Handle("/api/v1/repos/", http.HandlerFunc(s.handleRepoSub))
+
+	// Rules & bundle endpoints
+	s.mux.Handle("/api/rules", s.requireAgentOrAdmin(http.HandlerFunc(s.handleRules)))
+	s.mux.Handle("/api/v1/rules/propose", s.requireAgentOrAdmin(http.HandlerFunc(s.handleProposeRule)))
+	s.mux.Handle("/api/rules/", s.requireAdmin(http.HandlerFunc(s.handleRuleSub)))
+	s.mux.Handle("/api/v1/rules/", s.requireAdmin(http.HandlerFunc(s.handleRuleSub)))
+	s.mux.Handle("/api/bundle", s.requireAgentOrAdmin(http.HandlerFunc(s.handleBundle)))
 }
 
-func (s *Server) requireAuth(next http.Handler) http.Handler {
-	if s.cfg.Token == "" {
-		return next
+func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
 	}
-	want := "Bearer " + s.cfg.Token
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got := r.Header.Get("Authorization")
-		if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-			return
-		}
-		next.ServeHTTP(w, r)
+	var body struct {
+		Token string `json:"token"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&body)
+	want := s.effectiveAdminToken()
+	if want != "" && subtle.ConstantTimeCompare([]byte(body.Token), []byte(want)) != 1 {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid admin token"})
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     adminCookieName,
+		Value:    body.Token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
 	})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "role": "admin"})
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
@@ -96,7 +127,8 @@ func (s *Server) handleRepos(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRepoSub(w http.ResponseWriter, r *http.Request) {
-	rest := strings.TrimPrefix(r.URL.Path, "/api/repos/")
+	rest := strings.TrimPrefix(r.URL.Path, "/api/v1/repos/")
+	rest = strings.TrimPrefix(rest, "/api/repos/")
 	parts := strings.Split(strings.Trim(rest, "/"), "/")
 	if len(parts) == 0 || parts[0] == "" {
 		http.NotFound(w, r)
@@ -108,97 +140,330 @@ func (s *Server) handleRepoSub(w http.ResponseWriter, r *http.Request) {
 		action = parts[1]
 	}
 
+	// Admin-only mutations on repo governance:
 	switch action {
-	case "":
-		if r.Method != http.MethodGet {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		repo, err := s.cfg.Store.GetRepo(name)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		if repo == nil {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "repo not found"})
-			return
-		}
-		writeJSON(w, http.StatusOK, repo)
-	case "snapshot":
-		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		var req SnapshotRequest
-		if err := json.Unmarshal(body, &req); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
-			return
-		}
-		req.Name = name
-		if err := s.cfg.Store.UpsertRepo(RepoRecord{
-			Name:         req.Name,
-			ProjectType:  req.ProjectType,
-			Summary:      req.Summary,
-			HealthScore:  req.HealthScore,
-			LikeC4Source: req.LikeC4Source,
-			GraphJSON:    req.GraphJSON,
-			RegistryJSON: req.RegistryJSON,
-		}); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		if req.Findings != nil {
-			if err := s.cfg.Store.ReplaceFindings(req.Name, req.Findings); err != nil {
+	case "rules":
+		s.requireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPut && r.Method != http.MethodPost {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			if len(parts) < 3 || parts[2] == "" {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "rule_id required"})
+				return
+			}
+			var req RepoRuleOverride
+			if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
+				return
+			}
+			req.Repo = name
+			req.RuleID = parts[2]
+			if err := s.cfg.Store.SetRepoRuleOverride(req); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "override": req})
+		})).ServeHTTP(w, r)
+		return
+	case "baseline":
+		s.requireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			body, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			raw := strings.TrimSpace(string(body))
+			if raw == "" {
+				// Snapshot current findings into baseline metadata.
+				fs, _ := s.cfg.Store.ListFindings(name, "")
+				b, _ := json.Marshal(map[string]any{"baselined_findings": len(fs), "findings": fs})
+				raw = string(b)
+			}
+			if err := s.cfg.Store.SetRepoBaseline(name, raw); err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 				return
 			}
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "repo": req.Name})
-	case "findings":
-		if r.Method != http.MethodGet {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		findings, err := s.cfg.Store.ListFindings(name, r.URL.Query().Get("severity"))
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"repo": name, "findings": findings})
-	case "embed":
-		if r.Method != http.MethodGet {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		s.handleEmbed(w, name)
-	case "graph":
-		if r.Method != http.MethodGet {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		repo, err := s.cfg.Store.GetRepo(name)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		if repo == nil {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "repo not found"})
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		if repo.GraphJSON == "" {
-			_, _ = w.Write([]byte(`{"nodes":[],"edges":[],"findings":[]}`))
-			return
-		}
-		_, _ = w.Write([]byte(repo.GraphJSON))
-	default:
-		http.NotFound(w, r)
+			writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "repo": name})
+		})).ServeHTTP(w, r)
+		return
+	case "pull-pack":
+		s.requireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.handlePullPack(w, r, name)
+		})).ServeHTTP(w, r)
+		return
 	}
+
+	// Agent-or-Admin endpoints:
+	s.requireAgentOrAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch action {
+		case "":
+			if r.Method != http.MethodGet {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			repo, err := s.cfg.Store.GetRepo(name)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				return
+			}
+			if repo == nil {
+				writeJSON(w, http.StatusNotFound, map[string]string{"error": "repo not found"})
+				return
+			}
+			writeJSON(w, http.StatusOK, repo)
+		case "policy":
+			if r.Method != http.MethodGet {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			pol, err := s.cfg.Store.BuildRepoPolicy(name)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				return
+			}
+			if err := SignPolicy(pol, s.signingSecret()); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, pol)
+		case "matrix":
+			if r.Method != http.MethodGet {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			s.handleRepoMatrix(w, name)
+		case "snapshot":
+			if r.Method != http.MethodPost {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			body, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			var req SnapshotRequest
+			if err := json.Unmarshal(body, &req); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
+				return
+			}
+			req.Name = name
+			if err := s.cfg.Store.UpsertRepo(RepoRecord{
+				Name:         req.Name,
+				ProjectType:  req.ProjectType,
+				Summary:      req.Summary,
+				HealthScore:  req.HealthScore,
+				StackTags:    req.StackTags,
+				UnmappedDeps: req.UnmappedDeps,
+				LikeC4Source: req.LikeC4Source,
+				GraphJSON:    req.GraphJSON,
+				RegistryJSON: req.RegistryJSON,
+			}); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				return
+			}
+			if req.Findings != nil {
+				if err := s.cfg.Store.ReplaceFindings(req.Name, req.Findings); err != nil {
+					writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+					return
+				}
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "repo": req.Name})
+		case "findings":
+			if r.Method != http.MethodGet {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			findings, err := s.cfg.Store.ListFindings(name, r.URL.Query().Get("severity"))
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"repo": name, "findings": findings})
+		case "embed":
+			if r.Method != http.MethodGet {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			s.handleEmbed(w, name)
+		case "graph":
+			if r.Method != http.MethodGet {
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			repo, err := s.cfg.Store.GetRepo(name)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				return
+			}
+			if repo == nil {
+				writeJSON(w, http.StatusNotFound, map[string]string{"error": "repo not found"})
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			if repo.GraphJSON == "" {
+				_, _ = w.Write([]byte(`{"nodes":[],"edges":[],"findings":[]}`))
+				return
+			}
+			_, _ = w.Write([]byte(repo.GraphJSON))
+		default:
+			http.NotFound(w, r)
+		}
+	})).ServeHTTP(w, r)
+}
+
+func (s *Server) handleRepoMatrix(w http.ResponseWriter, repoName string) {
+	repo, err := s.cfg.Store.GetRepo(repoName)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	overrides, _ := s.cfg.Store.ListRepoRuleOverrides(repoName)
+	findings, _ := s.cfg.Store.ListFindings(repoName, "")
+	baseline, _ := s.cfg.Store.GetRepoBaseline(repoName)
+
+	type matrixRow struct {
+		ID         string             `json:"id"`
+		Title      string             `json:"title"`
+		Scope      string             `json:"scope"`
+		Kind       string             `json:"kind"`
+		Mode       string             `json:"mode"`
+		Thresholds map[string]float64 `json:"thresholds,omitempty"`
+		Findings   []RepoFinding      `json:"findings"`
+	}
+
+	findingsByCode := map[string][]RepoFinding{}
+	for _, f := range findings {
+		key := strings.ToLower(strings.TrimPrefix(f.Code, "AUDIT-"))
+		findingsByCode[key] = append(findingsByCode[key], f)
+		findingsByCode[strings.ToLower(f.Code)] = append(findingsByCode[strings.ToLower(f.Code)], f)
+	}
+
+	var rows []matrixRow
+	for _, a := range analyzer.Default.All() {
+		m := a.Meta()
+		mode := string(m.DefaultMode)
+		th := m.DefaultThresholds
+		if ov, ok := overrides[m.ID]; ok {
+			mode = ov.Mode
+			if len(ov.Thresholds) > 0 {
+				th = ov.Thresholds
+			}
+		}
+		fs := findingsByCode[m.ID]
+		if fs == nil {
+			fs = []RepoFinding{}
+		}
+		rows = append(rows, matrixRow{
+			ID:         m.ID,
+			Title:      m.Title,
+			Scope:      m.Scope,
+			Kind:       "builtin_analyzer",
+			Mode:       mode,
+			Thresholds: th,
+			Findings:   fs,
+		})
+	}
+	for _, r := range rules.BuiltInPacks() {
+		mode := r.Mode
+		if ov, ok := overrides[r.ID]; ok {
+			mode = ov.Mode
+		}
+		rows = append(rows, matrixRow{
+			ID:       r.ID,
+			Title:    r.Title,
+			Scope:    strings.Join(r.Tags, ", "),
+			Kind:     string(r.Kind),
+			Mode:     mode,
+			Findings: findingsByCode[strings.ToLower(r.ID)],
+		})
+	}
+
+	var tags, unmapped []string
+	if repo != nil {
+		tags = repo.StackTags
+		unmapped = repo.UnmappedDeps
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"repo":          repoName,
+		"stack_tags":    tags,
+		"unmapped_deps": unmapped,
+		"has_baseline":  baseline != "",
+		"rows":          rows,
+	})
+}
+
+// handlePullPack validates grounded candidate rules for an unmapped dependency
+// (requiring a doc URL citation + passing positive/negative test snippet) and
+// queues survivors as 'candidate' (never auto-approved).
+func (s *Server) handlePullPack(w http.ResponseWriter, r *http.Request, repoName string) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		Dependency string `json:"dependency"`
+		Candidates []struct {
+			Title           string `json:"title"`
+			Kind            string `json:"kind"`
+			Pattern         string `json:"pattern"`
+			Message         string `json:"message"`
+			DocURL          string `json:"doc_url"`
+			PositiveSnippet string `json:"positive_snippet"`
+			NegativeSnippet string `json:"negative_snippet"`
+		} `json:"candidates"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
+		return
+	}
+	if strings.TrimSpace(req.Dependency) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dependency is required"})
+		return
+	}
+	var queued []RuleRecord
+	var rejected []string
+	for _, c := range req.Candidates {
+		if !strings.HasPrefix(c.DocURL, "http://") && !strings.HasPrefix(c.DocURL, "https://") {
+			rejected = append(rejected, c.Title+": missing doc_url citation")
+			continue
+		}
+		re, err := regexp.Compile(c.Pattern)
+		if err != nil {
+			rejected = append(rejected, c.Title+": invalid pattern: "+err.Error())
+			continue
+		}
+		if c.PositiveSnippet == "" || !re.MatchString(c.PositiveSnippet) {
+			rejected = append(rejected, c.Title+": positive_snippet did not match pattern")
+			continue
+		}
+		if c.NegativeSnippet != "" && re.MatchString(c.NegativeSnippet) {
+			rejected = append(rejected, c.Title+": negative_snippet falsely matched pattern")
+			continue
+		}
+		rec, err := s.cfg.Store.ProposeRule(RuleRecord{
+			Title:      c.Title,
+			Kind:       c.Kind,
+			Pattern:    c.Pattern,
+			Message:    c.Message,
+			DocURL:     c.DocURL,
+			SourceRepo: repoName,
+			ProposedBy: "pull-pack:" + req.Dependency,
+		})
+		if err == nil {
+			queued = append(queued, rec)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"dependency": req.Dependency,
+		"queued":     queued,
+		"rejected":   rejected,
+	})
 }
 
 func (s *Server) handleEmbed(w http.ResponseWriter, name string) {
@@ -224,34 +489,42 @@ func (s *Server) handleEmbed(w http.ResponseWriter, name string) {
 	_, _ = w.Write([]byte(b.String()))
 }
 
+func (s *Server) handleProposeRule(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	var req RuleRecord
+	if err := json.Unmarshal(body, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
+		return
+	}
+	created, err := s.cfg.Store.ProposeRule(req)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
 func (s *Server) handleRules(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		status := r.URL.Query().Get("status")
 		pt := r.URL.Query().Get("project_type")
-		rules, err := s.cfg.Store.ListRules(status, pt)
+		rulesList, err := s.cfg.Store.ListRules(status, pt)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"rules": rules})
+		writeJSON(w, http.StatusOK, map[string]any{"rules": rulesList})
 	case http.MethodPost:
-		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		var req RuleRecord
-		if err := json.Unmarshal(body, &req); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
-			return
-		}
-		created, err := s.cfg.Store.ProposeRule(req)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusCreated, created)
+		s.handleProposeRule(w, r)
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
@@ -262,7 +535,8 @@ func (s *Server) handleRuleSub(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rest := strings.TrimPrefix(r.URL.Path, "/api/rules/")
+	rest := strings.TrimPrefix(r.URL.Path, "/api/v1/rules/")
+	rest = strings.TrimPrefix(rest, "/api/rules/")
 	parts := strings.Split(strings.Trim(rest, "/"), "/")
 	if len(parts) != 2 {
 		http.NotFound(w, r)

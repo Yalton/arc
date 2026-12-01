@@ -171,11 +171,14 @@ concepts:
     name: Server daemon
     summary: arc serve — single-binary local/remote HTTP server, SQLite store, embedded Web UI, and offline rule-bundle cache client.
     paths: ["internal/server/**"]
-    storage: [repos, findings, rules]
+    storage: [repos, findings, rules, repo_rule_overrides, repo_baselines]
     aliases: [serve, daemon, sqlite, ui, bundle, snapshot, rules]
     env:
       - ARC_SERVER_URL # optional remote arc serve URL for sync and rule-bundle fetches (internal/server/client.go)
-      - ARC_SERVER_TOKEN # optional bearer token for arc serve auth (cmd/arc/serve.go, internal/server/client.go)
+      - ARC_SERVER_TOKEN # optional legacy bearer token for arc serve auth (cmd/arc/serve.go, internal/server/client.go)
+      - ARC_ADMIN_TOKEN # admin bearer token for rule toggles, baselines, approvals (cmd/arc/serve.go)
+      - ARC_AGENT_TOKEN # read/report-only agent token; 403 on governance mutations (cmd/arc/serve.go, internal/server/client.go)
+      - ARC_SIGNING_SECRET # HMAC-SHA256 signing key for cached policy.json (cmd/arc/serve.go)
       - XDG_DATA_HOME # default location for SQLite database (cmd/arc/serve.go)
     reason: One lightweight single-binary daemon serves local or central architecture graphs and human-approved rules without bespoke wiring.
     rules:

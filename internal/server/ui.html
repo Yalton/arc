@@ -12,32 +12,40 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
-  header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header { padding: 14px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   header h1 { margin: 0; font-size: 18px; letter-spacing: 0.02em; }
-  header .meta { font-size: 13px; color: var(--muted); }
-  main { max-width: 1160px; margin: 24px auto; padding: 0 24px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  header .meta { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+  main { max-width: 1180px; margin: 24px auto; padding: 0 24px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
   section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; min-width: 0; }
-  h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   h3 { margin: 16px 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
   .table-wrap { overflow-x: auto; max-width: 100%; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
   th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
   .score-ok { background: rgba(61,214,140,.15); color: var(--ok); }
   .score-warn { background: rgba(245,185,66,.15); color: var(--warn); }
   .score-err { background: rgba(240,101,101,.15); color: var(--err); }
-  .tag { background: #232938; color: var(--muted); padding: 2px 6px; border-radius: 4px; font-size: 12px; font-family: ui-monospace, monospace; white-space: nowrap; }
+  .tag { display: inline-block; background: #232938; color: var(--muted); padding: 2px 7px; border-radius: 4px; font-size: 12px; font-family: ui-monospace, monospace; white-space: nowrap; margin: 0 4px 4px 0; }
+  .pill { display: inline-block; background: rgba(106,169,255,.14); color: var(--accent); border: 1px solid rgba(106,169,255,.3); padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: ui-monospace, monospace; margin: 0 5px 5px 0; }
   button { cursor: pointer; border: 1px solid var(--border); background: #222836; color: var(--text); padding: 5px 10px; border-radius: 6px; font-size: 12px; white-space: nowrap; }
   button:hover { border-color: var(--accent); }
+  button.approve, button.mode-block.on { background: rgba(240,101,101,.18); border-color: rgba(240,101,101,.5); color: var(--err); }
+  button.mode-warn.on { background: rgba(245,185,66,.18); border-color: rgba(245,185,66,.5); color: var(--warn); }
+  button.mode-off.on { background: #232938; border-color: #4a556f; color: var(--muted); }
   button.approve { background: rgba(61,214,140,.16); border-color: rgba(61,214,140,.4); color: var(--ok); }
   button.reject { background: rgba(240,101,101,.14); border-color: rgba(240,101,101,.4); color: var(--err); }
+  .seg { display: inline-flex; gap: 3px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .tab-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(106,169,255,.12); }
   pre { background: #0c0e14; border: 1px solid var(--border); border-radius: 6px; padding: 12px; overflow: auto; font-size: 12px; max-height: 360px; max-width: 100%; white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; }
+  input, select { background: #0c0e14; border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 5px 8px; font-size: 12px; }
   .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
-  .actions { display: flex; gap: 6px; }
+  .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   #drawer { display: none; }
   #drawer.open { display: block; }
-  .graph-wrap { background: #0c0e14; border: 1px solid var(--border); border-radius: 8px; overflow: auto; position: relative; }
+  .graph-wrap { background: #0c0e14; border: 1px solid var(--border); border-radius: 8px; overflow: auto; }
   .graph-wrap svg { display: block; margin: 0 auto; }
   .graph-legend { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); flex-wrap: wrap; }
   .node-box { cursor: pointer; transition: opacity .15s ease; }
@@ -51,12 +59,20 @@
   .node-detail { margin-top: 10px; padding: 10px 12px; background: #121620; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; color: var(--muted); }
   details { margin-top: 12px; }
   summary { cursor: pointer; font-size: 13px; color: var(--accent); user-select: none; }
+  dialog { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 20px; max-width: 520px; width: 92%; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  .form-grid { display: grid; gap: 10px; }
+  .form-grid label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
 <header>
-  <h1>Arc Daemon</h1>
-  <div class="meta">MCP endpoint: <code>/mcp</code> &middot; <a href="/healthz" style="color:var(--accent)">/healthz</a></div>
+  <h1>Arc Governance Daemon</h1>
+  <div class="meta">
+    <span>MCP: <code>/mcp</code></span>
+    <a href="/healthz" style="color:var(--accent)">/healthz</a>
+    <button onclick="document.getElementById('login-dlg').showModal()">Admin Sign-In</button>
+  </div>
 </header>
 <main>
   <section>
@@ -65,8 +81,21 @@
   </section>
 
   <section id="drawer">
-    <h2><span id="drawer-title">Repository Architecture</span> <button onclick="closeDrawer()">Close</button></h2>
-    <div id="drawer-body"></div>
+    <h2>
+      <span id="drawer-title">Repository</span>
+      <span class="actions">
+        <button onclick="baselineRepo()">Baseline Legacy</button>
+        <button onclick="document.getElementById('new-rule-dlg').showModal()">+ New Rule</button>
+        <button onclick="closeDrawer()">Close</button>
+      </span>
+    </h2>
+    <div id="stack-pills"></div>
+    <div class="tabs">
+      <button id="tab-map" class="tab-btn active" onclick="switchTab('map')">Architecture Map</button>
+      <button id="tab-rules" class="tab-btn" onclick="switchTab('rules')">Rules &amp; Violations Matrix</button>
+    </div>
+    <div id="panel-map"></div>
+    <div id="panel-rules" style="display:none"></div>
   </section>
 
   <section>
@@ -79,20 +108,62 @@
     <div id="approved" class="table-wrap"></div>
   </section>
 </main>
+
+<dialog id="login-dlg">
+  <h3 style="margin-top:0">Admin Sign-In</h3>
+  <form class="form-grid" onsubmit="adminLogin(event)">
+    <label>ARC_ADMIN_TOKEN <input id="login-tok" type="password" required /></label>
+    <div class="actions">
+      <button type="submit" class="approve">Sign In</button>
+      <button type="button" onclick="document.getElementById('login-dlg').close()">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="new-rule-dlg">
+  <h3 style="margin-top:0">New Declarative Rule</h3>
+  <form class="form-grid" onsubmit="submitNewRule(event)">
+    <label>Title <input id="nr-title" required placeholder="No raw SQL outside store" /></label>
+    <label>Kind
+      <select id="nr-kind">
+        <option value="forbidden_pattern">forbidden_pattern</option>
+        <option value="ast_grep">ast_grep</option>
+        <option value="linter_cmd">linter_cmd</option>
+        <option value="forbidden_import">forbidden_import</option>
+        <option value="required_pattern">required_pattern</option>
+      </select>
+    </label>
+    <label>Pattern / Command <input id="nr-pattern" required placeholder="regex or ast-grep pattern" /></label>
+    <label>File Glob (optional) <input id="nr-glob" placeholder="**/*.cs" /></label>
+    <label>Allowed In (comma globs) <input id="nr-allowed" placeholder="**/adapter/**" /></label>
+    <label>Message <input id="nr-msg" required placeholder="Why this is forbidden and how to fix it" /></label>
+    <label>Scope (comma project types, empty = global) <input id="nr-types" placeholder="game, web-service" /></label>
+    <div class="actions">
+      <button type="submit" class="approve">Queue Rule</button>
+      <button type="button" onclick="document.getElementById('new-rule-dlg').close()">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
+let currentRepo = null;
 async function api(path, opts) {
   const res = await fetch(path, opts);
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
-function scoreClass(s) {
-  if (s >= 85) return 'score-ok';
-  if (s >= 60) return 'score-warn';
-  return 'score-err';
+function scoreClass(s) { return s >= 85 ? 'score-ok' : s >= 60 ? 'score-warn' : 'score-err'; }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function adminLogin(e) {
+  e.preventDefault();
+  try {
+    await api('/api/v1/auth/login', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ token: document.getElementById('login-tok').value }) });
+    document.getElementById('login-dlg').close();
+    loadAll();
+  } catch (err) { alert('Sign-in failed: ' + err.message); }
 }
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
+
 async function loadAll() {
   const [repos, candidates, approved] = await Promise.all([
     api('/api/repos'),
@@ -103,6 +174,7 @@ async function loadAll() {
   renderRules('candidates', candidates.rules || [], true);
   renderRules('approved', approved.rules || [], false);
 }
+
 function renderRepos(list) {
   const el = document.getElementById('repos');
   if (!list.length) { el.innerHTML = '<div class="empty">No repositories synced yet. Run <code>arc sync</code> in a repo.</div>'; return; }
@@ -120,20 +192,110 @@ function renderRepos(list) {
     </tr>`).join('') + '</tbody></table>';
 }
 
+function switchTab(tab) {
+  document.getElementById('tab-map').classList.toggle('active', tab === 'map');
+  document.getElementById('tab-rules').classList.toggle('active', tab === 'rules');
+  document.getElementById('panel-map').style.display = tab === 'map' ? 'block' : 'none';
+  document.getElementById('panel-rules').style.display = tab === 'rules' ? 'block' : 'none';
+}
+
+async function viewRepo(name) {
+  currentRepo = name;
+  const [repo, findings, matrix] = await Promise.all([
+    api('/api/repos/' + encodeURIComponent(name)),
+    api('/api/repos/' + encodeURIComponent(name) + '/findings'),
+    api('/api/v1/repos/' + encodeURIComponent(name) + '/matrix')
+  ]);
+  let graph = null;
+  if (repo.graph_json) { try { graph = JSON.parse(repo.graph_json); } catch (_) {} }
+  document.getElementById('drawer-title').textContent = name;
+  const tags = (matrix.stack_tags || []).map(t => `<span class="pill">${esc(t)}</span>`).join('');
+  const unmapped = (matrix.unmapped_deps || []).length
+    ? `<div style="margin-top:6px;font-size:12px;color:var(--muted)">Unmapped deps: ${(matrix.unmapped_deps || []).map(d => `<span class="tag">${esc(d)}</span>`).join(' ')}</div>`
+    : '';
+  document.getElementById('stack-pills').innerHTML = (tags || '<span class="pill">base</span>') + unmapped;
+
+  const flist = (findings.findings || []).map(f =>
+    `<li><span class="tag">${esc(f.code)}</span> <strong>${esc(f.severity)}</strong> ${esc(f.path ? f.path + ': ' : '')}${esc(f.message)}</li>`
+  ).join('') || '<li class="empty">No findings.</li>';
+  document.getElementById('panel-map').innerHTML =
+    `${renderGraphSVG(graph)}<h3>Findings</h3><ul style="margin:6px 0 0;padding-left:20px">${flist}</ul>` +
+    `<details><summary>LikeC4 Source</summary><pre>${esc(repo.likec4_source || '(not synced)')}</pre></details>`;
+  if (graph) wireGraphInteractivity(graph);
+
+  renderMatrix(matrix);
+  document.getElementById('drawer').classList.add('open');
+}
+
+function renderMatrix(matrix) {
+  const rows = matrix.rows || [];
+  const html = '<div class="table-wrap"><table><thead><tr><th>Rule / Analyzer</th><th>Scope</th><th>Violations</th><th>Mode</th></tr></thead><tbody>' +
+    rows.map(r => {
+      const fcount = (r.findings || []).length;
+      const fdetail = fcount ? `<details><summary>${fcount} hit(s)</summary><ul>` +
+        r.findings.map(f => `<li><code>${esc(f.path || '')}${f.line ? ':' + f.line : ''}</code> ${esc(f.message)}</li>`).join('') +
+        `</ul></details>` : '<span style="color:var(--muted)">0</span>';
+      return `<tr>
+        <td><strong>${esc(r.title)}</strong><div><span class="tag">${esc(r.id)}</span> <span class="tag">${esc(r.kind)}</span></div></td>
+        <td><span class="tag">${esc(r.scope)}</span></td>
+        <td>${fdetail}</td>
+        <td><div class="seg">
+          <button class="mode-block ${r.mode==='block'?'on':''}" onclick="setRuleMode('${esc(r.id)}','block')">Block</button>
+          <button class="mode-warn ${r.mode==='warn'?'on':''}" onclick="setRuleMode('${esc(r.id)}','warn')">Warn</button>
+          <button class="mode-off ${r.mode==='off'?'on':''}" onclick="setRuleMode('${esc(r.id)}','off')">Off</button>
+        </div></td>
+      </tr>`;
+    }).join('') + '</tbody></table></div>';
+  document.getElementById('panel-rules').innerHTML = html;
+}
+
+async function setRuleMode(ruleId, mode) {
+  if (!currentRepo) return;
+  try {
+    await api(`/api/v1/repos/${encodeURIComponent(currentRepo)}/rules/${encodeURIComponent(ruleId)}`, {
+      method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ mode })
+    });
+    const matrix = await api('/api/v1/repos/' + encodeURIComponent(currentRepo) + '/matrix');
+    renderMatrix(matrix);
+  } catch (err) { alert('Update failed (Admin sign-in required?): ' + err.message); }
+}
+
+async function baselineRepo() {
+  if (!currentRepo) return;
+  try {
+    await api(`/api/v1/repos/${encodeURIComponent(currentRepo)}/baseline`, { method: 'POST' });
+    alert('Current legacy findings baselined for ' + currentRepo);
+  } catch (err) { alert('Baseline failed: ' + err.message); }
+}
+
+async function submitNewRule(e) {
+  e.preventDefault();
+  const types = document.getElementById('nr-types').value.split(',').map(s => s.trim()).filter(Boolean);
+  const allowed = document.getElementById('nr-allowed').value.split(',').map(s => s.trim()).filter(Boolean);
+  try {
+    await api('/api/v1/rules/propose', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        title: document.getElementById('nr-title').value,
+        kind: document.getElementById('nr-kind').value,
+        pattern: document.getElementById('nr-pattern').value,
+        file_glob: document.getElementById('nr-glob').value,
+        allowed_in: allowed,
+        message: document.getElementById('nr-msg').value,
+        project_types: types,
+        source_repo: currentRepo || '',
+        proposed_by: 'web-ui'
+      })
+    });
+    document.getElementById('new-rule-dlg').close();
+    loadAll();
+  } catch (err) { alert('Failed: ' + err.message); }
+}
+
 function renderGraphSVG(graph) {
   const nodes = (graph && graph.nodes) || [];
   const edges = (graph && graph.edges) || [];
   if (!nodes.length) return '<div class="empty">No component graph data synced yet.</div>';
-
-  // Assign layers via longest-path topological rank (high-level callers on top, foundations on bottom).
-  const outMap = {}, inMap = {};
-  nodes.forEach(n => { outMap[n.id] = []; inMap[n.id] = []; });
-  edges.forEach(e => {
-    if (outMap[e.from] && inMap[e.to]) {
-      outMap[e.from].push(e.to);
-      inMap[e.to].push(e.from);
-    }
-  });
   const rank = {};
   nodes.forEach(n => { rank[n.id] = 0; });
   for (let pass = 0; pass < nodes.length; pass++) {
@@ -146,77 +308,36 @@ function renderGraphSVG(graph) {
     });
     if (!changed) break;
   }
-
   const layers = [];
-  nodes.forEach(n => {
-    const r = rank[n.id] || 0;
-    if (!layers[r]) layers[r] = [];
-    layers[r].push(n);
-  });
-  const compactLayers = layers.filter(Boolean);
-  compactLayers.forEach(row => row.sort((a, b) => (b.fan_in + b.fan_out) - (a.fan_in + a.fan_out) || a.id.localeCompare(b.id)));
-
+  nodes.forEach(n => { const r = rank[n.id] || 0; (layers[r] = layers[r] || []).push(n); });
+  const compact = layers.filter(Boolean);
+  compact.forEach(row => row.sort((a, b) => (b.fan_in + b.fan_out) - (a.fan_in + a.fan_out) || a.id.localeCompare(b.id)));
   const nodeW = 156, nodeH = 56, gapX = 28, gapY = 74, padX = 32, padY = 28;
-  const maxCols = Math.max(...compactLayers.map(r => r.length), 1);
+  const maxCols = Math.max(...compact.map(r => r.length), 1);
   const svgW = Math.max(640, maxCols * nodeW + (maxCols - 1) * gapX + padX * 2);
-  const svgH = compactLayers.length * nodeH + (compactLayers.length - 1) * gapY + padY * 2;
-
+  const svgH = compact.length * nodeH + (compact.length - 1) * gapY + padY * 2;
   const pos = {};
-  compactLayers.forEach((row, rIdx) => {
-    const rowW = row.length * nodeW + (row.length - 1) * gapX;
-    const startX = (svgW - rowW) / 2;
+  compact.forEach((row, rIdx) => {
+    const startX = (svgW - (row.length * nodeW + (row.length - 1) * gapX)) / 2;
     const y = padY + rIdx * (nodeH + gapY);
-    row.forEach((n, cIdx) => {
-      pos[n.id] = { x: startX + cIdx * (nodeW + gapX), y, node: n };
-    });
+    row.forEach((n, cIdx) => { pos[n.id] = { x: startX + cIdx * (nodeW + gapX), y, node: n }; });
   });
-
-  const edgeSVG = edges.map((e, i) => {
+  const edgeSVG = edges.map(e => {
     const a = pos[e.from], b = pos[e.to];
     if (!a || !b) return '';
-    const x1 = a.x + nodeW / 2, y1 = a.y + nodeH;
-    const x2 = b.x + nodeW / 2, y2 = b.y;
+    const x1 = a.x + nodeW / 2, y1 = a.y + nodeH, x2 = b.x + nodeW / 2, y2 = b.y;
     let d;
-    if (b.y > a.y) {
-      const cy = (y1 + y2) / 2;
-      d = `M ${x1} ${y1} C ${x1} ${cy}, ${x2} ${cy}, ${x2} ${y2 - 4}`;
-    } else if (b.y === a.y) {
-      const arcY = a.y - 24;
-      d = `M ${x1} ${a.y} Q ${(x1 + x2) / 2} ${arcY}, ${x2} ${b.y - 4}`;
-    } else {
-      const bend = Math.max(a.x, b.x) + nodeW + 30;
-      d = `M ${a.x + nodeW} ${a.y + nodeH / 2} C ${bend} ${a.y}, ${bend} ${b.y + nodeH}, ${b.x + nodeW} ${b.y + nodeH / 2}`;
-    }
+    if (b.y > a.y) { const cy = (y1 + y2) / 2; d = `M ${x1} ${y1} C ${x1} ${cy}, ${x2} ${cy}, ${x2} ${y2 - 4}`; }
+    else if (b.y === a.y) { d = `M ${x1} ${a.y} Q ${(x1 + x2) / 2} ${a.y - 24}, ${x2} ${b.y - 4}`; }
+    else { const bend = Math.max(a.x, b.x) + nodeW + 30; d = `M ${a.x + nodeW} ${a.y + nodeH / 2} C ${bend} ${a.y}, ${bend} ${b.y + nodeH}, ${b.x + nodeW} ${b.y + nodeH / 2}`; }
     return `<path class="edge-path" data-from="${esc(e.from)}" data-to="${esc(e.to)}" d="${d}" marker-end="url(#arrow)" />`;
   }).join('');
-
   const nodeSVG = nodes.map(n => {
-    const p = pos[n.id];
-    const title = (n.name || n.id).slice(0, 18);
+    const p = pos[n.id], title = (n.name || n.id).slice(0, 18);
     const meta = `${n.file_count || 0}f · ${n.symbol_count || 0}s · in:${n.fan_in || 0} out:${n.fan_out || 0}`;
-    return `<g class="node-box" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})">
-      <rect width="${nodeW}" height="${nodeH}" />
-      <text x="${nodeW / 2}" y="23" text-anchor="middle" fill="#e6ebf5" font-size="13" font-weight="600">${esc(title)}</text>
-      <text x="${nodeW / 2}" y="41" text-anchor="middle" fill="#8b95ab" font-size="11" font-family="ui-monospace, monospace">${esc(meta)}</text>
-    </g>`;
+    return `<g class="node-box" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})"><rect width="${nodeW}" height="${nodeH}" /><text x="${nodeW / 2}" y="23" text-anchor="middle" fill="#e6ebf5" font-size="13" font-weight="600">${esc(title)}</text><text x="${nodeW / 2}" y="41" text-anchor="middle" fill="#8b95ab" font-size="11" font-family="ui-monospace, monospace">${esc(meta)}</text></g>`;
   }).join('');
-
-  return `<div class="graph-wrap">
-    <div class="graph-legend">
-      <span><strong>${nodes.length}</strong> concepts &middot; <strong>${edges.length}</strong> dependency edges</span>
-      <span>Hover or click a component to highlight <span style="color:var(--accent)">outgoing</span> &amp; <span style="color:var(--ok)">incoming</span> imports</span>
-    </div>
-    <svg id="arch-svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
-      <defs>
-        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d7c9c" />
-        </marker>
-      </defs>
-      <g class="edges">${edgeSVG}</g>
-      <g class="nodes">${nodeSVG}</g>
-    </svg>
-  </div>
-  <div id="node-detail" class="node-detail">Click any component above to inspect its summary and imports.</div>`;
+  return `<div class="graph-wrap"><div class="graph-legend"><span><strong>${nodes.length}</strong> concepts &middot; <strong>${edges.length}</strong> edges</span><span>Hover/click component to highlight imports</span></div><svg id="arch-svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#6d7c9c" /></marker></defs><g class="edges">${edgeSVG}</g><g class="nodes">${nodeSVG}</g></svg></div><div id="node-detail" class="node-detail">Click any component above to inspect its summary and imports.</div>`;
 }
 
 function wireGraphInteractivity(graph) {
@@ -226,70 +347,33 @@ function wireGraphInteractivity(graph) {
   (graph.nodes || []).forEach(n => { nodeMap[n.id] = n; });
   const edges = graph.edges || [];
   let pinned = null;
-
   function highlight(id) {
-    const boxes = svg.querySelectorAll('.node-box');
-    const paths = svg.querySelectorAll('.edge-path');
-    if (!id) {
-      boxes.forEach(b => b.classList.remove('active', 'dimmed'));
-      paths.forEach(p => p.classList.remove('out', 'in', 'dimmed'));
-      return;
-    }
-    const connected = new Set([id]);
+    const boxes = svg.querySelectorAll('.node-box'), paths = svg.querySelectorAll('.edge-path');
+    if (!id) { boxes.forEach(b => b.classList.remove('active', 'dimmed')); paths.forEach(p => p.classList.remove('out', 'in', 'dimmed')); return; }
+    const conn = new Set([id]);
     paths.forEach(p => {
       const f = p.dataset.from, t = p.dataset.to;
       p.classList.remove('out', 'in', 'dimmed');
-      if (f === id) { p.classList.add('out'); connected.add(t); }
-      else if (t === id) { p.classList.add('in'); connected.add(f); }
-      else { p.classList.add('dimmed'); }
+      if (f === id) { p.classList.add('out'); conn.add(t); }
+      else if (t === id) { p.classList.add('in'); conn.add(f); }
+      else p.classList.add('dimmed');
     });
-    boxes.forEach(b => {
-      const bid = b.dataset.id;
-      b.classList.toggle('active', bid === id);
-      b.classList.toggle('dimmed', !connected.has(bid));
-    });
-    const n = nodeMap[id];
-    const outs = edges.filter(e => e.from === id).map(e => `${e.to} (${e.count})`);
-    const ins = edges.filter(e => e.to === id).map(e => `${e.from} (${e.count})`);
-    const detail = document.getElementById('node-detail');
+    boxes.forEach(b => { b.classList.toggle('active', b.dataset.id === id); b.classList.toggle('dimmed', !conn.has(b.dataset.id)); });
+    const n = nodeMap[id], detail = document.getElementById('node-detail');
     if (detail && n) {
-      detail.innerHTML = `<strong style="color:var(--text)">${esc(n.name || n.id)}</strong> <span class="tag">${esc(n.id)}</span> — ${esc(n.summary || 'No summary')}` +
-        `<div style="margin-top:6px"><span style="color:var(--accent)">Imports:</span> ${esc(outs.join(', ') || 'none')} &nbsp;&middot;&nbsp; <span style="color:var(--ok)">Imported by:</span> ${esc(ins.join(', ') || 'none')}</div>`;
+      const outs = edges.filter(e => e.from === id).map(e => `${e.to} (${e.count})`);
+      const ins = edges.filter(e => e.to === id).map(e => `${e.from} (${e.count})`);
+      detail.innerHTML = `<strong style="color:var(--text)">${esc(n.name || n.id)}</strong> <span class="tag">${esc(n.id)}</span> — ${esc(n.summary || '')}<div style="margin-top:6px"><span style="color:var(--accent)">Imports:</span> ${esc(outs.join(', ') || 'none')} &nbsp;&middot;&nbsp; <span style="color:var(--ok)">Imported by:</span> ${esc(ins.join(', ') || 'none')}</div>`;
     }
   }
-
   svg.querySelectorAll('.node-box').forEach(box => {
     box.addEventListener('mouseenter', () => { if (!pinned) highlight(box.dataset.id); });
     box.addEventListener('mouseleave', () => { if (!pinned) highlight(null); });
-    box.addEventListener('click', (e) => {
-      e.stopPropagation();
-      pinned = pinned === box.dataset.id ? null : box.dataset.id;
-      highlight(pinned);
-    });
+    box.addEventListener('click', e => { e.stopPropagation(); pinned = pinned === box.dataset.id ? null : box.dataset.id; highlight(pinned); });
   });
   svg.addEventListener('click', () => { pinned = null; highlight(null); });
 }
 
-async function viewRepo(name) {
-  const [repo, findings] = await Promise.all([
-    api('/api/repos/' + encodeURIComponent(name)),
-    api('/api/repos/' + encodeURIComponent(name) + '/findings')
-  ]);
-  let graph = null;
-  if (repo.graph_json) {
-    try { graph = JSON.parse(repo.graph_json); } catch (_) {}
-  }
-  document.getElementById('drawer-title').textContent = name + ' — Architecture & Findings';
-  const flist = (findings.findings || []).map(f =>
-    `<li><span class="tag">${esc(f.code)}</span> <strong>${esc(f.severity)}</strong> ${esc(f.path ? f.path + ': ' : '')}${esc(f.message)}</li>`
-  ).join('') || '<li class="empty">No findings.</li>';
-  document.getElementById('drawer-body').innerHTML =
-    `<h3>Component Dependency Graph</h3>${renderGraphSVG(graph)}` +
-    `<h3>Findings</h3><ul style="margin:6px 0 0;padding-left:20px">${flist}</ul>` +
-    `<details><summary>LikeC4 Source</summary><pre>${esc(repo.likec4_source || '(not synced)')}</pre></details>`;
-  if (graph) wireGraphInteractivity(graph);
-  document.getElementById('drawer').classList.add('open');
-}
 function closeDrawer() { document.getElementById('drawer').classList.remove('open'); }
 function renderRules(targetId, list, actionable) {
   const el = document.getElementById(targetId);
@@ -307,8 +391,10 @@ function renderRules(targetId, list, actionable) {
     </tr>`).join('') + '</tbody></table>';
 }
 async function decideRule(id, action) {
-  await api(`/api/rules/${encodeURIComponent(id)}/${action}`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({decided_by: 'web-ui'}) });
-  loadAll();
+  try {
+    await api(`/api/rules/${encodeURIComponent(id)}/${action}`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({decided_by: 'web-ui'}) });
+    loadAll();
+  } catch (err) { alert('Decision failed (Admin sign-in required?): ' + err.message); }
 }
 loadAll();
 </script>

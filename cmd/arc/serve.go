@@ -18,9 +18,12 @@ import (
 func runServe(out *output, args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(out.stderr)
-	listen := fs.String("listen", "127.0.0.1:8742", "address to listen on (e.g. 127.0.0.1:8742 or 0.0.0.0:8742)")
+	listen := fs.String("listen", "127.0.0.1:8742", "address to listen on (e.g. 127.0.0.1:8742 or 0.0.0.0:8910)")
 	dbPath := fs.String("db", defaultDBPath(), "SQLite database path")
-	token := fs.String("token", os.Getenv("ARC_SERVER_TOKEN"), "optional bearer token for remote auth")
+	token := fs.String("token", os.Getenv("ARC_SERVER_TOKEN"), "legacy bearer token (treated as admin token if --admin-token unset)")
+	adminToken := fs.String("admin-token", os.Getenv("ARC_ADMIN_TOKEN"), "admin bearer token for rule toggles, thresholds, baselines, and approvals")
+	agentToken := fs.String("agent-token", os.Getenv("ARC_AGENT_TOKEN"), "read/report-only agent bearer token (403 on mutations)")
+	signingSecret := fs.String("signing-secret", os.Getenv("ARC_SIGNING_SECRET"), "HMAC-SHA256 signing secret for exported policy bundles")
 	stdio := fs.Bool("stdio", false, "run MCP server over stdio instead of HTTP")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
@@ -41,10 +44,13 @@ func runServe(out *output, args []string) int {
 	}
 
 	srv := server.New(server.Config{
-		Store:      store,
-		MCPHandler: mcpHandler,
-		Token:      *token,
-		Version:    arcVersion(),
+		Store:         store,
+		MCPHandler:    mcpHandler,
+		Token:         *token,
+		AdminToken:    *adminToken,
+		AgentToken:    *agentToken,
+		SigningSecret: *signingSecret,
+		Version:       arcVersion(),
 	})
 
 	httpSrv := &http.Server{
