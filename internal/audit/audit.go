@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Yalton/arc/internal/analyzer"
 	"github.com/Yalton/arc/internal/gate"
 	"github.com/Yalton/arc/internal/gitx"
 	"github.com/Yalton/arc/internal/registry"
@@ -53,8 +54,9 @@ type Report struct {
 	ExpiredFlags       []FlagItem       `json:"expired_flags"`
 	OverdueRemovals    []RemovalItem    `json:"overdue_removals"`
 	ClosedBeadRemovals []RemovalItem    `json:"closed_bead_removals"`
-	Checks             []CheckResult    `json:"checks"`
-	Notices            []string         `json:"notices"`
+	Checks               []CheckResult      `json:"checks"`
+	ArchitectureFindings []analyzer.Finding `json:"architecture_findings"`
+	Notices              []string           `json:"notices"`
 }
 
 // ConceptLOC is a concept's non-test line count at the window start and
@@ -147,7 +149,7 @@ func Build(o Options) (*Report, error) {
 		Since: o.Since, From: from.Format(time.RFC3339), To: now.Format(time.RFC3339),
 		Hotspots: []Hotspot{}, Unowned: []string{}, Drafts: []string{}, NoReason: []string{}, MultiStorage: []ConceptStorage{},
 		ExpiredFlags: []FlagItem{}, OverdueRemovals: []RemovalItem{}, ClosedBeadRemovals: []RemovalItem{},
-		Checks: []CheckResult{}, Notices: []string{},
+		Checks: []CheckResult{}, ArchitectureFindings: []analyzer.Finding{}, Notices: []string{},
 	}
 	if rep.Base, err = gitx.CommitBefore(o.Root, from); err != nil {
 		return nil, err
@@ -163,6 +165,13 @@ func Build(o Options) (*Report, error) {
 	rep.addRegistry(o, now)
 	rep.addRemovalBeads(o)
 	rep.addChecks(o)
+	if fs, err := analyzer.Default.RunAll(analyzer.Input{
+		Root:  o.Root,
+		Reg:   o.Reg,
+		Files: o.Files,
+	}, nil, nil); err == nil && fs != nil {
+		rep.ArchitectureFindings = fs
+	}
 	return rep, nil
 }
 

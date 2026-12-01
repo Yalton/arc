@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Yalton/arc/internal/analyzer"
 	"github.com/Yalton/arc/internal/beads"
 	"github.com/Yalton/arc/internal/gitx"
 	"github.com/Yalton/arc/internal/registry"
@@ -61,9 +62,10 @@ type Context struct {
 	// changes (ARC_APPROVED=1, from the arch-approved label in CI).
 	Approved bool
 	Staged   bool               // file contents come from the index
-	BaseReg       *registry.Registry   // registry at the comparison point; nil if none or All
-	TileContracts []beads.TileContract // optional override for active bead tile contracts (tests)
-	Now           time.Time
+	BaseReg           *registry.Registry            // registry at the comparison point; nil if none or All
+	TileContracts     []beads.TileContract          // optional override for active bead tile contracts (tests)
+	AnalyzerOverrides map[string]analyzer.RuleConfig // optional per-analyzer policy overrides (v0.2)
+	Now               time.Time
 }
 
 // ReadFile returns the content checks should judge for a changed file: the
@@ -109,6 +111,7 @@ var Checks = []Check{
 	{"modules", checkModules},
 	{"tile", checkTile},
 	{"standards", checkStandards},
+	{"analyzers", checkAnalyzers},
 	{"rules", checkCachedRules},
 	{"drafts", checkDrafts},
 }
