@@ -17,7 +17,7 @@ import (
 var version string
 
 var commands = []string{
-	"init", "place", "brief", "find", "gate", "baseline", "render",
+	"init", "detect", "place", "brief", "find", "gate", "baseline", "render",
 	"hook", "triage", "audit", "validate", "module", "serve", "sync", "version",
 }
 
@@ -27,6 +27,7 @@ var handlers = map[string]func(*output, []string) int{
 	"audit":    runAudit,
 	"baseline": runBaseline,
 	"brief":    runBrief,
+	"detect":   runDetect,
 	"find":     runFind,
 	"hook":     runHook,
 	"init":     runInit,

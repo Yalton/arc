@@ -45,8 +45,15 @@ type RuleRecord struct {
 	ID           string   `json:"id"`
 	Title        string   `json:"title"`
 	ProjectTypes []string `json:"project_types,omitempty"`
-	Kind         string   `json:"kind"` // "regex", "semgrep", "path", "policy"
+	Kind         string   `json:"kind"` // "regex", "forbidden_pattern", "ast_grep", "linter_cmd", "forbidden_import", "required_pattern", "path"
 	Pattern      string   `json:"pattern"`
+	FileGlob     string   `json:"file_glob,omitempty"`
+	AllowedIn    []string `json:"allowed_in,omitempty"`
+	Language     string   `json:"language,omitempty"`
+	Command      []string `json:"command,omitempty"`
+	FromGlob     string   `json:"from_glob,omitempty"`
+	DenyGlob     string   `json:"deny_glob,omitempty"`
+	DocURL       string   `json:"doc_url,omitempty"`
 	Message      string   `json:"message"`
 	Severity     string   `json:"severity"` // "error", "warning"
 	Status       string   `json:"status"`   // "candidate", "approved", "rejected"

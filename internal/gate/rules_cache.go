@@ -1,15 +1,14 @@
 package gate
 
 import (
-	"fmt"
-	"regexp"
-
+	"github.com/Yalton/arc/internal/gitx"
+	"github.com/Yalton/arc/internal/rules"
 	"github.com/Yalton/arc/internal/server"
 )
 
-// checkCachedRules runs approved regex rules from the local offline rule bundle
-// cache (.arch/cache/rules-bundle.json) against added lines in the change set.
-// Missing cache is a no-op so local <1s gates work offline without a server.
+// checkCachedRules runs all approved declarative rules (ast_grep, linter_cmd,
+// forbidden_pattern/regex, forbidden_import, required_pattern) from the local
+// offline rule bundle cache (.arch/cache/rules-bundle.json).
 func checkCachedRules(ctx *Context) ([]Finding, error) {
 	if ctx.Changes == nil {
 		return nil, nil
@@ -22,51 +21,63 @@ func checkCachedRules(ctx *Context) ([]Finding, error) {
 		return nil, nil
 	}
 
-	type compiledRule struct {
-		rule server.RuleRecord
-		re   *regexp.Regexp
-	}
-	var compiled []compiledRule
+	var list []rules.Rule
 	for _, r := range bundle.Rules {
-		if r.Status != "approved" || r.Kind != "regex" {
+		if r.Status != "approved" {
 			continue
 		}
-		re, err := regexp.Compile(r.Pattern)
-		if err != nil {
-			continue
+		mode := "block"
+		if r.Severity == "warning" {
+			mode = "warn"
 		}
-		compiled = append(compiled, compiledRule{rule: r, re: re})
+		list = append(list, rules.Rule{
+			ID:        "rule:" + r.ID,
+			Title:     r.Title,
+			Kind:      rules.RuleKind(r.Kind),
+			Mode:      mode,
+			Pattern:   r.Pattern,
+			Message:   r.Message,
+			FileGlob:  r.FileGlob,
+			AllowedIn: r.AllowedIn,
+			Language:  r.Language,
+			Command:   r.Command,
+			FromGlob:  r.FromGlob,
+			DenyGlob:  r.DenyGlob,
+		})
 	}
-	if len(compiled) == 0 {
+	if len(list) == 0 {
 		return nil, nil
 	}
 
-	var out []Finding
+	filtered := &gitx.ChangeSet{}
 	for _, fc := range ctx.Changes.Files {
 		if ctx.Reg != nil && ctx.Reg.IsIgnored(fc.Path) {
 			continue
 		}
-		for _, ln := range fc.Added {
-			for _, cr := range compiled {
-				if cr.re.MatchString(ln.Text) {
-					sev := Error
-					if cr.rule.Severity == "warning" {
-						sev = Warning
-					}
-					msg := cr.rule.Message
-					if msg == "" {
-						msg = fmt.Sprintf("matches approved rule %q (%s)", cr.rule.Title, cr.rule.ID)
-					}
-					out = append(out, Finding{
-						Severity: sev,
-						Path:     fc.Path,
-						Line:     ln.Num,
-						Entry:    "rule:" + cr.rule.ID,
-						Message:  msg,
-					})
-				}
-			}
+		filtered.Files = append(filtered.Files, fc)
+	}
+
+	vs := rules.Evaluate(list, rules.EvalOptions{
+		Root:         ctx.Root,
+		Changes:      filtered,
+		AllFiles:     ctx.Files,
+		Approved:     ctx.Approved,
+		RunExternals: true,
+		ReadFile:     ctx.ReadFile,
+	})
+	var out []Finding
+	for _, v := range vs {
+		sev := Error
+		if v.Severity == "warning" {
+			sev = Warning
 		}
+		out = append(out, Finding{
+			Severity: sev,
+			Path:     v.Path,
+			Line:     v.Line,
+			Entry:    v.RuleID,
+			Message:  v.Message,
+		})
 	}
 	return out, nil
 }

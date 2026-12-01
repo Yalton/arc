@@ -1,87 +1,71 @@
 package gate
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/Yalton/arc/internal/gitx"
+	"github.com/Yalton/arc/internal/rules"
 	"github.com/Yalton/arc/internal/symbols"
 )
 
-var (
-	// Private RFC1918 IPv4 literals (excluding loopback 127.0.0.1 and 0.0.0.0).
-	reHardcodedIP = regexp.MustCompile(`\b(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})\b`)
-	// Hardcoded personal/host absolute filesystem paths.
-	reHardcodedHostPath = regexp.MustCompile(`(?:/home/[A-Za-z0-9._-]+/|/Users/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+\\)`)
-	// Hardcoded LLM model identifiers (callers should use role-based routing / config).
-	reHardcodedModel = regexp.MustCompile(`\b(?:claude-(?:3|3\.5|3-5|3-7|sonnet|opus|haiku)-[A-Za-z0-9._-]+|gpt-(?:4o|4-turbo|4\.1|5)[A-Za-z0-9._-]*|gemini-(?:1\.5|2\.0|2\.5|3)-[A-Za-z0-9._-]+|qwen2\.5-[A-Za-z0-9._-]+|llama-3(?:\.\d)?-[A-Za-z0-9._-]+)\b`)
-)
-
-// checkStandards enforces fast (<1s) built-in portability and interface
-// deduplication standards on the change set, scoped by .fleet.json project types:
-//   - blocks hardcoded private LAN IPs, host user paths, and LLM model strings
-//     (skipped for infrastructure/knowledge repos, test files, and lines with 'arc:allow')
-//   - blocks newly added files that duplicate an existing exported interface symbol
+// checkStandards runs Arc v0.2's polyglot built-in starter packs (scoped by
+// deterministic 'arc detect' stack tags including .fleet.json types) plus
+// duplicate exported interface detection on newly added files.
 func checkStandards(ctx *Context) ([]Finding, error) {
 	if ctx.Changes == nil {
 		return nil, nil
 	}
-	types := readFleetTypes(ctx.Root)
-	skipHardcode := hasAnyType(types, "infrastructure", "knowledge")
+	prof := rules.DetectStack(ctx.Root)
+	skipHardcode := hasTag(prof.Tags, "type:infrastructure", "type:knowledge")
 
-	var out []Finding
+	var activePacks []rules.Rule
+	for _, r := range rules.BuiltInPacks() {
+		if skipHardcode && (r.ID == "base:hardcoded-ip" || r.ID == "base:hardcoded-host-path") {
+			continue
+		}
+		activePacks = append(activePacks, r)
+	}
+
+	// Filter out registry-ignored files from the change set before rule evaluation.
+	filtered := &gitx.ChangeSet{}
 	var addedSource []string
-
 	for _, fc := range ctx.Changes.Files {
 		if ctx.Reg != nil && ctx.Reg.IsIgnored(fc.Path) {
 			continue
 		}
+		filtered.Files = append(filtered.Files, fc)
 		if fc.Status == gitx.Added && isCodeFile(fc.Path) && !isTestPath(fc.Path) {
 			addedSource = append(addedSource, fc.Path)
 		}
-		if skipHardcode || !isCodeFile(fc.Path) || isTestPath(fc.Path) {
-			continue
-		}
-		for _, ln := range fc.Added {
-			if strings.Contains(ln.Text, "arc:allow") || isCommentOnlyLine(ln.Text) {
-				continue
-			}
-			if m := reHardcodedIP.FindString(ln.Text); m != "" {
-				out = append(out, Finding{
-					Severity: Error,
-					Path:     fc.Path,
-					Line:     ln.Num,
-					Entry:    "standards:hardcoded-ip",
-					Message:  fmt.Sprintf("hardcoded private IP %q; read endpoints from config or environment (or add 'arc:allow' if intentional)", m),
-				})
-			}
-			if m := reHardcodedHostPath.FindString(ln.Text); m != "" {
-				out = append(out, Finding{
-					Severity: Error,
-					Path:     fc.Path,
-					Line:     ln.Num,
-					Entry:    "standards:hardcoded-path",
-					Message:  fmt.Sprintf("hardcoded host path %q; use relative paths, config, or os.UserHomeDir() (or add 'arc:allow')", m),
-				})
-			}
-			if m := reHardcodedModel.FindString(ln.Text); m != "" {
-				out = append(out, Finding{
-					Severity: Error,
-					Path:     fc.Path,
-					Line:     ln.Num,
-					Entry:    "standards:hardcoded-model",
-					Message:  fmt.Sprintf("hardcoded model string %q; request a role or read the model name from config", m),
-				})
-			}
-		}
 	}
 
-	// Check newly added source files for duplicate exported interface symbols.
+	vs := rules.Evaluate(activePacks, rules.EvalOptions{
+		Root:         ctx.Root,
+		Changes:      filtered,
+		AllFiles:     ctx.Files,
+		ActiveTags:   prof.Tags,
+		Approved:     ctx.Approved,
+		RunExternals: false, // fast built-in pattern/import checks in <50ms; external linters opt-in via policy
+		ReadFile:     ctx.ReadFile,
+	})
+
+	var out []Finding
+	for _, v := range vs {
+		sev := Error
+		if v.Severity == "warning" {
+			sev = Warning
+		}
+		out = append(out, Finding{
+			Severity: sev,
+			Path:     v.Path,
+			Line:     v.Line,
+			Entry:    v.RuleID,
+			Message:  v.Message,
+		})
+	}
+
 	if len(addedSource) > 0 && len(ctx.Files) > 0 {
 		out = append(out, checkDuplicateInterfaces(ctx, addedSource)...)
 	}
@@ -113,7 +97,6 @@ func checkDuplicateInterfaces(ctx *Context, added []string) []Finding {
 	if err != nil {
 		return nil
 	}
-	// Index existing interface symbols by name -> first Symbol.
 	existingIfaces := map[string]symbols.Symbol{}
 	for _, list := range existingSyms {
 		for _, s := range list {
@@ -156,7 +139,6 @@ func isInterfaceSymbol(s symbols.Symbol) bool {
 	if s.Kind == symbols.KindInterface {
 		return true
 	}
-	// Convention in C#/TS/Go: exported type named IFoo (I + uppercase letter).
 	if s.Kind == symbols.KindType && len(s.Name) >= 2 && s.Name[0] == 'I' && s.Name[1] >= 'A' && s.Name[1] <= 'Z' && !strings.Contains(s.Name, ".") {
 		return true
 	}
@@ -186,39 +168,10 @@ func isTestPath(p string) bool {
 		strings.Contains("/"+lower, "/__tests__/")
 }
 
-func isCommentOnlyLine(line string) bool {
-	t := strings.TrimSpace(line)
-	return strings.HasPrefix(t, "//") || strings.HasPrefix(t, "#") || strings.HasPrefix(t, "/*") || strings.HasPrefix(t, "*")
-}
-
-func readFleetTypes(root string) []string {
-	if root == "" {
-		return nil
-	}
-	data, err := os.ReadFile(filepath.Join(root, ".fleet.json"))
-	if err != nil {
-		return nil
-	}
-	var raw struct {
-		Type  string   `json:"type"`
-		Types []string `json:"types"`
-	}
-	if json.Unmarshal(data, &raw) != nil {
-		return nil
-	}
-	if len(raw.Types) > 0 {
-		return raw.Types
-	}
-	if raw.Type != "" {
-		return []string{raw.Type}
-	}
-	return nil
-}
-
-func hasAnyType(types []string, targets ...string) bool {
-	for _, t := range types {
-		for _, want := range targets {
-			if strings.EqualFold(t, want) {
+func hasTag(tags []string, wants ...string) bool {
+	for _, t := range tags {
+		for _, w := range wants {
+			if strings.EqualFold(t, w) {
 				return true
 			}
 		}

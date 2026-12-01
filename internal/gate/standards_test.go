@@ -26,9 +26,10 @@ func TestCheckStandards_HardcodingAndDuplicateInterface(t *testing.T) {
 	mustWrite("src/feature/DuplicateCombat.cs", "public interface ICombat { void Slash(); }\n")
 
 	ctx := &Context{
-		Root:  root,
-		Reg:   &registry.Registry{},
-		Files: []string{"src/core/ICombat.cs", "src/feature/DuplicateCombat.cs"},
+		Root:     root,
+		Reg:      &registry.Registry{},
+		Approved: true, // tests that arc:allow is honored when human-approved
+		Files:    []string{"src/core/ICombat.cs", "src/feature/DuplicateCombat.cs"},
 		Changes: &gitx.ChangeSet{
 			Files: []gitx.FileChange{
 				{
@@ -64,14 +65,24 @@ func TestCheckStandards_HardcodingAndDuplicateInterface(t *testing.T) {
 		entries[f.Entry] = true
 	}
 	for _, want := range []string{
-		"standards:hardcoded-ip",
-		"standards:hardcoded-path",
-		"standards:hardcoded-model",
+		"base:hardcoded-ip",
+		"base:hardcoded-host-path",
+		"base:hardcoded-model-id",
 		"standards:duplicate-interface",
 	} {
 		if !entries[want] {
 			t.Errorf("missing finding %s (got: %+v)", want, rep.Findings)
 		}
+	}
+
+	// Without ARC_APPROVED=1, arc:allow does NOT bypass the rule!
+	ctx.Approved = false
+	rep2, err := Run(ctx, []string{"standards"})
+	if err != nil {
+		t.Fatalf("Run unapproved: %v", err)
+	}
+	if rep2.Errors != 5 {
+		t.Fatalf("without Approved, expected 5 errors (including arc:allow line), got %d", rep2.Errors)
 	}
 }
 

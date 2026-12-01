@@ -139,6 +139,15 @@ concepts:
       - Run bd as a subprocess with a timeout; never open the beads database.
       - Missing bd or workspace is a notice, never an error; arc never closes, reprioritizes or deletes beads, and only adds labels.
 
+  - id: rules
+    name: Declarative rules
+    summary: Polyglot <0.2s rule runner (ast_grep, linter_cmd, forbidden_pattern, forbidden_import, required_pattern), curated starter packs, and deterministic stack detection (arc detect).
+    paths: ["internal/rules/**"]
+    aliases: [rules, packs, detect, ast-grep, linter]
+    reason: Keeps declarative best-practice packs and fast local runners separate from gate plumbing so new rules need zero Go recompilation.
+    rules:
+      - Never call an LLM to guess rules for unknown dependencies.
+
   - id: analyzer
     name: Analyzer engine
     summary: Uniform pluggable Analyzer registry and built-in architectural flaw analyzers shared by arc gate and arc audit.
