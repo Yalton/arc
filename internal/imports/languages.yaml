@@ -1,0 +1,30 @@
+# Declarative import resolution table (Arc v0.2).
+# Adding import-graph support for a new language requires ~5 lines here, zero Go code.
+languages:
+  - name: rust
+    extensions: [".rs"]
+    comment_prefix: "//"
+    patterns:
+      - '(?m)^[ \t]*(?:pub[ \t]+)?use[ \t]+(?:crate|super)::([A-Za-z0-9_:]+)'
+      - '(?m)^[ \t]*(?:pub[ \t]+)?mod[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*;'
+    separator: "::"
+    resolve_roots: ["src", ""]
+    resolve_exts: [".rs", "/mod.rs"]
+
+  - name: c_cpp
+    extensions: [".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh"]
+    comment_prefix: "//"
+    patterns:
+      - '(?m)^[ \t]*#[ \t]*include[ \t]+"([^"]+)"'
+    separator: "/"
+    resolve_roots: ["", "include", "src"]
+    resolve_exts: [""]
+
+  - name: lua
+    extensions: [".lua"]
+    comment_prefix: "--"
+    patterns:
+      - '\brequire[ \t]*\(?[ \t]*["'']([^"'']+)["''][ \t]*\)?'
+    separator: "."
+    resolve_roots: ["", "src", "lua"]
+    resolve_exts: [".lua", "/init.lua"]

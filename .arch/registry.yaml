@@ -139,6 +139,15 @@ concepts:
       - Run bd as a subprocess with a timeout; never open the beads database.
       - Missing bd or workspace is a notice, never an error; arc never closes, reprioritizes or deletes beads, and only adds labels.
 
+  - id: analyzer
+    name: Analyzer engine
+    summary: Uniform pluggable Analyzer registry and built-in architectural flaw analyzers shared by arc gate and arc audit.
+    paths: ["internal/analyzer/**"]
+    aliases: [analyzer, flaw, audits, rules]
+    reason: One uniform Analyzer interface lets every architectural flaw check run identically in <1s commit gates and full-repo cold-start audits.
+    rules:
+      - Never call a model; every analyzer is deterministic and configurable (block | warn | off).
+
   - id: audit
     name: Audit
     summary: arc audit — deterministic drift report, LikeC4 architecture sync, and graph audits (cycles, hubs, layers, dead modules).

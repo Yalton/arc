@@ -77,7 +77,14 @@ func ImportsWith(root string, files []string, read ReadFunc) (map[string][]Impor
 				return gdscriptImports(r, file, data, gdClasses, gdRoot)
 			}
 		default:
-			continue
+			if spec := loadDeclarativeLanguages()[ext]; spec != nil {
+				s := spec
+				parse = func(r, file string, data []byte) []Import {
+					return declarativeImports(r, file, data, s)
+				}
+			} else {
+				continue
+			}
 		}
 		data, ok, err := read(f)
 		if err != nil {
