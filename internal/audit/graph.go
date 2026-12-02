@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Yalton/arc/internal/analyzer"
 	"github.com/Yalton/arc/internal/imports"
 	"github.com/Yalton/arc/internal/registry"
 	"github.com/Yalton/arc/internal/symbols"
@@ -161,7 +162,11 @@ func runGraphAudits(reg *registry.Registry, nodes []GraphNode, edges []GraphEdge
 	for _, e := range edges {
 		adj[e.From] = append(adj[e.From], e.To)
 	}
-	for _, scc := range tarjanSCC(nodes, adj) {
+	ids := make([]string, len(nodes))
+	for i, n := range nodes {
+		ids[i] = n.ID
+	}
+	for _, scc := range analyzer.TarjanSCC(ids, adj) {
 		if len(scc) >= 2 {
 			sort.Strings(scc)
 			findings = append(findings, GraphFinding{
@@ -261,56 +266,4 @@ func computeHealthScore(findings []GraphFinding) int {
 		return 0
 	}
 	return score
-}
-
-func tarjanSCC(nodes []GraphNode, adj map[string][]string) [][]string {
-	var (
-		index   = 0
-		indices = map[string]int{}
-		lowlink = map[string]int{}
-		onStack = map[string]bool{}
-		stack   []string
-		sccs    [][]string
-	)
-	var strongConnect func(v string)
-	strongConnect = func(v string) {
-		index++
-		indices[v] = index
-		lowlink[v] = index
-		stack = append(stack, v)
-		onStack[v] = true
-
-		for _, w := range adj[v] {
-			if indices[w] == 0 {
-				strongConnect(w)
-				if lowlink[w] < lowlink[v] {
-					lowlink[v] = lowlink[w]
-				}
-			} else if onStack[w] {
-				if indices[w] < lowlink[v] {
-					lowlink[v] = indices[w]
-				}
-			}
-		}
-
-		if lowlink[v] == indices[v] {
-			var scc []string
-			for {
-				w := stack[len(stack)-1]
-				stack = stack[:len(stack)-1]
-				onStack[w] = false
-				scc = append(scc, w)
-				if w == v {
-					break
-				}
-			}
-			sccs = append(sccs, scc)
-		}
-	}
-	for _, n := range nodes {
-		if indices[n.ID] == 0 {
-			strongConnect(n.ID)
-		}
-	}
-	return sccs
 }

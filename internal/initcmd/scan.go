@@ -10,10 +10,13 @@ import (
 )
 
 // conventionalRoots hold packages one level down; --scan proposes a concept
-// per second-level directory beneath them.
+// per second-level directory beneath them (matched case-insensitively).
 var conventionalRoots = map[string]bool{
 	"internal": true, "pkg": true, "src": true, "cmd": true,
 	"lib": true, "apps": true, "packages": true,
+	"scripts": true, "autoload": true, "services": true, "modules": true,
+	"server": true, "client": true, "engine": true, "components": true,
+	"crates": true, "app": true,
 }
 
 // draft is one concept proposed by --scan.
@@ -53,7 +56,7 @@ func scan(files, ignore []string) ([]draft, int) {
 		}
 		var d draft
 		switch {
-		case !conventionalRoots[top]:
+		case !conventionalRoots[strings.ToLower(top)]:
 			d = draft{path: globEscape(top) + "/**", base: top}
 		case len(parts) == 2:
 			// Files directly in the conventional root: '*' does not cross

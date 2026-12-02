@@ -23,7 +23,7 @@ type Finding struct {
 }
 
 // Detectable lists the flag names Resolve can fill in, in report order.
-var Detectable = []string{"claude", "codex", "opencode", "ci", "scan", "beads", "dupl", "jscpd"}
+var Detectable = []string{"claude", "codex", "opencode", "antigravity", "ci", "scan", "beads", "dupl", "jscpd"}
 
 // Resolve fills every item whose flag is not in explicit from detection and
 // returns the options to run with plus one Finding per item. pathList is a
@@ -47,6 +47,8 @@ func Resolve(root, pathList string, opts Options, explicit map[string]bool) (Opt
 				v = onOff(opts.Codex)
 			case "opencode":
 				v = onOff(opts.Opencode)
+			case "antigravity":
+				v = onOff(opts.Antigravity)
 			case "scan":
 				v = onOff(opts.Scan)
 			case "beads":
@@ -83,6 +85,9 @@ func Resolve(root, pathList string, opts Options, explicit map[string]bool) (Opt
 		case "opencode":
 			on, why = detectHarness(root, pathList, ".opencode", "opencode")
 			opts.Opencode = on
+		case "antigravity":
+			on, why = detectHarness(root, pathList, ".gemini", "agy")
+			opts.Antigravity = on
 		case "scan":
 			on, why = detectScan(root)
 			opts.Scan = on

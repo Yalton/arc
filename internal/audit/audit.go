@@ -4,7 +4,13 @@
 package audit
 
 import (
+	"bytes"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -15,6 +21,7 @@ import (
 	"github.com/Yalton/arc/internal/gate"
 	"github.com/Yalton/arc/internal/gitx"
 	"github.com/Yalton/arc/internal/registry"
+	"github.com/Yalton/arc/internal/symbols"
 )
 
 // DefaultSince is the history window when --since is not given.
@@ -33,8 +40,18 @@ type Options struct {
 	Since string // window: "<N>d" or "<N>w"; DefaultSince when empty
 	// BeadStatus returns a bead's status; nil when beads is unavailable,
 	// in which case BeadsNotice says why.
-	BeadStatus  func(id string) (string, error)
-	BeadsNotice string
+	BeadStatus        func(id string) (string, error)
+	BeadsNotice       string
+	AnalyzerOverrides map[string]analyzer.RuleConfig
+}
+
+// SizeItem records an oversized file or function discovered during cold-start audit.
+type SizeItem struct {
+	Path  string `json:"path"`
+	Name  string `json:"name,omitempty"`
+	Line  int    `json:"line,omitempty"`
+	Lines int    `json:"lines"`
+	Limit int    `json:"limit"`
 }
 
 // Report is the drift report. Lists are empty, not nil, so --json always
@@ -56,6 +73,8 @@ type Report struct {
 	ClosedBeadRemovals []RemovalItem    `json:"closed_bead_removals"`
 	Checks               []CheckResult      `json:"checks"`
 	ArchitectureFindings []analyzer.Finding `json:"architecture_findings"`
+	OversizedFiles       []SizeItem         `json:"oversized_files"`
+	OversizedFuncs       []SizeItem         `json:"oversized_functions"`
 	Notices              []string           `json:"notices"`
 }
 
@@ -149,7 +168,8 @@ func Build(o Options) (*Report, error) {
 		Since: o.Since, From: from.Format(time.RFC3339), To: now.Format(time.RFC3339),
 		Hotspots: []Hotspot{}, Unowned: []string{}, Drafts: []string{}, NoReason: []string{}, MultiStorage: []ConceptStorage{},
 		ExpiredFlags: []FlagItem{}, OverdueRemovals: []RemovalItem{}, ClosedBeadRemovals: []RemovalItem{},
-		Checks: []CheckResult{}, ArchitectureFindings: []analyzer.Finding{}, Notices: []string{},
+		Checks: []CheckResult{}, ArchitectureFindings: []analyzer.Finding{},
+		OversizedFiles: []SizeItem{}, OversizedFuncs: []SizeItem{}, Notices: []string{},
 	}
 	if rep.Base, err = gitx.CommitBefore(o.Root, from); err != nil {
 		return nil, err
@@ -165,14 +185,78 @@ func Build(o Options) (*Report, error) {
 	rep.addRegistry(o, now)
 	rep.addRemovalBeads(o)
 	rep.addChecks(o)
+	rep.addSizes(o)
 	if fs, err := analyzer.Default.RunAll(analyzer.Input{
 		Root:  o.Root,
 		Reg:   o.Reg,
 		Files: o.Files,
-	}, nil, nil); err == nil && fs != nil {
+	}, o.AnalyzerOverrides, nil); err == nil && fs != nil {
 		rep.ArchitectureFindings = fs
 	}
 	return rep, nil
+}
+
+func (r *Report) addSizes(o Options) {
+	if o.Reg == nil {
+		return
+	}
+	fileLim := o.Reg.Limits.FileLines
+	funcLim := o.Reg.Limits.FunctionLines
+	if fileLim <= 0 && funcLim <= 0 {
+		return
+	}
+	for _, f := range o.Files {
+		if o.Reg.IsIgnored(f) {
+			continue
+		}
+		if _, isMod := o.Reg.ModuleOf(f); isMod {
+			continue
+		}
+		p := filepath.Join(o.Root, filepath.FromSlash(f))
+		fi, err := os.Lstat(p)
+		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		data, err := os.ReadFile(p)
+		if err != nil || bytes.IndexByte(data, 0) >= 0 {
+			continue
+		}
+		if fileLim > 0 {
+			n := bytes.Count(data, []byte{'\n'})
+			if len(data) > 0 && data[len(data)-1] != '\n' {
+				n++
+			}
+			if n > fileLim {
+				r.OversizedFiles = append(r.OversizedFiles, SizeItem{Path: f, Lines: n, Limit: fileLim})
+			}
+		}
+		if funcLim > 0 {
+			if strings.HasSuffix(f, ".go") {
+				fset := token.NewFileSet()
+				if parsed, err := parser.ParseFile(fset, f, data, parser.SkipObjectResolution); err == nil {
+					for _, d := range parsed.Decls {
+						fn, ok := d.(*ast.FuncDecl)
+						if !ok || fn.Body == nil {
+							continue
+						}
+						start := fset.Position(fn.Pos()).Line
+						n := fset.Position(fn.End()).Line - start + 1
+						if n > funcLim {
+							r.OversizedFuncs = append(r.OversizedFuncs, SizeItem{Path: f, Name: fn.Name.Name, Line: start, Lines: n, Limit: funcLim})
+						}
+					}
+				}
+			} else if spans, ok := symbols.CtagsFunctionSpans(f, data); ok {
+				for _, sp := range spans {
+					if sp.Lines > funcLim {
+						r.OversizedFuncs = append(r.OversizedFuncs, SizeItem{Path: f, Name: sp.Name, Line: sp.StartLine, Lines: sp.Lines, Limit: funcLim})
+					}
+				}
+			}
+		}
+	}
+	sort.Slice(r.OversizedFiles, func(i, j int) bool { return r.OversizedFiles[i].Lines > r.OversizedFiles[j].Lines })
+	sort.Slice(r.OversizedFuncs, func(i, j int) bool { return r.OversizedFuncs[i].Lines > r.OversizedFuncs[j].Lines })
 }
 
 // addLOC counts non-test lines per concept in the working tree and at Base.

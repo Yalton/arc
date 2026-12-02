@@ -56,9 +56,14 @@ func runGate(out *output, args []string) int {
 	if err != nil {
 		return out.fail(exitUsage, err.Error())
 	}
+	overrides, err := loadPolicyOverrides(r.root, r.reg)
+	if err != nil {
+		return out.fail(exitUsage, "gate: "+err.Error())
+	}
 	ctx := &gate.Context{
 		Root: r.root, Reg: r.reg, Files: r.files, All: *all, Staged: *staged,
 		Base: *base != "", Approved: os.Getenv(gate.ApprovedEnv) == "1", Now: time.Now().UTC(),
+		AnalyzerOverrides: overrides,
 		ExpectedLikeC4: func() (string, error) {
 			g, err := audit.BuildGraph(r.root, r.reg, r.files)
 			if err != nil {

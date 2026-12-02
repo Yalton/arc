@@ -33,12 +33,20 @@ type Registry struct {
 	Flags      []Flag     `yaml:"flags"`
 	Removals   []Removal  `yaml:"removals"`
 	Modules    []Module   `yaml:"modules"`
-	Limits     Limits     `yaml:"limits"`
-	Checks     []Check    `yaml:"checks"`
+	Limits     Limits                    `yaml:"limits"`
+	Checks     []Check                   `yaml:"checks"`
+	Analyzers  map[string]AnalyzerConfig `yaml:"analyzers,omitempty"`
 	// Beads marks a repository that tracks work in beads; the agent snippet
 	// then carries the bead template line. It is a registry field rather
 	// than a probe for .beads/ so rendering depends only on tracked files.
 	Beads bool `yaml:"beads"`
+}
+
+// AnalyzerConfig configures a built-in analyzer's mode and thresholds in .arch/registry.yaml.
+type AnalyzerConfig struct {
+	Mode       string             `yaml:"mode,omitempty"` // "block", "warn", "off"
+	Thresholds map[string]float64 `yaml:"thresholds,omitempty"`
+	AllowedIn  []string           `yaml:"allowed_in,omitempty"`
 }
 
 type System struct {

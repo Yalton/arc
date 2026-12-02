@@ -231,7 +231,7 @@ func TestScan(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("concepts:\n got %q\nwant %q", got, want)
 	}
-	if !strings.Contains(strings.Join(res.Notices, "\n"), "left 2 root-level file(s) unowned") {
+	if !strings.Contains(strings.Join(res.Notices, "\n"), "left 1 root-level file(s) unowned") {
 		t.Errorf("notices = %v", res.Notices)
 	}
 }

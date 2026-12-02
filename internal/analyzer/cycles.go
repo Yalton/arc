@@ -29,7 +29,7 @@ func (cyclesAnalyzer) Run(in Input) ([]Finding, error) {
 		ids[i] = c.ID
 	}
 	var out []Finding
-	for _, scc := range tarjanSCC(ids, g.Adj) {
+	for _, scc := range TarjanSCC(ids, g.Adj) {
 		if len(scc) >= 2 {
 			sort.Strings(scc)
 			out = append(out, Finding{

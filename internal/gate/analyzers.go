@@ -6,10 +6,10 @@ import (
 )
 
 // checkAnalyzers executes Arc v0.2's pluggable architectural flaw analyzers
-// against the repository and change set when AnalyzerOverrides are configured
-// (or when explicitly selected via --only analyzers).
+// enabled by default (respecting per-analyzer mode/threshold overrides from
+// .arch/registry.yaml and verified .arch/cache/policy.json).
 func checkAnalyzers(ctx *Context) ([]Finding, error) {
-	if ctx.Reg == nil || ctx.Changes == nil || len(ctx.AnalyzerOverrides) == 0 {
+	if ctx.Reg == nil || ctx.Changes == nil {
 		return nil, nil
 	}
 	var changed []string
@@ -29,13 +29,26 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 		return nil, nil
 	}
 
+	// Merge registry-level analyzer overrides with policy/context overrides (policy wins).
+	overrides := map[string]analyzer.RuleConfig{}
+	for id, rc := range ctx.Reg.Analyzers {
+		overrides[id] = analyzer.RuleConfig{
+			Mode:       analyzer.Mode(rc.Mode),
+			Thresholds: rc.Thresholds,
+			AllowedIn:  rc.AllowedIn,
+		}
+	}
+	for id, ov := range ctx.AnalyzerOverrides {
+		overrides[id] = ov
+	}
+
 	fs, err := analyzer.Default.RunAll(analyzer.Input{
 		Root:         ctx.Root,
 		Reg:          ctx.Reg,
 		Files:        ctx.Files,
 		ChangedFiles: changed,
 		ReadFile:     ctx.ReadFile,
-	}, ctx.AnalyzerOverrides, nil)
+	}, overrides, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +72,7 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 			Path:     f.Path,
 			Line:     f.Line,
 			Entry:    f.Code,
-			Message:  f.Message,
+			Message:  f.Code + ": " + f.Message,
 		})
 	}
 	return out, nil

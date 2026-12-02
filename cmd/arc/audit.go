@@ -6,8 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Yalton/arc/internal/analyzer"
 	"github.com/Yalton/arc/internal/audit"
 	"github.com/Yalton/arc/internal/beads"
+	"github.com/Yalton/arc/internal/registry"
+	"github.com/Yalton/arc/internal/server"
+	"os"
 )
 
 // auditOutput is the --json output of arc audit: the report, plus the
@@ -50,7 +54,14 @@ func runAudit(out *output, args []string) int {
 		return out.fail(exitUsage, err.Error())
 	}
 	now := time.Now().UTC()
-	opts := audit.Options{Root: r.root, Reg: r.reg, Files: r.files, Now: now, Since: *since}
+	overrides, err := loadPolicyOverrides(r.root, r.reg)
+	if err != nil {
+		return out.fail(exitUsage, "audit: "+err.Error())
+	}
+	opts := audit.Options{
+		Root: r.root, Reg: r.reg, Files: r.files, Now: now, Since: *since,
+		AnalyzerOverrides: overrides,
+	}
 	var bd *beads.Client
 	notice := ""
 	if *fileBeads || removalBeads(r) {
@@ -112,4 +123,29 @@ func removalBeads(r *repo) bool {
 		}
 	}
 	return false
+}
+
+// loadPolicyOverrides merges analyzer overrides from .arch/registry.yaml with
+// verified .arch/cache/policy.json (policy wins on conflict).
+func loadPolicyOverrides(root string, reg *registry.Registry) (map[string]analyzer.RuleConfig, error) {
+	out := map[string]analyzer.RuleConfig{}
+	if reg != nil {
+		for id, rc := range reg.Analyzers {
+			out[id] = analyzer.RuleConfig{
+				Mode:       analyzer.Mode(rc.Mode),
+				Thresholds: rc.Thresholds,
+				AllowedIn:  rc.AllowedIn,
+			}
+		}
+	}
+	pol, err := server.LoadCachedPolicy(root, os.Getenv("ARC_SIGNING_SECRET"))
+	if err != nil {
+		return nil, err
+	}
+	if pol != nil {
+		for id, ov := range pol.AnalyzerOverrides {
+			out[id] = ov
+		}
+	}
+	return out, nil
 }

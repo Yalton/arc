@@ -174,7 +174,8 @@ func matchAnyGlob(globs []string, rel string) bool {
 	return false
 }
 
-func tarjanSCC(nodes []string, adj map[string][]string) [][]string {
+// TarjanSCC returns the strongly connected components of nodes under adj.
+func TarjanSCC(nodes []string, adj map[string][]string) [][]string {
 	var (
 		index   = 0
 		indices = map[string]int{}

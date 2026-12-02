@@ -43,7 +43,7 @@ func TestResolveDetectsEverything(t *testing.T) {
 		t.Errorf("opts = %+v, want %+v", opts, want)
 	}
 	got := findings(fs)
-	wantF := []string{"claude=on detected", "codex=on detected", "opencode=off detected", "ci=github detected", "scan=on detected", "beads=off detected", "dupl=on detected", "jscpd=off detected"}
+	wantF := []string{"claude=on detected", "codex=on detected", "opencode=off detected", "antigravity=off detected", "ci=github detected", "scan=on detected", "beads=off detected", "dupl=on detected", "jscpd=off detected"}
 	if !reflect.DeepEqual(got, wantF) {
 		t.Errorf("findings = %v, want %v", got, wantF)
 	}
@@ -76,8 +76,8 @@ func TestResolveDetectsEverything(t *testing.T) {
 
 	// Rerun: the registry exists now, so scan is off, and nothing changes.
 	opts, fs = Resolve(root, bin, Options{}, nil)
-	if opts.Scan || fs[4].Reason != registry.Path+" exists" {
-		t.Errorf("scan on rerun: %+v %+v", opts, fs[4])
+	if opts.Scan || fs[5].Reason != registry.Path+" exists" {
+		t.Errorf("scan on rerun: %+v %+v", opts, fs[5])
 	}
 	res, err = Run(root, opts)
 	if err != nil || len(res.Created)+len(res.Updated) != 0 {
@@ -95,6 +95,7 @@ func TestResolveNothingDetected(t *testing.T) {
 		"no .claude/ and claude not on PATH",
 		"no .codex/ and codex not on PATH",
 		"no .opencode/ and opencode not on PATH",
+		"no .gemini/ and agy not on PATH",
 		"no origin remote",
 		"new registry but no files to scan",
 		"no .beads/ directory",
@@ -115,8 +116,8 @@ func TestBeadsDetectedForNewRegistry(t *testing.T) {
 	root := newRepo(t, "main.go")
 	write(t, root, ".beads/config.yaml", "")
 	opts, fs := Resolve(root, fakeBin(t), Options{}, nil)
-	if !opts.Beads || fs[5].Item != "beads" || fs[5].Reason != ".beads/ exists" {
-		t.Fatalf("opts %+v, finding %+v", opts, fs[5])
+	if !opts.Beads || fs[6].Item != "beads" || fs[6].Reason != ".beads/ exists" {
+		t.Fatalf("opts %+v, finding %+v", opts, fs[6])
 	}
 	if _, err := Run(root, opts); err != nil {
 		t.Fatal(err)

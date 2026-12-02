@@ -17,10 +17,11 @@ import (
 // Options selects optional init behaviour.
 type Options struct {
 	Scan     bool // propose draft concepts from the directory layout
-	Claude   bool // add arc's hooks to .claude/settings.json
-	Codex    bool // add arc's hooks to .codex/hooks.json
-	Opencode bool // install arc's plugin shim in .opencode/plugins/
-	Beads    bool // set beads: true in a new registry (the repository uses beads)
+	Claude      bool // add arc's hooks to .claude/settings.json
+	Codex       bool // add arc's hooks to .codex/hooks.json
+	Opencode    bool // install arc's plugin shim in .opencode/plugins/
+	Antigravity bool // add arc's hooks to .gemini/hooks.json
+	Beads       bool // set beads: true in a new registry (the repository uses beads)
 	Dupl     bool // add the dupl clone check when the registry lacks it (clones.go)
 	Jscpd    bool // add the jscpd clone check when the registry lacks it
 
@@ -89,6 +90,11 @@ func Run(root string, opts Options) (*Result, error) {
 	}
 	if opts.Opencode {
 		if err := ensureOpencode(root, res); err != nil {
+			return res, err
+		}
+	}
+	if opts.Antigravity {
+		if err := ensureAntigravity(root, res); err != nil {
 			return res, err
 		}
 	}

@@ -21,19 +21,24 @@ ignore:
   - "*.md"
   - ".arch/**"
   - ".beads/**"
+  - ".beads.*/**"
   - ".worktrees/**"
   - ".claude/**"
   - ".codex/**"
   - ".cursor/**"
   - ".agents/**"
+  - ".gemini/**"
   - ".serena/**"
   - ".forgejo/**"
   - ".github/**"
   - ".gitignore"
+  - ".fleet.json"
+  - "architecture/**"
+  - "likec4.config.json"
   - "go.mod"
   - "go.sum"
   - "Makefile"
-  - "Dockerfile"
+  - "Dockerfile*"
   - "docs/**"
 
 concepts:
@@ -199,6 +204,12 @@ concepts:
 limits:
   file_lines: 1000
   function_lines: 150
+
+analyzers:
+  god-hubs:
+    mode: warn # CLI dispatcher (cli) and gate/audit orchestrators naturally fan out across internal packages
+  outside-adapters:
+    allowed_in: ["cmd/arc/**", "internal/server/**", "internal/mcp/**", "internal/hook/**"]
 
 # arc tracks its own work in beads; the snippet asks for the triage fields.
 beads: true

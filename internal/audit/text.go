@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+
+	"github.com/Yalton/arc/internal/analyzer"
 )
 
 // MaxNewShown is how many new external-check findings the text lists per
@@ -83,6 +86,57 @@ func (r *Report) Text() string {
 			w.WriteString("    " + l + "\n")
 		}
 	}
+
+	if len(r.ArchitectureFindings) > 0 {
+		w.WriteString("\nArchitecture findings:\n")
+		grouped := map[string][]analyzer.Finding{}
+		var codes []string
+		for _, f := range r.ArchitectureFindings {
+			if _, ok := grouped[f.Code]; !ok {
+				codes = append(codes, f.Code)
+			}
+			grouped[f.Code] = append(grouped[f.Code], f)
+		}
+		sort.Strings(codes)
+		for _, code := range codes {
+			fs := grouped[code]
+			fmt.Fprintf(&w, "  [%s] %s (%d):\n", code, fs[0].Severity, len(fs))
+			for i, f := range fs {
+				if i == MaxNewShown {
+					fmt.Fprintf(&w, "    ... and %d more\n", len(fs)-MaxNewShown)
+					break
+				}
+				loc := f.Path
+				if f.Line > 0 {
+					loc = fmt.Sprintf("%s:%d", f.Path, f.Line)
+				}
+				if loc != "" {
+					fmt.Fprintf(&w, "    %s: %s\n", loc, f.Message)
+				} else {
+					fmt.Fprintf(&w, "    %s\n", f.Message)
+				}
+			}
+		}
+	}
+
+	if len(r.OversizedFiles) > 0 || len(r.OversizedFuncs) > 0 {
+		w.WriteString("\nOversized files / functions:\n")
+		for i, f := range r.OversizedFiles {
+			if i == MaxNewShown {
+				fmt.Fprintf(&w, "  ... and %d more oversized file(s)\n", len(r.OversizedFiles)-MaxNewShown)
+				break
+			}
+			fmt.Fprintf(&w, "  file  %s: %d lines (limit %d)\n", f.Path, f.Lines, f.Limit)
+		}
+		for i, fn := range r.OversizedFuncs {
+			if i == MaxNewShown {
+				fmt.Fprintf(&w, "  ... and %d more oversized function(s)\n", len(r.OversizedFuncs)-MaxNewShown)
+				break
+			}
+			fmt.Fprintf(&w, "  func  %s:%d %s: %d lines (limit %d)\n", fn.Path, fn.Line, fn.Name, fn.Lines, fn.Limit)
+		}
+	}
+
 	for _, n := range r.Notices {
 		w.WriteString("\nNotice: " + n + "\n")
 	}
