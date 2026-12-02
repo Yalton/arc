@@ -150,4 +150,22 @@ func TestServer_AdminVsAgentAuthAndSignedPolicy(t *testing.T) {
 	if r.StatusCode != http.StatusOK || !strings.Contains(buf.String(), "cycles") {
 		t.Fatalf("matrix endpoint failed: status=%d body=%s", r.StatusCode, buf.String())
 	}
+
+	// 8. Web UI auth status, HMAC cookie sign-in (never raw token), 403 on agent login, and sign-out.
+	r = doReq(http.MethodGet, "/api/v1/auth/status", "", "")
+	r.Body.Close()
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("auth status failed: %d", r.StatusCode)
+	}
+	r = doReq(http.MethodPost, "/api/v1/auth/login", "", `{"token":"agent-secret"}`)
+	r.Body.Close()
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("agent login status=%d, want 403", r.StatusCode)
+	}
+	r = doReq(http.MethodPost, "/api/v1/auth/login", "", `{"token":"admin-secret"}`)
+	cookies := r.Cookies()
+	r.Body.Close()
+	if r.StatusCode != http.StatusOK || len(cookies) != 1 || cookies[0].Value == "admin-secret" || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
+		t.Fatalf("unexpected admin login cookie: status=%d cookies=%+v", r.StatusCode, cookies)
+	}
 }

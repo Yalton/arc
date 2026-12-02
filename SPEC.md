@@ -804,13 +804,17 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
     findings, and a human-only Candidate Rule Approval Queue.
   - `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP server (`--stdio` serves
     the same tools over stdin/stdout).
+  - `GET /api/v1/auth/status`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout` — Web UI role check and HMAC session cookie sign-in/out.
   - `GET /api/repos`, `GET /api/repos/{name}`, `POST /api/repos/{name}/snapshot`,
     `GET /api/repos/{name}/findings`, `GET /api/repos/{name}/graph`,
-    `GET /api/repos/{name}/embed`.
-  - `GET /api/rules`, `POST /api/rules`, `POST /api/rules/{id}/approve`,
-    `POST /api/rules/{id}/reject`, `GET /api/bundle`.
-- **Auth:** optional Bearer token (`--token` / `ARC_SERVER_TOKEN`) protects
-  `/mcp` and `/api/*` when exposed on a network interface.
+    `GET /api/repos/{name}/embed`, and `/api/v1/repos/` governance routes
+    (`GET /api/v1/repos/{name}/policy`, `GET /api/v1/repos/{name}/matrix`,
+    `PUT /api/v1/repos/{name}/rules/{rule_id}`, `POST /api/v1/repos/{name}/baseline`,
+    `POST /api/v1/repos/{name}/pull-pack`).
+  - `GET /api/rules`, `POST /api/rules`, `POST /api/v1/rules/propose`,
+    `POST /api/rules/{id}/approve`, `POST /api/rules/{id}/reject`,
+    `/api/v1/rules/`, `GET /api/bundle`.
+- **Auth:** hard Admin (`--admin-token` / `ARC_ADMIN_TOKEN`) vs. Agent (`--agent-token` / `ARC_AGENT_TOKEN`, `403 Forbidden` on governance mutations) split, plus `--signing-secret` (`ARC_SIGNING_SECRET`) HMAC-SHA256 signing for `.arch/cache/policy.json`.
 - **MCP tools:** `arc_get_architecture`, `arc_suggest_tile`,
   `arc_repo_findings`, `arc_get_standards`, `arc_propose_rule`. Candidate rules
   submitted via `arc_propose_rule` or `POST /api/rules` never enforce until
@@ -887,6 +891,5 @@ arc dogfoods itself: its repo has its own `.arch/registry.yaml` and runs
 
 ## Out of scope
 
-- Any LLM or agent invocation (Principle 1 remains permanent).
+- Any LLM or agent invocation inside `arc` CLI/gate itself (Principle 1 remains permanent).
 - Syncing beads to remote trackers.
-- Function-length limits for languages other than Go.

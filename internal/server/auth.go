@@ -1,7 +1,10 @@
 package server
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"net/http"
 	"strings"
 )
@@ -17,8 +20,14 @@ const (
 
 const adminCookieName = "arc_admin"
 
+func adminSessionCookieValue(adminToken string) string {
+	mac := hmac.New(sha256.New, []byte(adminToken))
+	mac.Write([]byte("arc-admin-session-v1"))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 // resolveRole determines whether r carries Admin credentials (ARC_ADMIN_TOKEN
-// bearer header or valid admin session cookie), Agent credentials
+// bearer header or valid HMAC admin session cookie), Agent credentials
 // (ARC_AGENT_TOKEN bearer header), or neither.
 // When no tokens are configured at all (local single-developer mode), requests
 // are treated as RoleAdmin.
@@ -43,10 +52,11 @@ func (s *Server) resolveRole(r *http.Request) Role {
 		return RoleNone
 	}
 
-	// 2. Check Web UI admin session cookie.
+	// 2. Check Web UI HMAC admin session cookie (never stores raw bearer token).
 	if adminTok != "" {
-		if c, err := r.Cookie(adminCookieName); err == nil {
-			if subtle.ConstantTimeCompare([]byte(c.Value), []byte(adminTok)) == 1 {
+		if c, err := r.Cookie(adminCookieName); err == nil && c.Value != "" {
+			expected := adminSessionCookieValue(adminTok)
+			if subtle.ConstantTimeCompare([]byte(c.Value), []byte(expected)) == 1 {
 				return RoleAdmin
 			}
 		}

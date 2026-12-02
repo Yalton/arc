@@ -58,7 +58,9 @@ func (s *Server) signingSecret() string {
 func (s *Server) routes() {
 	s.mux.HandleFunc("/healthz", s.handleHealthz)
 	s.mux.HandleFunc("/", s.handleUI)
+	s.mux.HandleFunc("/api/v1/auth/status", s.handleAuthStatus)
 	s.mux.HandleFunc("/api/v1/auth/login", s.handleAdminLogin)
+	s.mux.HandleFunc("/api/v1/auth/logout", s.handleAdminLogout)
 	if s.cfg.MCPHandler != nil {
 		s.mux.Handle("/mcp", s.requireAgentOrAdmin(s.cfg.MCPHandler))
 	}
@@ -76,6 +78,18 @@ func (s *Server) routes() {
 	s.mux.Handle("/api/bundle", s.requireAgentOrAdmin(http.HandlerFunc(s.handleBundle)))
 }
 
+func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	authRequired := s.effectiveAdminToken() != "" || s.cfg.AgentToken != ""
+	writeJSON(w, http.StatusOK, map[string]any{
+		"role":          string(s.resolveRole(r)),
+		"auth_required": authRequired,
+	})
+}
+
 func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -85,19 +99,49 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		Token string `json:"token"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&body)
+	tok := strings.TrimSpace(body.Token)
 	want := s.effectiveAdminToken()
-	if want != "" && subtle.ConstantTimeCompare([]byte(body.Token), []byte(want)) != 1 {
+	if want == "" {
+		if s.cfg.AgentToken != "" {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "ARC_ADMIN_TOKEN is not configured"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "role": "admin"})
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(tok), []byte(want)) != 1 {
+		if s.cfg.AgentToken != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(s.cfg.AgentToken)) == 1 {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden: agent tokens cannot sign into admin UI"})
+			return
+		}
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid admin token"})
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     adminCookieName,
-		Value:    body.Token,
+		Value:    adminSessionCookieValue(want),
 		Path:     "/",
 		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   86400 * 7,
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "role": "admin"})
+}
+
+func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     adminCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   -1,
+	})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {

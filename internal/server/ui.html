@@ -71,7 +71,9 @@
   <div class="meta">
     <span>MCP: <code>/mcp</code></span>
     <a href="/healthz" style="color:var(--accent)">/healthz</a>
-    <button onclick="document.getElementById('login-dlg').showModal()">Admin Sign-In</button>
+    <span id="auth-badge" class="tag">checking...</span>
+    <button id="btn-signin" onclick="document.getElementById('login-dlg').showModal()">Admin Sign-In</button>
+    <button id="btn-signout" style="display:none" onclick="adminLogout()">Sign Out</button>
   </div>
 </header>
 <main>
@@ -145,8 +147,33 @@
   </form>
 </dialog>
 
+<dialog id="pull-pack-dlg">
+  <h3 style="margin-top:0">Pull Grounded Rule Pack (<span id="pp-dep-label"></span>)</h3>
+  <form class="form-grid" onsubmit="submitPullPack(event)">
+    <input id="pp-dep" type="hidden" />
+    <label>Rule Title <input id="pp-title" required placeholder="Avoid ungrounded Typeless serializer" /></label>
+    <label>Kind
+      <select id="pp-kind">
+        <option value="forbidden_pattern">forbidden_pattern</option>
+        <option value="ast_grep">ast_grep</option>
+        <option value="forbidden_import">forbidden_import</option>
+      </select>
+    </label>
+    <label>Pattern <input id="pp-pattern" required placeholder="regex pattern" /></label>
+    <label>Message <input id="pp-msg" required placeholder="Remediation guidance" /></label>
+    <label>Official Doc Citation URL (required) <input id="pp-doc" type="url" required placeholder="https://..." /></label>
+    <label>Positive Test Snippet (must match) <input id="pp-pos" required placeholder="bad code snippet" /></label>
+    <label>Negative Test Snippet (must NOT match) <input id="pp-neg" required placeholder="safe code snippet" /></label>
+    <div class="actions">
+      <button type="submit" class="approve">Validate &amp; Queue Candidate</button>
+      <button type="button" onclick="document.getElementById('pull-pack-dlg').close()">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 let currentRepo = null;
+let matrixRowsById = {};
 async function api(path, opts) {
   const res = await fetch(path, opts);
   if (!res.ok) throw new Error(await res.text());
@@ -159,20 +186,44 @@ async function adminLogin(e) {
   e.preventDefault();
   try {
     await api('/api/v1/auth/login', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ token: document.getElementById('login-tok').value }) });
+    document.getElementById('login-tok').value = '';
     document.getElementById('login-dlg').close();
     loadAll();
   } catch (err) { alert('Sign-in failed: ' + err.message); }
 }
 
+async function adminLogout() {
+  await api('/api/v1/auth/logout', { method: 'POST' });
+  closeDrawer();
+  loadAll();
+}
+
 async function loadAll() {
-  const [repos, candidates, approved] = await Promise.all([
-    api('/api/repos'),
-    api('/api/rules?status=candidate'),
-    api('/api/rules?status=approved')
-  ]);
-  renderRepos(repos.repos || []);
-  renderRules('candidates', candidates.rules || [], true);
-  renderRules('approved', approved.rules || [], false);
+  try {
+    const st = await api('/api/v1/auth/status');
+    const signedIn = !st.auth_required || st.role === 'admin' || st.role === 'agent';
+    const badge = document.getElementById('auth-badge');
+    badge.textContent = !st.auth_required ? 'local admin' : (st.role || 'signed out');
+    document.getElementById('btn-signin').style.display = (st.auth_required && st.role !== 'admin') ? '' : 'none';
+    document.getElementById('btn-signout').style.display = (st.auth_required && st.role === 'admin') ? '' : 'none';
+    if (!signedIn) {
+      const msg = '<div class="empty">Admin sign-in required. Click <strong>Admin Sign-In</strong> above and enter <code>ARC_ADMIN_TOKEN</code>.</div>';
+      document.getElementById('repos').innerHTML = msg;
+      document.getElementById('candidates').innerHTML = '<div class="empty">Sign in to review candidate rules.</div>';
+      document.getElementById('approved').innerHTML = '<div class="empty">Sign in to inspect approved rules.</div>';
+      return;
+    }
+    const [repos, candidates, approved] = await Promise.all([
+      api('/api/repos'),
+      api('/api/rules?status=candidate'),
+      api('/api/rules?status=approved')
+    ]);
+    renderRepos(repos.repos || []);
+    renderRules('candidates', candidates.rules || [], true);
+    renderRules('approved', approved.rules || [], false);
+  } catch (err) {
+    document.getElementById('repos').innerHTML = '<div class="empty">Error loading state: ' + esc(err.message) + '</div>';
+  }
 }
 
 function renderRepos(list) {
@@ -211,7 +262,7 @@ async function viewRepo(name) {
   document.getElementById('drawer-title').textContent = name;
   const tags = (matrix.stack_tags || []).map(t => `<span class="pill">${esc(t)}</span>`).join('');
   const unmapped = (matrix.unmapped_deps || []).length
-    ? `<div style="margin-top:6px;font-size:12px;color:var(--muted)">Unmapped deps: ${(matrix.unmapped_deps || []).map(d => `<span class="tag">${esc(d)}</span>`).join(' ')}</div>`
+    ? `<div style="margin-top:6px;font-size:12px;color:var(--muted)">Unmapped deps: ${(matrix.unmapped_deps || []).map(d => `<span class="tag">${esc(d)} <button style="padding:1px 6px;margin-left:4px;font-size:11px" onclick="openPullPack('${esc(d)}')">Pull Pack</button></span>`).join(' ')}</div>`
     : '';
   document.getElementById('stack-pills').innerHTML = (tags || '<span class="pill">base</span>') + unmapped;
 
@@ -229,16 +280,23 @@ async function viewRepo(name) {
 
 function renderMatrix(matrix) {
   const rows = matrix.rows || [];
-  const html = '<div class="table-wrap"><table><thead><tr><th>Rule / Analyzer</th><th>Scope</th><th>Violations</th><th>Mode</th></tr></thead><tbody>' +
+  matrixRowsById = {};
+  rows.forEach(r => { matrixRowsById[r.id] = r; });
+  const html = '<div class="table-wrap"><table><thead><tr><th>Rule / Analyzer</th><th>Scope</th><th>Violations</th><th>Thresholds</th><th>Mode</th></tr></thead><tbody>' +
     rows.map(r => {
       const fcount = (r.findings || []).length;
       const fdetail = fcount ? `<details><summary>${fcount} hit(s)</summary><ul>` +
         r.findings.map(f => `<li><code>${esc(f.path || '')}${f.line ? ':' + f.line : ''}</code> ${esc(f.message)}</li>`).join('') +
         `</ul></details>` : '<span style="color:var(--muted)">0</span>';
+      const thEntries = Object.entries(r.thresholds || {});
+      const thHtml = thEntries.length
+        ? thEntries.map(([k, v]) => `<label style="display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;font-size:11px;color:var(--muted)">${esc(k)} <input type="number" step="any" style="width:72px" value="${esc(v)}" onchange="setRuleThreshold('${esc(r.id)}','${esc(k)}',this.value)" /></label>`).join('')
+        : '<span style="color:var(--muted)">—</span>';
       return `<tr>
         <td><strong>${esc(r.title)}</strong><div><span class="tag">${esc(r.id)}</span> <span class="tag">${esc(r.kind)}</span></div></td>
         <td><span class="tag">${esc(r.scope)}</span></td>
         <td>${fdetail}</td>
+        <td>${thHtml}</td>
         <td><div class="seg">
           <button class="mode-block ${r.mode==='block'?'on':''}" onclick="setRuleMode('${esc(r.id)}','block')">Block</button>
           <button class="mode-warn ${r.mode==='warn'?'on':''}" onclick="setRuleMode('${esc(r.id)}','warn')">Warn</button>
@@ -251,13 +309,58 @@ function renderMatrix(matrix) {
 
 async function setRuleMode(ruleId, mode) {
   if (!currentRepo) return;
+  const cur = matrixRowsById[ruleId] || {};
   try {
     await api(`/api/v1/repos/${encodeURIComponent(currentRepo)}/rules/${encodeURIComponent(ruleId)}`, {
-      method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ mode })
+      method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ mode, thresholds: cur.thresholds || {} })
     });
     const matrix = await api('/api/v1/repos/' + encodeURIComponent(currentRepo) + '/matrix');
     renderMatrix(matrix);
   } catch (err) { alert('Update failed (Admin sign-in required?): ' + err.message); }
+}
+
+async function setRuleThreshold(ruleId, key, rawVal) {
+  if (!currentRepo) return;
+  const cur = matrixRowsById[ruleId] || { mode: 'block', thresholds: {} };
+  const nextTh = Object.assign({}, cur.thresholds || {}, { [key]: parseFloat(rawVal) });
+  try {
+    await api(`/api/v1/repos/${encodeURIComponent(currentRepo)}/rules/${encodeURIComponent(ruleId)}`, {
+      method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ mode: cur.mode, thresholds: nextTh })
+    });
+    const matrix = await api('/api/v1/repos/' + encodeURIComponent(currentRepo) + '/matrix');
+    renderMatrix(matrix);
+  } catch (err) { alert('Threshold update failed: ' + err.message); }
+}
+
+function openPullPack(dep) {
+  document.getElementById('pp-dep').value = dep;
+  document.getElementById('pp-dep-label').textContent = dep;
+  document.getElementById('pull-pack-dlg').showModal();
+}
+
+async function submitPullPack(e) {
+  e.preventDefault();
+  if (!currentRepo) return;
+  try {
+    const res = await api(`/api/v1/repos/${encodeURIComponent(currentRepo)}/pull-pack`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        dependency: document.getElementById('pp-dep').value,
+        candidates: [{
+          title: document.getElementById('pp-title').value,
+          kind: document.getElementById('pp-kind').value,
+          pattern: document.getElementById('pp-pattern').value,
+          message: document.getElementById('pp-msg').value,
+          doc_url: document.getElementById('pp-doc').value,
+          positive_snippet: document.getElementById('pp-pos').value,
+          negative_snippet: document.getElementById('pp-neg').value
+        }]
+      })
+    });
+    document.getElementById('pull-pack-dlg').close();
+    if ((res.rejected || []).length) { alert('Rejected: ' + res.rejected.join('; ')); }
+    loadAll();
+  } catch (err) { alert('Pull pack failed: ' + err.message); }
 }
 
 async function baselineRepo() {
