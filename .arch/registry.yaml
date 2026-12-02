@@ -129,6 +129,8 @@ concepts:
     summary: Harness-agnostic hook decisions plus per-harness payload adapters.
     paths: ["internal/hook/**", "adapters/**"]
     aliases: [harness, claude, codex, opencode, adapter]
+    env:
+      - ARC_APPROVED # human approval flag permitting governance overrides (internal/hook/tamper.go)
     reason: Harness integrations stay thin adapters over shared decisions (SPEC principle 2).
     rules:
       - Any internal error allows the action with a warning; a broken arc never blocks an agent.
@@ -186,6 +188,7 @@ concepts:
       - ARC_ADMIN_TOKEN # admin bearer token for rule toggles, baselines, approvals (cmd/arc/serve.go)
       - ARC_AGENT_TOKEN # read/report-only agent token; 403 on governance mutations (cmd/arc/serve.go, internal/server/client.go)
       - ARC_SIGNING_SECRET # HMAC-SHA256 signing key for cached policy.json (cmd/arc/serve.go)
+      - ARC_NO_USER_CONFIG # skip ~/.config/arc/tokens.env fallback in isolated unit tests (internal/server/client.go)
       - XDG_DATA_HOME # default location for SQLite database (cmd/arc/serve.go)
     reason: One lightweight single-binary daemon serves local or central architecture graphs and human-approved rules without bespoke wiring.
     rules:

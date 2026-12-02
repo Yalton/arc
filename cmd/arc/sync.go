@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Yalton/arc/internal/audit"
 	"github.com/Yalton/arc/internal/rules"
@@ -21,14 +22,14 @@ func runSync(out *output, args []string) int {
 	stage := fs.Bool("stage", false, "git add architecture/<name>.c4 after writing (for pre-commit hooks)")
 	quiet := fs.Bool("quiet", false, "suppress text output on success")
 	outPath := fs.String("out", "", "override LikeC4 output path (default: architecture/<system>.c4)")
-	serverURL := fs.String("server", os.Getenv("ARC_SERVER_URL"), "arc serve URL to push snapshot and pull rule bundle")
-	token := fs.String("token", os.Getenv("ARC_AGENT_TOKEN"), "bearer token for arc serve")
+	serverURL := fs.String("server", server.EnvOrFileSetting("ARC_SERVER_URL"), "arc serve URL to push snapshot and pull rule bundle")
+	token := fs.String("token", server.EnvOrFileSetting("ARC_AGENT_TOKEN"), "bearer token for arc serve")
 	push := fs.Bool("push", true, "push snapshot to --server / ARC_SERVER_URL when configured")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
 	if *token == "" {
-		*token = os.Getenv("ARC_SERVER_TOKEN")
+		*token = server.EnvOrFileSetting("ARC_SERVER_TOKEN")
 	}
 
 	r, err := openRepo()
@@ -83,6 +84,9 @@ func runSync(out *output, args []string) int {
 			}
 		}
 		client := server.NewClient(*serverURL, *token)
+		if *stage {
+			client.HTTP.Timeout = 1500 * time.Millisecond
+		}
 		if err := client.PushSnapshot(server.SnapshotRequest{
 			Name:         reg.System.Name,
 			ProjectType:  projectType,
