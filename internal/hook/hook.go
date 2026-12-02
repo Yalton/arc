@@ -107,11 +107,11 @@ func preShell(ev Event) Decision {
 	return Decision{}
 }
 
-// sessionStart performs a 0-token silent policy sync from ARC_SERVER_URL with
-// a 500ms timeout and graceful offline fallback. Never emits stdout text.
+// sessionStart performs a 0-token silent policy sync when .arch/registry.yaml
+// exists; when inside an uninitialized git repository, it emits a single-line
+// prompt instructing the agent to run 'arc init'.
 func sessionStart(ev Event) Decision {
-	client := server.NewClientFromEnv()
-	if client == nil || ev.Cwd == "" {
+	if ev.Cwd == "" {
 		return Decision{}
 	}
 	root, err := findRoot(ev.Cwd)
@@ -119,7 +119,16 @@ func sessionStart(ev Event) Decision {
 		return Decision{}
 	}
 	reg, err := registry.Load(root)
+	if errors.Is(err, registry.ErrNotFound) {
+		return Decision{
+			Context: "arc: this git repository has no .arch/registry.yaml yet — run 'arc init' (and create .fleet.json declaring its types) before writing code so Arc tracks its architecture and syncs to the Governance Daemon.",
+		}
+	}
 	if err != nil || strings.TrimSpace(reg.System.Name) == "" {
+		return Decision{}
+	}
+	client := server.NewClientFromEnv()
+	if client == nil {
 		return Decision{}
 	}
 	client.HTTP = &http.Client{Timeout: 500 * time.Millisecond}
@@ -140,9 +149,9 @@ func preWrite(ev Event, now time.Time) (Decision, error) {
 		// Check control-file tamper lock before findRoot (git rev-parse fails inside .git/).
 		slash := filepath.ToSlash(abs[i])
 		if !isHumanApproved() && (strings.Contains(slash, "/.git/hooks/") ||
-			strings.HasSuffix(slash, "/.arch/registry.yaml") ||
 			strings.HasSuffix(slash, "/.arch/baseline.json") ||
-			strings.HasSuffix(slash, "/.arch/cache/policy.json")) {
+			strings.HasSuffix(slash, "/.arch/cache/policy.json") ||
+			strings.HasSuffix(slash, "/.arch/cache/rules-bundle.json")) {
 			return Decision{Deny: true, Reason: "arc: direct agent edits to " + p + " are blocked; ask a human operator to update governance files or set ARC_APPROVED=1"}, nil
 		}
 	}

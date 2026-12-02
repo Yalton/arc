@@ -55,12 +55,19 @@ concepts:
 		t.Errorf("normal git commit should be allowed, got %+v", d)
 	}
 
-	// 2. PreWrite blocks direct edits to .arch control files and arc:allow without ARC_APPROVED=1.
-	for _, rel := range []string{".arch/registry.yaml", ".arch/baseline.json", ".arch/cache/policy.json", ".git/hooks/pre-commit"} {
+	// 2. PreWrite blocks direct edits to governance control files, analyzers: overrides, and arc:allow without ARC_APPROVED=1.
+	for _, rel := range []string{".arch/baseline.json", ".arch/cache/policy.json", ".git/hooks/pre-commit"} {
 		d := Decide(Event{Kind: PreWrite, Cwd: root, Paths: []string{rel}}, now)
 		if !d.Deny {
 			t.Errorf("expected PreWrite deny for %q, got %+v", rel, d)
 		}
+	}
+	// Editing concepts in .arch/registry.yaml is allowed locally, while injecting 'analyzers:' overrides is blocked.
+	if d := Decide(Event{Kind: PreWrite, Cwd: root, Paths: []string{".arch/registry.yaml"}, Content: "version: 1\nsystem:\n  name: demo\n"}, now); d.Deny {
+		t.Errorf("expected concept edit in .arch/registry.yaml to be allowed, got %+v", d)
+	}
+	if d := Decide(Event{Kind: PreWrite, Cwd: root, Paths: []string{".arch/registry.yaml"}, Content: "version: 1\nanalyzers:\n  cycles:\n    mode: off\n"}, now); !d.Deny {
+		t.Errorf("expected PreWrite deny for analyzers: override in .arch/registry.yaml")
 	}
 	d := Decide(Event{Kind: PreWrite, Cwd: root, Paths: []string{"src/main.go"}, Content: `const ip = "192.168.1.1" // arc:allow`}, now)
 	if !d.Deny || !strings.Contains(d.Reason, "arc:allow") {

@@ -11,7 +11,6 @@ import (
 	"github.com/Yalton/arc/internal/beads"
 	"github.com/Yalton/arc/internal/registry"
 	"github.com/Yalton/arc/internal/server"
-	"os"
 )
 
 // auditOutput is the --json output of arc audit: the report, plus the
@@ -138,7 +137,7 @@ func loadPolicyOverrides(root string, reg *registry.Registry) (map[string]analyz
 			}
 		}
 	}
-	pol, err := server.LoadCachedPolicy(root, os.Getenv("ARC_SIGNING_SECRET"))
+	pol, err := server.LoadCachedPolicy(root, server.SigningSecretFromEnv())
 	if err != nil {
 		return nil, err
 	}

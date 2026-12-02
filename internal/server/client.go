@@ -38,16 +38,54 @@ type Client struct {
 	HTTP    *http.Client
 }
 
+// EnvOrFileSetting reads key from the process environment first, falling back
+// to ~/.config/arc/tokens.env (skipping ~/.config fallback when ARC_NO_USER_CONFIG=1
+// in isolated tests).
+func EnvOrFileSetting(key string) string {
+	if v, ok := os.LookupEnv(key); ok {
+		return strings.TrimSpace(v)
+	}
+	if os.Getenv("ARC_NO_USER_CONFIG") == "1" {
+		return ""
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	data, err := os.ReadFile(filepath.Join(home, ".config", "arc", "tokens.env"))
+	if err != nil {
+		return ""
+	}
+	found := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, val, ok := strings.Cut(line, "=")
+		if ok && strings.TrimSpace(k) == key {
+			found = strings.TrimSpace(val)
+		}
+	}
+	return found
+}
+
+// SigningSecretFromEnv returns ARC_SIGNING_SECRET from env or ~/.config/arc/tokens.env.
+func SigningSecretFromEnv() string {
+	return EnvOrFileSetting("ARC_SIGNING_SECRET")
+}
+
 // NewClientFromEnv returns a Client configured from ARC_SERVER_URL and
-// ARC_AGENT_TOKEN / ARC_SERVER_TOKEN, or nil if ARC_SERVER_URL is unset.
+// ARC_AGENT_TOKEN / ARC_SERVER_TOKEN (env or ~/.config/arc/tokens.env), or nil
+// if ARC_SERVER_URL is unset.
 func NewClientFromEnv() *Client {
-	u := strings.TrimSpace(os.Getenv("ARC_SERVER_URL"))
+	u := EnvOrFileSetting("ARC_SERVER_URL")
 	if u == "" {
 		return nil
 	}
-	tok := strings.TrimSpace(os.Getenv("ARC_AGENT_TOKEN"))
+	tok := EnvOrFileSetting("ARC_AGENT_TOKEN")
 	if tok == "" {
-		tok = strings.TrimSpace(os.Getenv("ARC_SERVER_TOKEN"))
+		tok = EnvOrFileSetting("ARC_SERVER_TOKEN")
 	}
 	return NewClient(u, tok)
 }

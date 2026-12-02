@@ -59,66 +59,25 @@ func (likeC4ReadabilityAnalyzer) Run(in Input) ([]Finding, error) {
 		}
 		src := string(data)
 
-		// Count nodes, edges, and degrees in the model.
-		nodes := map[string]bool{}
+		// Parse all model nodes and directed edges once per file.
+		allNodes := map[string]bool{}
 		for _, m := range c4CompDeclRe.FindAllStringSubmatch(src, -1) {
-			nodes[m[1]] = true
+			allNodes[m[1]] = true
 		}
-		nodeCount := len(nodes)
-
-		deg := map[string]int{}
-		edgeCount := 0
+		type edgePair struct{ from, to string }
+		var allEdges []edgePair
 		for _, m := range c4RelRe.FindAllStringSubmatch(src, -1) {
-			edgeCount++
-			from := lastSeg(m[1])
-			to := lastSeg(m[2])
-			deg[from]++
-			deg[to]++
+			allEdges = append(allEdges, edgePair{from: lastSeg(m[1]), to: lastSeg(m[2])})
 		}
 
-		// 1. R-NODES <= 10
-		if nodeCount > maxNodes {
-			out = append(out, Finding{
-				Code:    "ARCH-READABILITY:R-NODES",
-				Path:    f,
-				Metric:  float64(nodeCount),
-				Message: fmt.Sprintf("R-NODES: %d nodes exceeds readable cap of %d; split into nested container/component sub-views", nodeCount, maxNodes),
-			})
+		views := extractViewBlocks(src)
+		if len(views) == 0 {
+			views = []viewBlock{{name: "default", body: "include *\n"}}
 		}
 
-		// 2. R-EDGES <= 16 and density <= 1.8
-		if edgeCount > maxEdges {
-			out = append(out, Finding{
-				Code:    "ARCH-READABILITY:R-EDGES",
-				Path:    f,
-				Metric:  float64(edgeCount),
-				Message: fmt.Sprintf("R-EDGES: %d edges exceeds cap of %d; group or decompose view", edgeCount, maxEdges),
-			})
-		} else if nodeCount > 0 && float64(edgeCount)/float64(nodeCount) > maxDensity {
-			out = append(out, Finding{
-				Code:    "ARCH-READABILITY:R-EDGES",
-				Path:    f,
-				Metric:  float64(edgeCount) / float64(nodeCount),
-				Message: fmt.Sprintf("R-EDGES: edge/node density %.2f exceeds cap of %.1f", float64(edgeCount)/float64(nodeCount), maxDensity),
-			})
-		}
-
-		// 3. R-HUB max_degree <= 6
-		for n, d := range deg {
-			if d > maxDegree {
-				out = append(out, Finding{
-					Code:      "ARCH-READABILITY:R-HUB",
-					Path:      f,
-					Component: n,
-					Metric:    float64(d),
-					Message:   fmt.Sprintf("R-HUB: node %q has degree %d (> cap %d); reduce hub fan-in/out or split view", n, d, maxDegree),
-				})
-			}
-		}
-
-		// 4 & 5. Per-view R-LAYOUT (description + autoLayout) and R-LEVELS (no mixed C3+C4 canvas).
-		for _, vb := range extractViewBlocks(src) {
-			if !c4DescRe.MatchString(vb.body) || !c4AutoLayoutRe.MatchString(vb.body) {
+		// Evaluate all 5 invariants per view (canvases rendered to humans).
+		for _, vb := range views {
+			if vb.name != "default" && (!c4DescRe.MatchString(vb.body) || !c4AutoLayoutRe.MatchString(vb.body)) {
 				out = append(out, Finding{
 					Code:    "ARCH-READABILITY:R-LAYOUT",
 					Path:    f,
@@ -127,13 +86,26 @@ func (likeC4ReadabilityAnalyzer) Run(in Input) ([]Finding, error) {
 			}
 			hasTopWildcard := false
 			hasNestedWildcard := false
+			hasAnyWildcard := false
+			included := map[string]bool{}
 			for _, m := range c4IncludeRe.FindAllStringSubmatch(vb.body, -1) {
-				inc := strings.TrimSpace(m[1])
-				if inc == "*" {
-					hasTopWildcard = true
-				}
-				if strings.Count(inc, ".") >= 2 && strings.Contains(inc, "*") {
-					hasNestedWildcard = true
+				rawInc := strings.TrimSpace(m[1])
+				for _, part := range strings.Split(rawInc, ",") {
+					inc := strings.TrimSpace(part)
+					if inc == "" {
+						continue
+					}
+					if inc == "*" {
+						hasTopWildcard = true
+					}
+					if strings.Count(inc, ".") >= 2 && strings.Contains(inc, "*") {
+						hasNestedWildcard = true
+					}
+					if strings.Contains(inc, "*") || strings.Contains(inc, "->") {
+						hasAnyWildcard = true
+					} else {
+						included[lastSeg(inc)] = true
+					}
 				}
 			}
 			if hasTopWildcard && hasNestedWildcard {
@@ -142,6 +114,61 @@ func (likeC4ReadabilityAnalyzer) Run(in Input) ([]Finding, error) {
 					Path:    f,
 					Message: fmt.Sprintf("R-LEVELS: view %q mixes top-level (*) and nested component (*.*) wildcards on one canvas", vb.name),
 				})
+			}
+
+			viewNodes := included
+			if hasAnyWildcard || len(viewNodes) == 0 {
+				viewNodes = allNodes
+			}
+			nodeCount := len(viewNodes)
+			deg := map[string]int{}
+			edgeCount := 0
+			for _, e := range allEdges {
+				if viewNodes[e.from] && viewNodes[e.to] {
+					edgeCount++
+					deg[e.from]++
+					deg[e.to]++
+				}
+			}
+
+			// 1. R-NODES <= 10
+			if nodeCount > maxNodes {
+				out = append(out, Finding{
+					Code:    "ARCH-READABILITY:R-NODES",
+					Path:    f,
+					Metric:  float64(nodeCount),
+					Message: fmt.Sprintf("R-NODES: view %q has %d nodes (exceeds readable cap of %d); split into nested container/component sub-views", vb.name, nodeCount, maxNodes),
+				})
+			}
+
+			// 2. R-EDGES <= 16 and density <= 1.8
+			if edgeCount > maxEdges {
+				out = append(out, Finding{
+					Code:    "ARCH-READABILITY:R-EDGES",
+					Path:    f,
+					Metric:  float64(edgeCount),
+					Message: fmt.Sprintf("R-EDGES: view %q has %d edges (exceeds cap of %d); group or decompose view", vb.name, edgeCount, maxEdges),
+				})
+			} else if nodeCount > 0 && float64(edgeCount)/float64(nodeCount) > maxDensity {
+				out = append(out, Finding{
+					Code:    "ARCH-READABILITY:R-EDGES",
+					Path:    f,
+					Metric:  float64(edgeCount) / float64(nodeCount),
+					Message: fmt.Sprintf("R-EDGES: view %q edge/node density %.2f exceeds cap of %.1f", vb.name, float64(edgeCount)/float64(nodeCount), maxDensity),
+				})
+			}
+
+			// 3. R-HUB max_degree <= 6
+			for n, d := range deg {
+				if d > maxDegree {
+					out = append(out, Finding{
+						Code:      "ARCH-READABILITY:R-HUB",
+						Path:      f,
+						Component: n,
+						Metric:    float64(d),
+						Message:   fmt.Sprintf("R-HUB: view %q node %q has degree %d (> cap %d); reduce hub fan-in/out or split view", vb.name, n, d, maxDegree),
+					})
+				}
 			}
 		}
 	}

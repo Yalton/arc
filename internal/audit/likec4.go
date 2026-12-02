@@ -87,20 +87,66 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 	}
 	b.WriteString("}\n\n")
 	b.WriteString("views {\n")
-	b.WriteString("  view index {\n")
-	fmt.Fprintf(&b, "    title %s\n", c4Quote(reg.System.Name+" — L4 Components"))
-	fmt.Fprintf(&b, "    description %s\n", c4Quote("Auto-generated L4 component dependency map for "+reg.System.Name))
-	fmt.Fprintf(&b, "    include %s.*\n", sysID)
-	b.WriteString("    autoLayout TopBottom\n")
-	b.WriteString("  }\n")
-	for _, lc := range largeComps {
-		cid := c4Ident(lc.ID)
-		fmt.Fprintf(&b, "\n  view %s_%s of %s.%s {\n", sysID, cid, sysID, cid)
-		fmt.Fprintf(&b, "    title %s\n", c4Quote(lc.Name+" — Component Focus"))
-		fmt.Fprintf(&b, "    description %s\n", c4Quote(fmt.Sprintf("Focused view for %s (%d files, %d symbols)", lc.ID, lc.FileCount, lc.SymbolCount)))
-		fmt.Fprintf(&b, "    include %s.%s, -> %s.%s ->\n", sysID, cid, sysID, cid)
-		b.WriteString("    autoLayout LeftRight\n")
+	maxDeg := 0
+	degMap := map[string]int{}
+	for _, e := range g.Edges {
+		degMap[e.From]++
+		degMap[e.To]++
+	}
+	for _, d := range degMap {
+		if d > maxDeg {
+			maxDeg = d
+		}
+	}
+	if len(g.Nodes) <= 10 && len(g.Edges) <= 16 && maxDeg <= 6 {
+		b.WriteString("  view index {\n")
+		fmt.Fprintf(&b, "    title %s\n", c4Quote(reg.System.Name+" — L4 Components"))
+		fmt.Fprintf(&b, "    description %s\n", c4Quote("Auto-generated L4 component dependency map for "+reg.System.Name))
+		fmt.Fprintf(&b, "    include %s.*\n", sysID)
+		b.WriteString("    autoLayout TopBottom\n")
 		b.WriteString("  }\n")
+		for _, lc := range largeComps {
+			cid := c4Ident(lc.ID)
+			fmt.Fprintf(&b, "\n  view %s_%s of %s.%s {\n", sysID, cid, sysID, cid)
+			fmt.Fprintf(&b, "    title %s\n", c4Quote(lc.Name+" — Component Focus"))
+			fmt.Fprintf(&b, "    description %s\n", c4Quote(fmt.Sprintf("Focused view for %s (%d files, %d symbols)", lc.ID, lc.FileCount, lc.SymbolCount)))
+			fmt.Fprintf(&b, "    include %s.%s\n", sysID, cid)
+			b.WriteString("    autoLayout LeftRight\n")
+			b.WriteString("  }\n")
+		}
+	} else {
+		// Partition >10-node or dense systems into readable <=6-node views so every
+		// rendered LikeC4 canvas satisfies ARCH-READABILITY (<=10 nodes, <=16 edges, <=6 degree).
+		const chunkSize = 6
+		for start := 0; start < len(g.Nodes); start += chunkSize {
+			end := start + chunkSize
+			if end > len(g.Nodes) {
+				end = len(g.Nodes)
+			}
+			chunk := g.Nodes[start:end]
+			vName := "index"
+			vTitle := fmt.Sprintf("%s — L4 Components (1/%d)", reg.System.Name, (len(g.Nodes)+chunkSize-1)/chunkSize)
+			if start > 0 {
+				part := (start / chunkSize) + 1
+				vName = fmt.Sprintf("slice_%d", part)
+				vTitle = fmt.Sprintf("%s — L4 Components (%d/%d)", reg.System.Name, part, (len(g.Nodes)+chunkSize-1)/chunkSize)
+			} else {
+				b.WriteString("")
+			}
+			if start > 0 {
+				b.WriteString("\n")
+			}
+			var refs []string
+			for _, n := range chunk {
+				refs = append(refs, sysID+"."+c4Ident(n.ID))
+			}
+			fmt.Fprintf(&b, "  view %s {\n", vName)
+			fmt.Fprintf(&b, "    title %s\n", c4Quote(vTitle))
+			fmt.Fprintf(&b, "    description %s\n", c4Quote(fmt.Sprintf("Partitioned L4 component slice for %s (<=6 nodes per canvas)", reg.System.Name)))
+			fmt.Fprintf(&b, "    include %s\n", strings.Join(refs, ", "))
+			b.WriteString("    autoLayout TopBottom\n")
+			b.WriteString("  }\n")
+		}
 	}
 	b.WriteString("}\n")
 	b.WriteString(likeC4End + "\n")
