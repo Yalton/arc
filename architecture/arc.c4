@@ -83,7 +83,7 @@ model {
     }
     audit = component 'Audit' {
       description 'arc audit — deterministic drift report, LikeC4 architecture sync, and graph audits (cycles, hubs, layers, dead modules).'
-      technology '7 files, 34 symbols'
+      technology '8 files, 34 symbols'
     }
     server = component 'Server daemon' {
       description 'arc serve — single-binary local/remote HTTP server, SQLite store, embedded Web UI, and offline rule-bundle cache client.'
@@ -155,23 +155,44 @@ model {
 
 views {
   view index {
-    title 'arc — L4 Components (1/3)'
-    description 'Partitioned L4 component slice for arc (<=6 nodes per canvas)'
-    include arc.cli, arc.registry, arc.gitx, arc.gate, arc.imports, arc.brief
+    title 'arc — L4 Components (1/6)'
+    description 'CLI, Registry, Gate, Git access, Declarative rules and their direct dependencies'
+    include arc.cli, arc.registry, arc.gate, arc.gitx, arc.rules
     autoLayout TopBottom
   }
 
   view slice_2 {
-    title 'arc — L4 Components (2/3)'
-    description 'Partitioned L4 component slice for arc (<=6 nodes per canvas)'
-    include arc.symbols, arc.initcmd, arc.hook, arc.beads, arc.rules, arc.analyzer
+    title 'arc — L4 Components (2/6)'
+    description 'Audit, Analyzer engine, Server daemon, Symbols, Brief and place, Harness hooks and their direct dependencies'
+    include arc.audit, arc.analyzer, arc.server, arc.symbols, arc.brief, arc.hook, arc.gitx, arc.mcp
     autoLayout TopBottom
   }
 
   view slice_3 {
-    title 'arc — L4 Components (3/3)'
-    description 'Partitioned L4 component slice for arc (<=6 nodes per canvas)'
-    include arc.audit, arc.server, arc.mcp
+    title 'arc — L4 Components (3/6)'
+    description 'Beads integration and their direct dependencies'
+    include arc.beads, arc.cli, arc.gate, arc.audit, arc.hook
+    autoLayout TopBottom
+  }
+
+  view slice_4 {
+    title 'arc — L4 Components (4/6)'
+    description 'Init and their direct dependencies'
+    include arc.initcmd, arc.registry, arc.cli, arc.hook
+    autoLayout TopBottom
+  }
+
+  view slice_5 {
+    title 'arc — L4 Components (5/6)'
+    description 'Import extraction and their direct dependencies'
+    include arc.imports, arc.analyzer, arc.audit, arc.gate, arc.rules
+    autoLayout TopBottom
+  }
+
+  view slice_6 {
+    title 'arc — L4 Components (6/6)'
+    description 'MCP server and their direct dependencies'
+    include arc.mcp, arc.cli, arc.registry, arc.server
     autoLayout TopBottom
   }
 }
