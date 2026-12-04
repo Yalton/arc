@@ -11,8 +11,12 @@ type hubsAnalyzer struct{}
 
 func (hubsAnalyzer) Meta() Meta {
 	return Meta{
-		ID:           "god-hubs",
-		Title:        "God-Hub Components",
+		ID:    "god-hubs",
+		Title: "God-Hub Components",
+
+		Summary: "Finds components that too much of the code depends on, or that depend on too much.",
+
+		Codes:        []string{"AUDIT-HUBS"},
 		Scope:        "component",
 		DefaultMode:  ModeBlock,
 		BaseCompared: true,

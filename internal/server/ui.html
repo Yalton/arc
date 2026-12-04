@@ -3,169 +3,277 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Arc — Architecture &amp; Standards</title>
+<title>arc — architecture checks</title>
 <style>
   :root {
-    --bg: #0f1117; --surface: #181c25; --border: #282e3d;
-    --text: #e6ebf5; --muted: #8b95ab; --accent: #6aa9ff;
-    --ok: #3dd68c; --warn: #f5b942; --err: #f06565;
+    --bg: #0d1016; --surface: #151a23; --surface-2: #1b2130; --border: #262d3c; --border-2: #323b4f;
+    --text: #e7ecf5; --muted: #8e98ad; --faint: #5f6a80; --accent: #7cb4ff;
+    --ok: #46d494; --warn: #f2b84b; --err: #f06b6b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
-  header { padding: 14px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-  header h1 { margin: 0; font-size: 18px; letter-spacing: 0.02em; }
-  header .meta { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
-  main { max-width: 1180px; margin: 24px auto; padding: 0 24px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; min-width: 0; }
-  h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-  h3 { margin: 16px 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-  .table-wrap { overflow-x: auto; max-width: 100%; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-  .score-ok { background: rgba(61,214,140,.15); color: var(--ok); }
-  .score-warn { background: rgba(245,185,66,.15); color: var(--warn); }
-  .score-err { background: rgba(240,101,101,.15); color: var(--err); }
-  .tag { display: inline-block; background: #232938; color: var(--muted); padding: 2px 7px; border-radius: 4px; font-size: 12px; font-family: ui-monospace, monospace; white-space: nowrap; margin: 0 4px 4px 0; }
-  .pill { display: inline-block; background: rgba(106,169,255,.14); color: var(--accent); border: 1px solid rgba(106,169,255,.3); padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: ui-monospace, monospace; margin: 0 5px 5px 0; }
-  button { cursor: pointer; border: 1px solid var(--border); background: #222836; color: var(--text); padding: 5px 10px; border-radius: 6px; font-size: 12px; white-space: nowrap; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; font-size: 14px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font-family: var(--mono); font-size: 12px; }
+
+  header { padding: 12px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: linear-gradient(180deg, #111622, var(--bg)); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: .01em; }
+  .brand p { margin: 0; color: var(--muted); font-size: 12px; }
+  header .meta { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+  main { max-width: 1120px; margin: 24px auto; padding: 0 20px 48px; display: grid; gap: 20px; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; min-width: 0; }
+  h2 { margin: 0; font-size: 15px; }
+  .section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .section-head p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .section-head > div:first-child { flex: 1 1 420px; min-width: 0; }
+  h3 { margin: 18px 0 8px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .stat .n { font-size: 26px; font-weight: 650; line-height: 1.1; }
+  .stat .l { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .stat.err .n { color: var(--err); } .stat.warn .n { color: var(--warn); } .stat.ok .n { color: var(--ok); }
+
+  .repo-list { display: grid; gap: 8px; }
+  .repo { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); cursor: pointer; text-align: left; width: 100%; color: inherit; font: inherit; white-space: normal; }
+  .repo:hover, .repo.selected { border-color: var(--accent); }
+  .repo .name { font-weight: 600; font-size: 15px; }
+  .repo .sum { color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .repo .sum.none { font-style: italic; color: var(--faint); }
+  .repo .side { text-align: right; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .repo .side .issues { font-size: 13px; color: var(--text); }
+
+  .ring { width: 48px; height: 48px; }
+  .ring text { font-size: 13px; font-weight: 650; fill: var(--text); }
+
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+  .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .chip.block { color: var(--err); background: rgba(240,107,107,.12); border-color: rgba(240,107,107,.3); }
+  .chip.warn { color: var(--warn); background: rgba(242,184,75,.12); border-color: rgba(242,184,75,.3); }
+  .chip.off { color: var(--muted); background: #1f2533; border-color: var(--border-2); }
+  .chip.error { color: var(--err); background: rgba(240,107,107,.12); }
+  .chip.warning { color: var(--warn); background: rgba(242,184,75,.12); }
+  .chip.info { color: var(--accent); background: rgba(124,180,255,.12); }
+  .tag { display: inline-block; background: #20273a; color: var(--muted); padding: 1px 7px; border-radius: 4px; font-size: 12px; font-family: var(--mono); white-space: nowrap; margin: 0 4px 4px 0; }
+
+  button { cursor: pointer; border: 1px solid var(--border-2); background: #212839; color: var(--text); padding: 5px 11px; border-radius: 7px; font-size: 12px; white-space: nowrap; font-family: inherit; }
   button:hover { border-color: var(--accent); }
-  button.approve, button.mode-block.on { background: rgba(240,101,101,.18); border-color: rgba(240,101,101,.5); color: var(--err); }
-  button.mode-warn.on { background: rgba(245,185,66,.18); border-color: rgba(245,185,66,.5); color: var(--warn); }
-  button.mode-off.on { background: #232938; border-color: #4a556f; color: var(--muted); }
-  button.approve { background: rgba(61,214,140,.16); border-color: rgba(61,214,140,.4); color: var(--ok); }
-  button.reject { background: rgba(240,101,101,.14); border-color: rgba(240,101,101,.4); color: var(--err); }
-  .seg { display: inline-flex; gap: 3px; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
-  .tab-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(106,169,255,.12); }
-  pre { background: #0c0e14; border: 1px solid var(--border); border-radius: 6px; padding: 12px; overflow: auto; font-size: 12px; max-height: 360px; max-width: 100%; white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; }
-  input, select { background: #0c0e14; border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 5px 8px; font-size: 12px; }
-  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  button.primary { background: rgba(124,180,255,.14); border-color: rgba(124,180,255,.45); color: var(--accent); }
+  button.approve { background: rgba(70,212,148,.14); border-color: rgba(70,212,148,.4); color: var(--ok); }
+  button.reject { background: rgba(240,107,107,.12); border-color: rgba(240,107,107,.4); color: var(--err); }
+  button.link { background: none; border: none; color: var(--accent); padding: 0; }
+  .seg { display: inline-flex; border: 1px solid var(--border-2); border-radius: 8px; overflow: hidden; }
+  .seg button { border: none; border-radius: 0; background: transparent; color: var(--muted); padding: 5px 12px; }
+  .seg button + button { border-left: 1px solid var(--border-2); }
+  .seg button.on.m-block { background: rgba(240,107,107,.16); color: var(--err); }
+  .seg button.on.m-warn { background: rgba(242,184,75,.16); color: var(--warn); }
+  .seg button.on.m-off { background: #262d3c; color: var(--text); }
   .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
   #drawer { display: none; }
   #drawer.open { display: block; }
-  .graph-wrap { background: #0c0e14; border: 1px solid var(--border); border-radius: 8px; overflow: auto; }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 14px 0 16px; }
+  .tab-btn { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: 8px 14px; font-size: 13px; font-weight: 600; }
+  .tab-btn.active { color: var(--text); border-bottom-color: var(--accent); }
+  .tab-btn .count { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: rgba(240,107,107,.16); color: var(--err); font-size: 11px; }
+  .tab-btn .count.zero { background: rgba(70,212,148,.14); color: var(--ok); }
+
+  .banner { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); margin-bottom: 14px; font-size: 14px; }
+  .banner.ok { border-color: rgba(70,212,148,.35); }
+  .banner.bad { border-color: rgba(240,107,107,.35); }
+  .banner .big { font-weight: 650; }
+
+  .check { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--surface-2); margin-bottom: 8px; }
+  .check.problem { border-left: 3px solid var(--err); }
+  .check.problem.soft { border-left-color: var(--warn); }
+  .check-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .check-title { font-weight: 600; }
+  .check-sum { color: var(--muted); font-size: 13px; }
+  .hits { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+  .hits li { font-size: 13px; padding: 7px 10px; background: #121722; border-radius: 6px; border: 1px solid var(--border); }
+  .hits li .where { font-family: var(--mono); font-size: 12px; color: var(--accent); margin-right: 6px; }
+  .clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+  .clamp.open { -webkit-line-clamp: unset; display: block; }
+  .passing { display: grid; gap: 0; }
+  .pass-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 9px 4px; border-bottom: 1px solid var(--border); }
+  .pass-row:last-child { border-bottom: none; }
+  .tick { color: var(--ok); font-weight: 700; }
+  .mode-text { color: var(--faint); font-size: 12px; }
+  .scroll-cue { display: none; }
+  .settings { margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--border-2); border-radius: 8px; display: grid; gap: 10px; }
+  .settings label { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .admin-actions { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+  .admin-actions .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+
+  details > summary { cursor: pointer; color: var(--muted); font-size: 13px; user-select: none; padding: 6px 0; }
+  details > summary:hover { color: var(--text); }
+  pre { background: #0a0d13; border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow: auto; font-size: 12px; max-height: 360px; white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; }
+  input, select { background: #0a0d13; border: 1px solid var(--border-2); color: var(--text); border-radius: 6px; padding: 5px 8px; font-size: 12px; font-family: inherit; }
+  input[type=number] { width: 84px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  .pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .pill { background: rgba(124,180,255,.1); color: var(--accent); border: 1px solid rgba(124,180,255,.25); padding: 0 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+
+  .graph-wrap { background: #0a0d13; border: 1px solid var(--border); border-radius: 10px; overflow: auto; }
   .graph-wrap svg { display: block; margin: 0 auto; }
   .graph-legend { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); flex-wrap: wrap; }
   .node-box { cursor: pointer; transition: opacity .15s ease; }
-  .node-box rect { fill: #1a2030; stroke: #364158; stroke-width: 1.5; rx: 8; }
-  .node-box.active rect, .node-box:hover rect { stroke: var(--accent); fill: #202a40; }
-  .node-box.dimmed { opacity: 0.25; }
-  .edge-path { fill: none; stroke: #475572; stroke-width: 1.5; opacity: 0.65; transition: opacity .15s ease, stroke .15s ease; }
+  .node-box rect { fill: #182033; stroke: #34405a; stroke-width: 1.5; }
+  .node-box.active rect, .node-box:hover rect { stroke: var(--accent); fill: #1e2a44; }
+  .node-box.dimmed { opacity: .25; }
+  .edge-path { fill: none; stroke: #4a5877; stroke-width: 1.5; opacity: .6; transition: opacity .15s ease; }
   .edge-path.out { stroke: var(--accent); stroke-width: 2.2; opacity: 1; }
   .edge-path.in { stroke: var(--ok); stroke-width: 2.2; opacity: 1; }
-  .edge-path.dimmed { opacity: 0.1; }
-  .node-detail { margin-top: 10px; padding: 10px 12px; background: #121620; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; color: var(--muted); }
-  details { margin-top: 12px; }
-  summary { cursor: pointer; font-size: 13px; color: var(--accent); user-select: none; }
-  dialog { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 20px; max-width: 520px; width: 92%; }
+  .edge-path.dimmed { opacity: .08; }
+  .big-graph .edge-path { opacity: 0; }
+  .big-graph .edge-path.out, .big-graph .edge-path.in { opacity: 1; }
+  .node-detail { margin-top: 10px; padding: 10px 12px; background: #121722; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; color: var(--muted); }
+
+  dialog { background: var(--surface); color: var(--text); border: 1px solid var(--border-2); border-radius: 12px; padding: 20px; max-width: 520px; width: 92%; }
   dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog p { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
   .form-grid { display: grid; gap: 10px; }
   .form-grid label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+
+  @media (max-width: 640px) {
+    .scroll-cue { display: inline; color: var(--accent); }
+    main { padding: 0 12px 32px; margin-top: 14px; }
+    section { padding: 14px; }
+    .repo { grid-template-columns: 40px minmax(0, 1fr); }
+    .repo .side { grid-column: 2; text-align: left; }
+    .ring { width: 40px; height: 40px; }
+    .check-head { flex-direction: column; gap: 6px; }
+    .pass-row { grid-template-columns: 20px minmax(0, 1fr); }
+    .pass-row .chip { grid-column: 2; justify-self: start; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>Arc Governance Daemon</h1>
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 A 12 12 0 0 1 27 25" fill="none" stroke="#7cb4ff" stroke-width="3.2" stroke-linecap="round"/><circle cx="16" cy="13" r="3" fill="#46d494"/></svg>
+    <div><h1>arc</h1><p>Architecture checks for agent-built repositories</p></div>
+  </div>
   <div class="meta">
-    <span>MCP: <code>/mcp</code></span>
-    <a href="/healthz" style="color:var(--accent)">/healthz</a>
-    <span id="auth-badge" class="tag">checking...</span>
-    <button id="btn-signin" onclick="document.getElementById('login-dlg').showModal()">Admin Sign-In</button>
-    <button id="btn-signout" style="display:none" onclick="adminLogout()">Sign Out</button>
+    <span>MCP <code>/mcp</code></span>
+    <a href="/healthz">health</a>
+    <span id="auth-badge" class="tag">checking…</span>
+    <button id="btn-signin" onclick="document.getElementById('login-dlg').showModal()">Admin sign-in</button>
+    <button id="btn-signout" style="display:none" onclick="adminLogout()">Sign out</button>
   </div>
 </header>
 <main>
+  <div id="stats" class="stats"></div>
+
   <section>
-    <h2>Registered Repositories <button onclick="loadAll()">Refresh</button></h2>
-    <div id="repos" class="table-wrap"></div>
+    <div class="section-head">
+      <div><h2>Repositories</h2><p>Each repository runs <code>arc sync</code> to report its architecture and findings here. Pick one to see its map and checks. The ring is a health score out of 100; the least healthy are listed first.</p></div>
+      <button onclick="loadAll()">Refresh</button>
+    </div>
+    <div id="repos" class="repo-list"></div>
   </section>
 
   <section id="drawer">
-    <h2>
-      <span id="drawer-title">Repository</span>
-      <span class="actions">
-        <button onclick="baselineRepo()">Baseline Legacy</button>
-        <button onclick="document.getElementById('new-rule-dlg').showModal()">+ New Rule</button>
+    <div class="section-head">
+      <div>
+        <h2 id="drawer-title">Repository</h2>
+        <p id="drawer-sum"></p>
+        <div id="stack-pills" class="pills"></div>
+      </div>
+      <div class="actions">
+        <a id="embed-link" href="#" target="_blank"><button>Embed view ↗</button></a>
         <button onclick="closeDrawer()">Close</button>
-      </span>
-    </h2>
-    <div id="stack-pills"></div>
+      </div>
+    </div>
     <div class="tabs">
-      <button id="tab-map" class="tab-btn active" onclick="switchTab('map')">Architecture Map</button>
-      <button id="tab-rules" class="tab-btn" onclick="switchTab('rules')">Rules &amp; Violations Matrix</button>
+      <button id="tab-map" class="tab-btn active" onclick="switchTab('map')">Architecture</button>
+      <button id="tab-rules" class="tab-btn" onclick="switchTab('checks')">Checks<span id="checks-count"></span></button>
     </div>
     <div id="panel-map"></div>
     <div id="panel-rules" style="display:none"></div>
   </section>
 
-  <section>
-    <h2>Candidate Rule Approval Queue</h2>
-    <div id="candidates" class="table-wrap"></div>
+  <section id="candidates-section" style="display:none">
+    <div class="section-head"><div><h2>Rules waiting for approval</h2><p>Agents proposed these rules. None of them is enforced until an admin approves it.</p></div></div>
+    <div id="candidates"></div>
   </section>
 
-  <section>
-    <h2>Approved Standards Rules</h2>
-    <div id="approved" class="table-wrap"></div>
+  <section id="approved-section" style="display:none">
+    <div class="section-head"><div><h2>Approved custom rules</h2><p>Rules added on top of the built-in checks. They apply to every repository of the listed types.</p></div></div>
+    <div id="approved"></div>
   </section>
 </main>
 
 <dialog id="login-dlg">
-  <h3 style="margin-top:0">Admin Sign-In</h3>
+  <h3 style="margin-top:0">Admin sign-in</h3>
+  <p>Admins can change check settings and approve rules. Use the server's <code>ARC_ADMIN_TOKEN</code>.</p>
   <form class="form-grid" onsubmit="adminLogin(event)">
-    <label>ARC_ADMIN_TOKEN <input id="login-tok" type="password" required /></label>
+    <label>Admin token <input id="login-tok" type="password" required /></label>
     <div class="actions">
-      <button type="submit" class="approve">Sign In</button>
+      <button type="submit" class="approve">Sign in</button>
       <button type="button" onclick="document.getElementById('login-dlg').close()">Cancel</button>
     </div>
   </form>
 </dialog>
 
+<dialog id="baseline-dlg">
+  <h3 style="margin-top:0">Accept current findings?</h3>
+  <p>This records every finding <span id="bl-repo"></span> has today as known. After that, the gate fails only on new findings, so an existing codebase can adopt arc without fixing everything first. The known findings stay listed here.</p>
+  <div class="actions">
+    <button class="primary" onclick="baselineRepo()">Accept findings</button>
+    <button onclick="document.getElementById('baseline-dlg').close()">Cancel</button>
+  </div>
+</dialog>
+
 <dialog id="new-rule-dlg">
-  <h3 style="margin-top:0">New Declarative Rule</h3>
+  <h3 style="margin-top:0">Propose a rule</h3>
+  <p>A proposed rule waits for admin approval before any repository enforces it.</p>
   <form class="form-grid" onsubmit="submitNewRule(event)">
     <label>Title <input id="nr-title" required placeholder="No raw SQL outside store" /></label>
     <label>Kind
       <select id="nr-kind">
-        <option value="forbidden_pattern">forbidden_pattern</option>
-        <option value="ast_grep">ast_grep</option>
-        <option value="linter_cmd">linter_cmd</option>
-        <option value="forbidden_import">forbidden_import</option>
-        <option value="required_pattern">required_pattern</option>
+        <option value="forbidden_pattern">Forbidden pattern (regex)</option>
+        <option value="required_pattern">Required pattern (regex)</option>
+        <option value="forbidden_import">Forbidden import</option>
+        <option value="ast_grep">ast-grep pattern</option>
+        <option value="linter_cmd">Linter command</option>
       </select>
     </label>
-    <label>Pattern / Command <input id="nr-pattern" required placeholder="regex or ast-grep pattern" /></label>
-    <label>File Glob (optional) <input id="nr-glob" placeholder="**/*.cs" /></label>
-    <label>Allowed In (comma globs) <input id="nr-allowed" placeholder="**/adapter/**" /></label>
-    <label>Message <input id="nr-msg" required placeholder="Why this is forbidden and how to fix it" /></label>
-    <label>Scope (comma project types, empty = global) <input id="nr-types" placeholder="game, web-service" /></label>
+    <label>Pattern or command <input id="nr-pattern" required placeholder="regex or ast-grep pattern" /></label>
+    <label>Only in files matching (optional) <input id="nr-glob" placeholder="**/*.cs" /></label>
+    <label>Allowed in (comma-separated globs) <input id="nr-allowed" placeholder="**/adapter/**" /></label>
+    <label>Message shown on a violation <input id="nr-msg" required placeholder="Why this is forbidden and how to fix it" /></label>
+    <label>Project types (comma-separated; empty means all) <input id="nr-types" placeholder="game, web-service" /></label>
     <div class="actions">
-      <button type="submit" class="approve">Queue Rule</button>
+      <button type="submit" class="approve">Propose rule</button>
       <button type="button" onclick="document.getElementById('new-rule-dlg').close()">Cancel</button>
     </div>
   </form>
 </dialog>
 
 <dialog id="pull-pack-dlg">
-  <h3 style="margin-top:0">Pull Grounded Rule Pack (<span id="pp-dep-label"></span>)</h3>
+  <h3 style="margin-top:0">Add a rule for <span id="pp-dep-label"></span></h3>
+  <p>A rule for a dependency must cite its official docs and come with one snippet it catches and one it allows.</p>
   <form class="form-grid" onsubmit="submitPullPack(event)">
     <input id="pp-dep" type="hidden" />
-    <label>Rule Title <input id="pp-title" required placeholder="Avoid ungrounded Typeless serializer" /></label>
+    <label>Rule title <input id="pp-title" required placeholder="Avoid ungrounded Typeless serializer" /></label>
     <label>Kind
       <select id="pp-kind">
-        <option value="forbidden_pattern">forbidden_pattern</option>
-        <option value="ast_grep">ast_grep</option>
-        <option value="forbidden_import">forbidden_import</option>
+        <option value="forbidden_pattern">Forbidden pattern (regex)</option>
+        <option value="ast_grep">ast-grep pattern</option>
+        <option value="forbidden_import">Forbidden import</option>
       </select>
     </label>
     <label>Pattern <input id="pp-pattern" required placeholder="regex pattern" /></label>
-    <label>Message <input id="pp-msg" required placeholder="Remediation guidance" /></label>
-    <label>Official Doc Citation URL (required) <input id="pp-doc" type="url" required placeholder="https://..." /></label>
-    <label>Positive Test Snippet (must match) <input id="pp-pos" required placeholder="bad code snippet" /></label>
-    <label>Negative Test Snippet (must NOT match) <input id="pp-neg" required placeholder="safe code snippet" /></label>
+    <label>Message <input id="pp-msg" required placeholder="How to fix it" /></label>
+    <label>Official docs URL <input id="pp-doc" type="url" required placeholder="https://..." /></label>
+    <label>Snippet the rule must catch <input id="pp-pos" required placeholder="bad code" /></label>
+    <label>Snippet the rule must allow <input id="pp-neg" required placeholder="safe code" /></label>
     <div class="actions">
-      <button type="submit" class="approve">Validate &amp; Queue Candidate</button>
+      <button type="submit" class="approve">Check and propose</button>
       <button type="button" onclick="document.getElementById('pull-pack-dlg').close()">Cancel</button>
     </div>
   </form>
@@ -173,14 +281,46 @@
 
 <script>
 let currentRepo = null;
+let isAdmin = false;
 let matrixRowsById = {};
+let reposByName = {};
+const openSettings = new Set();
+
+const THRESHOLD_LABELS = {
+  window_lines: 'Smallest copied block that counts (lines)',
+  hub_multiplier: 'A hub has this many times the typical number of links',
+  min_components: 'Only check repositories with at least this many components',
+  min_commits: 'Commits in 30 days before a file counts as busy',
+  score_threshold: 'Complexity score that makes a busy file a hotspot',
+  max_degree: 'Most arrows touching one box',
+  max_density: 'Most arrows per box, on average',
+  max_edges: 'Most arrows in one view',
+  max_nodes: 'Most boxes in one view',
+  jaccard_threshold: 'Description overlap that counts as drift (0 to 1)'
+};
+const MODE_TEXT = { block: 'Blocks commits', warn: 'Warns only', off: 'Off' };
+
 async function api(path, opts) {
   const res = await fetch(path, opts);
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
-function scoreClass(s) { return s >= 85 ? 'score-ok' : s >= 60 ? 'score-warn' : 'score-err'; }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function isPlaceholder(s) { return !s || /^\s*TODO\b/i.test(s); }
+function ago(ts) {
+  const t = Date.parse(ts); if (!t) return esc(ts || '');
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 90) return 'just now';
+  const m = s / 60; if (m < 90) return Math.round(m) + ' min ago';
+  const h = m / 60; if (h < 36) return Math.round(h) + ' h ago';
+  return Math.round(h / 24) + ' days ago';
+}
+function ring(score) {
+  const s = Math.max(0, Math.min(100, Number(score) || 0));
+  const color = s >= 85 ? 'var(--ok)' : s >= 60 ? 'var(--warn)' : 'var(--err)';
+  const c = 2 * Math.PI * 19;
+  return `<svg class="ring" viewBox="0 0 48 48" role="img" aria-label="health ${s} of 100"><circle cx="24" cy="24" r="19" fill="none" stroke="#262d3c" stroke-width="5"/><circle cx="24" cy="24" r="19" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(c * s / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 24 24)"/><text x="24" y="28.5" text-anchor="middle">${s}</text></svg>`;
+}
 
 async function adminLogin(e) {
   e.preventDefault();
@@ -202,56 +342,77 @@ async function loadAll() {
   try {
     const st = await api('/api/v1/auth/status');
     const signedIn = !st.auth_required || st.role === 'admin' || st.role === 'agent';
-    const badge = document.getElementById('auth-badge');
-    badge.textContent = !st.auth_required ? 'local admin' : (st.role || 'signed out');
+    isAdmin = !st.auth_required || st.role === 'admin';
+    document.getElementById('auth-badge').textContent = !st.auth_required ? 'local admin' : (st.role || 'signed out');
     document.getElementById('btn-signin').style.display = (st.auth_required && st.role !== 'admin') ? '' : 'none';
     document.getElementById('btn-signout').style.display = (st.auth_required && st.role === 'admin') ? '' : 'none';
     if (!signedIn) {
-      const msg = '<div class="empty">Admin sign-in required. Click <strong>Admin Sign-In</strong> above and enter <code>ARC_ADMIN_TOKEN</code>.</div>';
-      document.getElementById('repos').innerHTML = msg;
-      document.getElementById('candidates').innerHTML = '<div class="empty">Sign in to review candidate rules.</div>';
-      document.getElementById('approved').innerHTML = '<div class="empty">Sign in to inspect approved rules.</div>';
+      document.getElementById('stats').innerHTML = '';
+      document.getElementById('repos').innerHTML = '<div class="empty">Sign in to see repositories: click <strong>Admin sign-in</strong> above.</div>';
+      showRules('candidates', []); showRules('approved', []);
       return;
     }
     const [repos, candidates, approved] = await Promise.all([
-      api('/api/repos'),
-      api('/api/rules?status=candidate'),
-      api('/api/rules?status=approved')
+      api('/api/repos'), api('/api/rules?status=candidate'), api('/api/rules?status=approved')
     ]);
     renderRepos(repos.repos || []);
-    renderRules('candidates', candidates.rules || [], true);
-    renderRules('approved', approved.rules || [], false);
+    showRules('candidates', candidates.rules || [], true);
+    showRules('approved', approved.rules || [], false);
+    openFromHash();
   } catch (err) {
-    document.getElementById('repos').innerHTML = '<div class="empty">Error loading state: ' + esc(err.message) + '</div>';
+    document.getElementById('repos').innerHTML = '<div class="empty">Could not load: ' + esc(err.message) + '</div>';
   }
 }
 
 function renderRepos(list) {
+  list = [...list].sort((a, b) => (a.health_score ?? 100) - (b.health_score ?? 100) || (b.finding_count || 0) - (a.finding_count || 0) || a.name.localeCompare(b.name));
+  reposByName = {};
+  list.forEach(r => { reposByName[r.name] = r; });
+  const total = list.reduce((n, r) => n + (r.finding_count || 0), 0);
+  const healthy = list.filter(r => (r.finding_count || 0) === 0).length;
+  document.getElementById('stats').innerHTML = list.length ? `
+    <div class="stat"><div class="n">${list.length}</div><div class="l">repositories reporting</div></div>
+    <div class="stat ${total ? 'warn' : 'ok'}"><div class="n">${total}</div><div class="l">open findings</div></div>
+    <div class="stat ok"><div class="n">${healthy}</div><div class="l">with no findings</div></div>` : '';
   const el = document.getElementById('repos');
-  if (!list.length) { el.innerHTML = '<div class="empty">No repositories synced yet. Run <code>arc sync</code> in a repo.</div>'; return; }
-  el.innerHTML = '<table><thead><tr><th>Repository</th><th>Type</th><th>Health</th><th>Findings</th><th>Updated</th><th></th></tr></thead><tbody>' +
-    list.map(r => `<tr>
-      <td><strong>${esc(r.name)}</strong><div style="color:var(--muted);font-size:12px">${esc(r.summary)}</div></td>
-      <td><span class="tag">${esc(r.project_type || 'unspecified')}</span></td>
-      <td><span class="badge ${scoreClass(r.health_score)}">${r.health_score}</span></td>
-      <td>${r.finding_count || 0}</td>
-      <td style="color:var(--muted);font-size:12px;white-space:nowrap">${esc(r.updated_at)}</td>
-      <td class="actions">
-        <button onclick="viewRepo('${esc(r.name)}')">Inspect</button>
-        <a href="/api/repos/${encodeURIComponent(r.name)}/embed" target="_blank"><button>Embed</button></a>
-      </td>
-    </tr>`).join('') + '</tbody></table>';
+  if (!list.length) { el.innerHTML = '<div class="empty">No repositories yet. Run <code>arc sync</code> in a repository to add it.</div>'; return; }
+  el.innerHTML = list.map(r => {
+    const n = r.finding_count || 0;
+    const sum = isPlaceholder(r.summary) ? '<div class="sum none">No description yet</div>' : `<div class="sum">${esc(r.summary)}</div>`;
+    return `<button class="repo ${r.name === currentRepo ? 'selected' : ''}" data-name="${esc(r.name)}" onclick="viewRepo(this.dataset.name)">
+      ${ring(r.health_score)}
+      <div><div class="name">${esc(r.name)} <span class="tag">${esc(r.project_type || 'no type')}</span></div>${sum}</div>
+      <div class="side"><div class="issues">${n ? n + (n === 1 ? ' finding' : ' findings') : 'No findings'}</div><div>updated ${ago(r.updated_at)}</div></div>
+    </button>`;
+  }).join('');
 }
 
 function switchTab(tab) {
   document.getElementById('tab-map').classList.toggle('active', tab === 'map');
-  document.getElementById('tab-rules').classList.toggle('active', tab === 'rules');
+  document.getElementById('tab-rules').classList.toggle('active', tab === 'checks');
   document.getElementById('panel-map').style.display = tab === 'map' ? 'block' : 'none';
-  document.getElementById('panel-rules').style.display = tab === 'rules' ? 'block' : 'none';
+  document.getElementById('panel-rules').style.display = tab === 'checks' ? 'block' : 'none';
+  if (currentRepo) history.replaceState(null, '', '#repo=' + encodeURIComponent(currentRepo) + (tab === 'checks' ? '&tab=checks' : ''));
 }
 
-async function viewRepo(name) {
+function openFromHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const name = h.get('repo');
+  if (!name || !reposByName[name]) return;
+  if (name === currentRepo) switchTab(h.get('tab') === 'checks' ? 'checks' : 'map');
+  else viewRepo(name, h.get('tab') || 'map');
+}
+
+function findingItem(f, noSeverity) {
+  const long = String(f.message || '').length > 220;
+  const where = f.path && !String(f.message || '').includes(f.path) ? `<span class="where">${esc(f.path)}${f.line ? ':' + f.line : ''}</span>` : '';
+  const sev = noSeverity ? '' : `<span class="chip ${esc(f.severity)}">${esc(f.severity)}</span> `;
+  return `<li>${sev}${where}${long ? `<span class="clamp" title="Click to show all" onclick="this.classList.toggle('open')">${esc(f.message)}</span>` : `<span>${esc(f.message)}</span>`}</li>`;
+}
+
+async function viewRepo(name, tab) {
   currentRepo = name;
+  document.querySelectorAll('.repo').forEach(b => b.classList.toggle('selected', b.dataset.name === name));
   const [repo, findings, matrix] = await Promise.all([
     api('/api/repos/' + encodeURIComponent(name)),
     api('/api/repos/' + encodeURIComponent(name) + '/findings'),
@@ -260,76 +421,112 @@ async function viewRepo(name) {
   let graph = null;
   if (repo.graph_json) { try { graph = JSON.parse(repo.graph_json); } catch (_) {} }
   document.getElementById('drawer-title').textContent = name;
+  const sum = (reposByName[name] || {}).summary;
+  document.getElementById('drawer-sum').textContent = isPlaceholder(sum) ? '' : sum;
+  document.getElementById('embed-link').href = '/api/repos/' + encodeURIComponent(name) + '/embed';
   const tags = (matrix.stack_tags || []).map(t => `<span class="pill">${esc(t)}</span>`).join('');
   const unmapped = (matrix.unmapped_deps || []).length
-    ? `<div style="margin-top:6px;font-size:12px;color:var(--muted)">Unmapped deps: ${(matrix.unmapped_deps || []).map(d => `<span class="tag">${esc(d)} <button style="padding:1px 6px;margin-left:4px;font-size:11px" onclick="openPullPack('${esc(d)}')">Pull Pack</button></span>`).join(' ')}</div>`
+    ? `<div style="margin-top:8px;font-size:12px;color:var(--muted)">Dependencies without rules: ${(matrix.unmapped_deps || []).map(d => `<span class="tag">${esc(d)}${isAdmin ? ` <button class="link" onclick="openPullPack('${esc(d)}')">add rule</button>` : ''}</span>`).join(' ')}</div>`
     : '';
-  document.getElementById('stack-pills').innerHTML = (tags || '<span class="pill">base</span>') + unmapped;
+  document.getElementById('stack-pills').innerHTML = tags + unmapped;
 
-  const flist = (findings.findings || []).map(f =>
-    `<li><span class="tag">${esc(f.code)}</span> <strong>${esc(f.severity)}</strong> ${esc(f.path ? f.path + ': ' : '')}${esc(f.message)}</li>`
-  ).join('') || '<li class="empty">No findings.</li>';
+  const fl = findings.findings || [];
+  const flist = fl.length ? `<ul class="hits">${fl.map(f => findingItem(f)).join('')}</ul>` : '<div class="empty">No findings.</div>';
   document.getElementById('panel-map').innerHTML =
-    `${renderGraphSVG(graph)}<h3>Findings</h3><ul style="margin:6px 0 0;padding-left:20px">${flist}</ul>` +
-    `<details><summary>LikeC4 Source</summary><pre>${esc(repo.likec4_source || '(not synced)')}</pre></details>`;
+    `${renderGraphSVG(graph)}<h3>Findings</h3>${flist}` +
+    `<details><summary>LikeC4 source</summary><pre>${esc(repo.likec4_source || '(not synced)')}</pre></details>`;
   if (graph) wireGraphInteractivity(graph);
 
   renderMatrix(matrix);
   document.getElementById('drawer').classList.add('open');
+  switchTab(tab === 'checks' ? 'checks' : 'map');
 }
 
+function modeChip(mode) { return `<span class="chip ${esc(mode)}">${MODE_TEXT[mode] || esc(mode)}</span>`; }
+
+function settingsBlock(r) {
+  if (!isAdmin || !openSettings.has(r.id)) return '';
+  const th = Object.entries(r.thresholds || {}).map(([k, v]) =>
+    `<label>${esc(THRESHOLD_LABELS[k] || k.replace(/_/g, ' '))}<input type="number" step="any" value="${esc(v)}" onchange="setRuleThreshold('${esc(r.id)}','${esc(k)}',this.value)" /></label>`).join('');
+  return `<div class="settings">
+    <label>When this check finds something
+      <span class="seg">${['block', 'warn', 'off'].map(m => `<button class="m-${m} ${r.mode === m ? 'on' : ''}" onclick="setRuleMode('${esc(r.id)}','${m}')">${MODE_TEXT[m]}</button>`).join('')}</span>
+    </label>${th}</div>`;
+}
+function settingsToggle(r) {
+  return isAdmin ? `<button class="link" onclick="toggleSettings('${esc(r.id)}')">${openSettings.has(r.id) ? 'Hide settings' : 'Settings'}</button>` : '';
+}
+function toggleSettings(id) {
+  openSettings.has(id) ? openSettings.delete(id) : openSettings.add(id);
+  renderMatrix(lastMatrix);
+}
+
+let lastMatrix = null;
 function renderMatrix(matrix) {
+  lastMatrix = matrix;
   const rows = matrix.rows || [];
   matrixRowsById = {};
   rows.forEach(r => { matrixRowsById[r.id] = r; });
-  const html = '<div class="table-wrap"><table><thead><tr><th>Rule / Analyzer</th><th>Scope</th><th>Violations</th><th>Thresholds</th><th>Mode</th></tr></thead><tbody>' +
-    rows.map(r => {
-      const fcount = (r.findings || []).length;
-      const fdetail = fcount ? `<details><summary>${fcount} hit(s)</summary><ul>` +
-        r.findings.map(f => `<li><code>${esc(f.path || '')}${f.line ? ':' + f.line : ''}</code> ${esc(f.message)}</li>`).join('') +
-        `</ul></details>` : '<span style="color:var(--muted)">0</span>';
-      const thEntries = Object.entries(r.thresholds || {});
-      const thHtml = thEntries.length
-        ? thEntries.map(([k, v]) => `<label style="display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;font-size:11px;color:var(--muted)">${esc(k)} <input type="number" step="any" style="width:72px" value="${esc(v)}" onchange="setRuleThreshold('${esc(r.id)}','${esc(k)}',this.value)" /></label>`).join('')
-        : '<span style="color:var(--muted)">—</span>';
-      return `<tr>
-        <td><strong>${esc(r.title)}</strong><div><span class="tag">${esc(r.id)}</span> <span class="tag">${esc(r.kind)}</span></div></td>
-        <td><span class="tag">${esc(r.scope)}</span></td>
-        <td>${fdetail}</td>
-        <td>${thHtml}</td>
-        <td><div class="seg">
-          <button class="mode-block ${r.mode==='block'?'on':''}" onclick="setRuleMode('${esc(r.id)}','block')">Block</button>
-          <button class="mode-warn ${r.mode==='warn'?'on':''}" onclick="setRuleMode('${esc(r.id)}','warn')">Warn</button>
-          <button class="mode-off ${r.mode==='off'?'on':''}" onclick="setRuleMode('${esc(r.id)}','off')">Off</button>
-        </div></td>
-      </tr>`;
-    }).join('') + '</tbody></table></div>';
-  document.getElementById('panel-rules').innerHTML = html;
+  const failing = rows.filter(r => (r.findings || []).length && r.mode !== 'off');
+  const off = rows.filter(r => r.mode === 'off');
+  const passing = rows.filter(r => !(r.findings || []).length && r.mode !== 'off');
+  const hits = failing.reduce((n, r) => n + r.findings.length, 0);
+
+  const count = document.getElementById('checks-count');
+  count.className = 'count' + (failing.length ? '' : ' zero');
+  count.textContent = failing.length ? hits : '✓';
+
+  const banner = failing.length
+    ? `<div class="banner bad"><span class="big">${failing.length} of ${rows.length - off.length} checks found problems</span><span style="color:var(--muted)">${hits} ${hits === 1 ? 'finding' : 'findings'} · ${passing.length} checks pass</span></div>`
+    : `<div class="banner ok"><span class="tick">✓</span><span class="big">All ${passing.length} checks pass</span></div>`;
+
+  const problemCards = failing.map(r => `
+    <div class="check problem ${r.mode === 'warn' ? 'soft' : ''}">
+      <div class="check-head">
+        <div><div class="check-title">${esc(r.title)}</div><div class="check-sum">${esc(r.summary || '')}</div></div>
+        <div class="actions">${modeChip(r.mode)}${settingsToggle(r)}</div>
+      </div>
+      <ul class="hits">${r.findings.map(f => findingItem(f, true)).join('')}</ul>
+      ${settingsBlock(r)}
+    </div>`).join('');
+
+  const passRow = r => `
+    <div class="pass-row">
+      <span class="${r.mode === 'off' ? '' : 'tick'}">${r.mode === 'off' ? '–' : '✓'}</span>
+      <div><div class="check-title" style="font-weight:500">${esc(r.title)}</div><div class="check-sum">${esc(r.summary || '')}</div>${settingsBlock(r)}</div>
+      <div class="actions"><span class="mode-text">${MODE_TEXT[r.mode] || esc(r.mode)}</span>${settingsToggle(r)}</div>
+    </div>`;
+  const keepOpen = [...openSettings].some(id => matrixRowsById[id] && !(matrixRowsById[id].findings || []).length);
+  const passList = passing.length
+    ? `<details ${keepOpen ? 'open' : ''}><summary>${passing.length} passing ${passing.length === 1 ? 'check' : 'checks'}</summary><div class="passing">${passing.map(passRow).join('')}</div></details>`
+    : '';
+  const offList = off.length ? `<details ${[...openSettings].some(id => (matrixRowsById[id] || {}).mode === 'off') ? 'open' : ''}><summary>${off.length} turned off</summary><div class="passing">${off.map(passRow).join('')}</div></details>` : '';
+
+  const admin = isAdmin ? `<div class="admin-actions">
+      <div class="row"><span>Adopting arc on an existing codebase? Accept today's findings so only new ones fail the gate.</span><button onclick="openBaseline()">Accept current findings…</button></div>
+      <div class="row"><span>Need a check arc doesn't have? Propose a pattern rule; it waits for approval.</span><button onclick="document.getElementById('new-rule-dlg').showModal()">Propose a rule…</button></div>
+    </div>` : '';
+  document.getElementById('panel-rules').innerHTML = banner + problemCards + passList + offList + admin;
 }
 
+async function putRule(ruleId, body) {
+  await api(`/api/v1/repos/${encodeURIComponent(currentRepo)}/rules/${encodeURIComponent(ruleId)}`, {
+    method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+  });
+  renderMatrix(await api('/api/v1/repos/' + encodeURIComponent(currentRepo) + '/matrix'));
+}
 async function setRuleMode(ruleId, mode) {
   if (!currentRepo) return;
   const cur = matrixRowsById[ruleId] || {};
-  try {
-    await api(`/api/v1/repos/${encodeURIComponent(currentRepo)}/rules/${encodeURIComponent(ruleId)}`, {
-      method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ mode, thresholds: cur.thresholds || {} })
-    });
-    const matrix = await api('/api/v1/repos/' + encodeURIComponent(currentRepo) + '/matrix');
-    renderMatrix(matrix);
-  } catch (err) { alert('Update failed (Admin sign-in required?): ' + err.message); }
+  try { await putRule(ruleId, { mode, thresholds: cur.thresholds || {} }); }
+  catch (err) { alert('Update failed (admin sign-in required?): ' + err.message); }
 }
-
 async function setRuleThreshold(ruleId, key, rawVal) {
   if (!currentRepo) return;
   const cur = matrixRowsById[ruleId] || { mode: 'block', thresholds: {} };
   const nextTh = Object.assign({}, cur.thresholds || {}, { [key]: parseFloat(rawVal) });
-  try {
-    await api(`/api/v1/repos/${encodeURIComponent(currentRepo)}/rules/${encodeURIComponent(ruleId)}`, {
-      method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ mode: cur.mode, thresholds: nextTh })
-    });
-    const matrix = await api('/api/v1/repos/' + encodeURIComponent(currentRepo) + '/matrix');
-    renderMatrix(matrix);
-  } catch (err) { alert('Threshold update failed: ' + err.message); }
+  try { await putRule(ruleId, { mode: cur.mode, thresholds: nextTh }); }
+  catch (err) { alert('Update failed: ' + err.message); }
 }
 
 function openPullPack(dep) {
@@ -360,15 +557,20 @@ async function submitPullPack(e) {
     document.getElementById('pull-pack-dlg').close();
     if ((res.rejected || []).length) { alert('Rejected: ' + res.rejected.join('; ')); }
     loadAll();
-  } catch (err) { alert('Pull pack failed: ' + err.message); }
+  } catch (err) { alert('Could not propose the rule: ' + err.message); }
 }
 
+function openBaseline() {
+  document.getElementById('bl-repo').textContent = currentRepo;
+  document.getElementById('baseline-dlg').showModal();
+}
 async function baselineRepo() {
   if (!currentRepo) return;
   try {
     await api(`/api/v1/repos/${encodeURIComponent(currentRepo)}/baseline`, { method: 'POST' });
-    alert('Current legacy findings baselined for ' + currentRepo);
-  } catch (err) { alert('Baseline failed: ' + err.message); }
+    document.getElementById('baseline-dlg').close();
+    alert('Accepted the current findings for ' + currentRepo + '. Only new findings fail the gate now.');
+  } catch (err) { alert('Could not accept findings: ' + err.message); }
 }
 
 async function submitNewRule(e) {
@@ -395,33 +597,49 @@ async function submitNewRule(e) {
   } catch (err) { alert('Failed: ' + err.message); }
 }
 
+// Graphs with more components than this are laid out as a grid, with arrows
+// shown only for the component under the pointer: a layered layout of a
+// large, cyclic import graph is unreadable.
+const BIG_GRAPH = 16;
+
 function renderGraphSVG(graph) {
   const nodes = (graph && graph.nodes) || [];
   const edges = (graph && graph.edges) || [];
-  if (!nodes.length) return '<div class="empty">No component graph data synced yet.</div>';
-  const rank = {};
-  nodes.forEach(n => { rank[n.id] = 0; });
-  for (let pass = 0; pass < nodes.length; pass++) {
-    let changed = false;
-    edges.forEach(e => {
-      if (rank[e.from] !== undefined && rank[e.to] !== undefined && rank[e.to] <= rank[e.from]) {
-        rank[e.to] = Math.min(rank[e.from] + 1, nodes.length - 1);
-        changed = true;
-      }
-    });
-    if (!changed) break;
+  if (!nodes.length) return '<div class="empty">No component graph synced yet.</div>';
+  const big = nodes.length > BIG_GRAPH;
+  const nodeW = 156, nodeH = 56, gapX = 28, gapY = big ? 30 : 74, padX = 32, padY = 28;
+  let rows;
+  if (big) {
+    const sorted = [...nodes].sort((a, b) => (b.fan_in + b.fan_out) - (a.fan_in + a.fan_out) || a.id.localeCompare(b.id));
+    // Fit the columns to the space the map has, so nothing is cut off.
+    const avail = Math.max(360, (document.querySelector('main').clientWidth || 1000) - 2 * 20 - 2 * padX - 4);
+    const cols = Math.max(2, Math.min(6, Math.floor((avail + gapX) / (nodeW + gapX))));
+    rows = [];
+    for (let i = 0; i < sorted.length; i += cols) rows.push(sorted.slice(i, i + cols));
+  } else {
+    const rank = {};
+    nodes.forEach(n => { rank[n.id] = 0; });
+    for (let pass = 0; pass < nodes.length; pass++) {
+      let changed = false;
+      edges.forEach(e => {
+        if (rank[e.from] !== undefined && rank[e.to] !== undefined && rank[e.to] <= rank[e.from]) {
+          rank[e.to] = Math.min(rank[e.from] + 1, nodes.length - 1);
+          changed = true;
+        }
+      });
+      if (!changed) break;
+    }
+    const layers = [];
+    nodes.forEach(n => { const r = rank[n.id] || 0; (layers[r] = layers[r] || []).push(n); });
+    rows = layers.filter(Boolean);
+    rows.forEach(row => row.sort((a, b) => (b.fan_in + b.fan_out) - (a.fan_in + a.fan_out) || a.id.localeCompare(b.id)));
   }
-  const layers = [];
-  nodes.forEach(n => { const r = rank[n.id] || 0; (layers[r] = layers[r] || []).push(n); });
-  const compact = layers.filter(Boolean);
-  compact.forEach(row => row.sort((a, b) => (b.fan_in + b.fan_out) - (a.fan_in + a.fan_out) || a.id.localeCompare(b.id)));
-  const nodeW = 156, nodeH = 56, gapX = 28, gapY = 74, padX = 32, padY = 28;
-  const maxCols = Math.max(...compact.map(r => r.length), 1);
+  const maxCols = Math.max(...rows.map(r => r.length), 1);
   const svgW = Math.max(640, maxCols * nodeW + (maxCols - 1) * gapX + padX * 2);
-  const svgH = compact.length * nodeH + (compact.length - 1) * gapY + padY * 2;
+  const svgH = rows.length * nodeH + (rows.length - 1) * gapY + padY * 2;
   const pos = {};
-  compact.forEach((row, rIdx) => {
-    const startX = (svgW - (row.length * nodeW + (row.length - 1) * gapX)) / 2;
+  rows.forEach((row, rIdx) => {
+    const startX = big ? padX : (svgW - (row.length * nodeW + (row.length - 1) * gapX)) / 2;
     const y = padY + rIdx * (nodeH + gapY);
     row.forEach((n, cIdx) => { pos[n.id] = { x: startX + cIdx * (nodeW + gapX), y, node: n }; });
   });
@@ -436,11 +654,15 @@ function renderGraphSVG(graph) {
     return `<path class="edge-path" data-from="${esc(e.from)}" data-to="${esc(e.to)}" d="${d}" marker-end="url(#arrow)" />`;
   }).join('');
   const nodeSVG = nodes.map(n => {
-    const p = pos[n.id], title = (n.name || n.id).slice(0, 18);
-    const meta = `${n.file_count || 0}f · ${n.symbol_count || 0}s · in:${n.fan_in || 0} out:${n.fan_out || 0}`;
-    return `<g class="node-box" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})"><rect width="${nodeW}" height="${nodeH}" /><text x="${nodeW / 2}" y="23" text-anchor="middle" fill="#e6ebf5" font-size="13" font-weight="600">${esc(title)}</text><text x="${nodeW / 2}" y="41" text-anchor="middle" fill="#8b95ab" font-size="11" font-family="ui-monospace, monospace">${esc(meta)}</text></g>`;
+    const p = pos[n.id], name = n.name || n.id, title = name.length > 19 ? name.slice(0, 18) + '…' : name;
+    const fc = n.file_count || 0;
+    const meta = `${fc} ${fc === 1 ? 'file' : 'files'} · ${n.fan_in || 0} in · ${n.fan_out || 0} out`;
+    return `<g class="node-box" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})"><title>${esc(name)}</title><rect width="${nodeW}" height="${nodeH}" rx="8" /><text x="${nodeW / 2}" y="23" text-anchor="middle" fill="#e7ecf5" font-size="13" font-weight="600">${esc(title)}</text><text x="${nodeW / 2}" y="41" text-anchor="middle" fill="#8e98ad" font-size="11">${esc(meta)}</text></g>`;
   }).join('');
-  return `<div class="graph-wrap"><div class="graph-legend"><span><strong>${nodes.length}</strong> concepts &middot; <strong>${edges.length}</strong> edges</span><span>Hover/click component to highlight imports</span></div><svg id="arch-svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#6d7c9c" /></marker></defs><g class="edges">${edgeSVG}</g><g class="nodes">${nodeSVG}</g></svg></div><div id="node-detail" class="node-detail">Click any component above to inspect its summary and imports.</div>`;
+  const hint = big
+    ? `Large map: arrows appear when you point at a component. Click to pin.`
+    : `Point at a component to highlight its imports. Click to pin.`;
+  return `<div class="graph-wrap ${big ? 'big-graph' : ''}"><div class="graph-legend"><span><strong>${nodes.length}</strong> components &middot; <strong>${edges.length}</strong> import links</span><span>${hint}</span><span class="scroll-cue">Swipe sideways to see the whole map →</span></div><svg id="arch-svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#6d7c9c" /></marker></defs><g class="edges">${edgeSVG}</g><g class="nodes">${nodeSVG}</g></svg></div><div id="node-detail" class="node-detail">Click a component to see what it does and what it imports.</div>`;
 }
 
 function wireGraphInteractivity(graph) {
@@ -450,6 +672,11 @@ function wireGraphInteractivity(graph) {
   (graph.nodes || []).forEach(n => { nodeMap[n.id] = n; });
   const edges = graph.edges || [];
   let pinned = null;
+  function names(list) {
+    if (!list.length) return 'nothing';
+    const shown = list.slice(0, 12).join(', ');
+    return list.length > 12 ? `${shown} and ${list.length - 12} more` : shown;
+  }
   function highlight(id) {
     const boxes = svg.querySelectorAll('.node-box'), paths = svg.querySelectorAll('.edge-path');
     if (!id) { boxes.forEach(b => b.classList.remove('active', 'dimmed')); paths.forEach(p => p.classList.remove('out', 'in', 'dimmed')); return; }
@@ -464,9 +691,10 @@ function wireGraphInteractivity(graph) {
     boxes.forEach(b => { b.classList.toggle('active', b.dataset.id === id); b.classList.toggle('dimmed', !conn.has(b.dataset.id)); });
     const n = nodeMap[id], detail = document.getElementById('node-detail');
     if (detail && n) {
-      const outs = edges.filter(e => e.from === id).map(e => `${e.to} (${e.count})`);
-      const ins = edges.filter(e => e.to === id).map(e => `${e.from} (${e.count})`);
-      detail.innerHTML = `<strong style="color:var(--text)">${esc(n.name || n.id)}</strong> <span class="tag">${esc(n.id)}</span> — ${esc(n.summary || '')}<div style="margin-top:6px"><span style="color:var(--accent)">Imports:</span> ${esc(outs.join(', ') || 'none')} &nbsp;&middot;&nbsp; <span style="color:var(--ok)">Imported by:</span> ${esc(ins.join(', ') || 'none')}</div>`;
+      const outs = edges.filter(e => e.from === id).sort((a, b) => b.count - a.count).map(e => (nodeMap[e.to] || {}).name || e.to);
+      const ins = edges.filter(e => e.to === id).sort((a, b) => b.count - a.count).map(e => (nodeMap[e.from] || {}).name || e.from);
+      const sum = isPlaceholder(n.summary) ? '' : ` — ${esc(n.summary)}`;
+      detail.innerHTML = `<strong style="color:var(--text)">${esc(n.name || n.id)}</strong>${sum}<div style="margin-top:6px"><span style="color:var(--accent)">Imports</span> ${esc(names(outs))}</div><div><span style="color:var(--ok)">Imported by</span> ${esc(names(ins))}</div>`;
     }
   }
   svg.querySelectorAll('.node-box').forEach(box => {
@@ -477,28 +705,36 @@ function wireGraphInteractivity(graph) {
   svg.addEventListener('click', () => { pinned = null; highlight(null); });
 }
 
-function closeDrawer() { document.getElementById('drawer').classList.remove('open'); }
-function renderRules(targetId, list, actionable) {
+function closeDrawer() {
+  currentRepo = null;
+  document.getElementById('drawer').classList.remove('open');
+  document.querySelectorAll('.repo').forEach(b => b.classList.remove('selected'));
+  history.replaceState(null, '', location.pathname);
+}
+
+function showRules(targetId, list, actionable) {
+  document.getElementById(targetId + '-section').style.display = list.length ? '' : 'none';
   const el = document.getElementById(targetId);
-  if (!list.length) { el.innerHTML = '<div class="empty">None.</div>'; return; }
-  el.innerHTML = '<table><thead><tr><th>Rule</th><th>Kind / Pattern</th><th>Types</th><th>Source</th>' + (actionable ? '<th>Decision</th>' : '') + '</tr></thead><tbody>' +
-    list.map(r => `<tr>
-      <td><strong>${esc(r.title)}</strong><div style="color:var(--muted);font-size:12px">${esc(r.message)}</div></td>
-      <td><span class="tag">${esc(r.kind)}</span> <code>${esc(r.pattern)}</code></td>
-      <td>${(r.project_types && r.project_types.length ? r.project_types : ['all']).map(t => `<span class="tag">${esc(t)}</span>`).join(' ')}</td>
-      <td style="color:var(--muted);font-size:12px">${esc(r.source_repo || '')} ${esc(r.proposed_by ? '(' + r.proposed_by + ')' : '')}</td>
-      ${actionable ? `<td class="actions">
-        <button class="approve" onclick="decideRule('${esc(r.id)}','approve')">Approve</button>
-        <button class="reject" onclick="decideRule('${esc(r.id)}','reject')">Reject</button>
-      </td>` : ''}
-    </tr>`).join('') + '</tbody></table>';
+  el.innerHTML = list.map(r => `
+    <div class="check">
+      <div class="check-head">
+        <div><div class="check-title">${esc(r.title)}</div><div class="check-sum">${esc(r.message)}</div></div>
+        ${actionable && isAdmin ? `<div class="actions"><button class="approve" onclick="decideRule('${esc(r.id)}','approve')">Approve</button><button class="reject" onclick="decideRule('${esc(r.id)}','reject')">Reject</button></div>` : ''}
+      </div>
+      <div style="margin-top:8px;font-size:12px;color:var(--muted)">
+        <span class="tag">${esc(r.kind)}</span> <code>${esc(r.pattern)}</code>
+        · applies to ${(r.project_types && r.project_types.length ? r.project_types : ['all types']).map(esc).join(', ')}
+        ${r.source_repo || r.proposed_by ? `· from ${esc(r.source_repo || '')} ${esc(r.proposed_by ? '(' + r.proposed_by + ')' : '')}` : ''}
+      </div>
+    </div>`).join('');
 }
 async function decideRule(id, action) {
   try {
     await api(`/api/rules/${encodeURIComponent(id)}/${action}`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({decided_by: 'web-ui'}) });
     loadAll();
-  } catch (err) { alert('Decision failed (Admin sign-in required?): ' + err.message); }
+  } catch (err) { alert('Decision failed (admin sign-in required?): ' + err.message); }
 }
+window.addEventListener('hashchange', openFromHash);
 loadAll();
 </script>
 </body>

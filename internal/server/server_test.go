@@ -169,3 +169,62 @@ func TestServer_AdminVsAgentAuthAndSignedPolicy(t *testing.T) {
 		t.Fatalf("unexpected admin login cookie: status=%d cookies=%+v", r.StatusCode, cookies)
 	}
 }
+
+// TestMatrixRowsMatchFindingsAndStack: each analyzer row carries the
+// findings it emitted even when the code differs from its id (god-hubs emits
+// AUDIT-HUBS), every analyzer row has a plain-language summary, and only
+// rule packs for the repo's stack are listed.
+func TestMatrixRowsMatchFindingsAndStack(t *testing.T) {
+	store, err := OpenStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ts := httptest.NewServer(New(Config{Store: store, Version: "test"}))
+	defer ts.Close()
+	if err := NewClient(ts.URL, "").PushSnapshot(SnapshotRequest{
+		Name:      "svc",
+		StackTags: []string{"base", "lang:go"},
+		Findings: []RepoFinding{
+			{Code: "AUDIT-HUBS", Severity: "warning", Path: "store", Message: "hub"},
+			{Code: "AUDIT-DEAD", Severity: "warning", Path: "old", Message: "dead"},
+			{Code: "AUDIT-CYCLES", Severity: "error", Path: "a", Message: "cycle"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get(ts.URL + "/api/v1/repos/svc/matrix")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var m struct {
+		Rows []struct {
+			ID       string        `json:"id"`
+			Kind     string        `json:"kind"`
+			Summary  string        `json:"summary"`
+			Findings []RepoFinding `json:"findings"`
+		} `json:"rows"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&m); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, r := range m.Rows {
+		got[r.ID] = len(r.Findings)
+		if r.Summary == "" {
+			t.Errorf("row %s has no summary", r.ID)
+		}
+		if strings.HasPrefix(r.ID, "godot4-cs:") || strings.HasPrefix(r.ID, "bevy-rs:") {
+			t.Errorf("row %s is for another stack", r.ID)
+		}
+	}
+	for id, want := range map[string]int{"god-hubs": 1, "dead-code": 1, "cycles": 1, "layers": 0} {
+		if got[id] != want {
+			t.Errorf("%s: %d findings, want %d", id, got[id], want)
+		}
+	}
+	if _, ok := got["base:hardcoded-ip"]; !ok {
+		t.Errorf("base rules missing from the matrix")
+	}
+}

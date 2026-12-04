@@ -12,8 +12,10 @@ type configScatterAnalyzer struct{}
 
 func (configScatterAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "scattered-config",
-		Title:       "Scattered Environment & Settings Reads",
+		ID:    "scattered-config",
+		Title: "Scattered Environment & Settings Reads",
+
+		Summary:     "Finds environment and settings reads spread across the code instead of one place.",
 		Scope:       "file",
 		DefaultMode: ModeBlock,
 	}

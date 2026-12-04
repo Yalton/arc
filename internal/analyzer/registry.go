@@ -6,6 +6,7 @@ package analyzer
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/Yalton/arc/internal/registry"
@@ -22,9 +23,16 @@ const (
 
 // Meta describes one registered analyzer and its defaults.
 type Meta struct {
-	ID                string             `json:"id"`
-	Title             string             `json:"title"`
-	Scope             string             `json:"scope"` // "repo", "component", "file"
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Scope string `json:"scope"` // "repo", "component", "file"
+	// Summary says in one plain sentence what the analyzer looks for; the
+	// Web UI shows it next to the title.
+	Summary string `json:"summary,omitempty"`
+	// Codes lists the finding codes the analyzer emits when they are not
+	// "AUDIT-" plus the upper-cased ID. A code matches when it equals an
+	// entry or starts with the entry and ':'.
+	Codes             []string           `json:"codes,omitempty"`
 	DefaultMode       Mode               `json:"default_mode"`
 	DefaultThresholds map[string]float64 `json:"default_thresholds,omitempty"`
 	// BaseCompared marks an analyzer that reads every file through
@@ -143,6 +151,20 @@ func (r *Registry) All() []Analyzer {
 
 // RunAll executes all registered analyzers (respecting per-analyzer mode and
 // threshold overrides) and tags each finding's severity from its effective mode.
+// EmitsCode reports whether a finding with code comes from the analyzer
+// described by m.
+func (m Meta) EmitsCode(code string) bool {
+	if len(m.Codes) == 0 {
+		return strings.EqualFold(code, "AUDIT-"+m.ID)
+	}
+	for _, c := range m.Codes {
+		if code == c || strings.HasPrefix(code, c+":") {
+			return true
+		}
+	}
+	return false
+}
+
 // BaseComparedIDs returns the ids of registered analyzers with BaseCompared.
 func (r *Registry) BaseComparedIDs() []string {
 	var ids []string

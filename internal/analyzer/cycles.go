@@ -12,8 +12,10 @@ type cyclesAnalyzer struct{}
 
 func (cyclesAnalyzer) Meta() Meta {
 	return Meta{
-		ID:           "cycles",
-		Title:        "Component Dependency Cycles",
+		ID:    "cycles",
+		Title: "Component Dependency Cycles",
+
+		Summary:      "Finds components that import each other in a loop.",
 		Scope:        "component",
 		DefaultMode:  ModeBlock,
 		BaseCompared: true,

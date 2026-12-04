@@ -12,8 +12,10 @@ type untestedAnalyzer struct{}
 
 func (untestedAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "untested-components",
-		Title:       "Untested Components",
+		ID:    "untested-components",
+		Title: "Untested Components",
+
+		Summary:     "Finds components with no tests.",
 		Scope:       "component",
 		DefaultMode: ModeWarn,
 	}

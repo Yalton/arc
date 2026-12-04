@@ -16,17 +16,19 @@ type unusedPkgsAnalyzer struct{}
 
 func (unusedPkgsAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "unused-packages",
-		Title:       "Unused Declared Dependencies",
+		ID:    "unused-packages",
+		Title: "Unused Declared Dependencies",
+
+		Summary:     "Finds declared dependencies the code never imports.",
 		Scope:       "repo",
 		DefaultMode: ModeBlock,
 	}
 }
 
 var (
-	goModReqRe     = regexp.MustCompile(`(?m)^[ \t]+([A-Za-z0-9._/-]+)[ \t]+v[0-9]`)
-	csprojPkgRe    = regexp.MustCompile(`<PackageReference\s+Include="([^"]+)"`)
-	pyDepRe        = regexp.MustCompile(`"([A-Za-z0-9._-]+)(?:[<>=!~;\[]|")`)
+	goModReqRe  = regexp.MustCompile(`(?m)^[ \t]+([A-Za-z0-9._/-]+)[ \t]+v[0-9]`)
+	csprojPkgRe = regexp.MustCompile(`<PackageReference\s+Include="([^"]+)"`)
+	pyDepRe     = regexp.MustCompile(`"([A-Za-z0-9._-]+)(?:[<>=!~;\[]|")`)
 )
 
 func (unusedPkgsAnalyzer) Run(in Input) ([]Finding, error) {
