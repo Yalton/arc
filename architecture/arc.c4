@@ -28,6 +28,7 @@ model {
       technology '3 files, 32 symbols'
     }
     symbols = component 'Symbols' {
+      summary 'Exported symbols per file and concept (Go via go/parser, Python, TS/JS, C# and GDScript by line scanning), shown as what a concept provides, …'
       description 'Exported symbols per file and concept (Go via go/parser, Python, TS/JS, C# and GDScript by line scanning), shown as what a concept provides, and arc find\'s ranked search over them and the registry.'
       technology '8 files, 27 symbols'
     }

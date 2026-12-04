@@ -120,3 +120,21 @@ func TestLikeC4ConfigNamedAfterSystem(t *testing.T) {
 		}
 	}
 }
+
+// TestBoxSummary: text on a diagram box fits LikeC4's box (no mid-word cut
+// by the renderer) and ends at a sentence, clause or word boundary.
+func TestBoxSummary(t *testing.T) {
+	short := "Repository root, file lists and change sets."
+	if got := boxSummary(short); got != short {
+		t.Errorf("short summary changed: %q", got)
+	}
+	long := "Server-rendered pages open to the LAN: GET /{$} (feed), GET /static/ (CSS), GET /avatar/{handle} (avatar image or identicon), GET /p/{id} (one post, body rendered from sanitized Markdown), GET /u/{handle} (profile and the account's posts)."
+	got := boxSummary(long)
+	if len(got) > boxSummaryMax || !strings.HasSuffix(got, ", …") {
+		t.Errorf("long summary: %q (%d bytes)", got, len(got))
+	}
+	sentences := "First sentence is short. " + strings.Repeat("word ", 50)
+	if got := boxSummary(sentences); got != "First sentence is short." {
+		t.Errorf("first sentence: %q", got)
+	}
+}

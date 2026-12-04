@@ -31,6 +31,34 @@ func c4Ident(s string) string {
 	return id
 }
 
+// boxSummaryMax is the longest text LikeC4 shows whole inside a component
+// box; longer text is cut mid-word with an ellipsis.
+const boxSummaryMax = 180
+
+// boxSummary shortens a concept summary for the box on the diagram: s itself
+// when it fits, else its first sentence when that fits, else s cut after the
+// last clause (", " "; " ": ") or word that fits, with "…". The full text
+// stays in the element's description, shown when the box is selected.
+func boxSummary(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) <= boxSummaryMax {
+		return s
+	}
+	if i := strings.Index(s, ". "); i > 0 && i+1 <= boxSummaryMax {
+		return s[:i+1]
+	}
+	cut := s[:boxSummaryMax-len(" …")]
+	for _, sep := range []string{", ", "; ", ": "} {
+		if i := strings.LastIndex(cut, sep); i > boxSummaryMax/2 {
+			return cut[:i+1] + " …"
+		}
+	}
+	if i := strings.LastIndex(cut, " "); i > 0 {
+		cut = cut[:i]
+	}
+	return cut + " …"
+}
+
 func c4Quote(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	s = strings.ReplaceAll(s, `\`, `\\`)
@@ -63,6 +91,9 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 		}
 		fmt.Fprintf(&b, "    %s = component %s {\n", cid, c4Quote(title))
 		if n.Summary != "" {
+			if short := boxSummary(n.Summary); short != n.Summary {
+				fmt.Fprintf(&b, "      summary %s\n", c4Quote(short))
+			}
 			fmt.Fprintf(&b, "      description %s\n", c4Quote(n.Summary))
 		}
 		fmt.Fprintf(&b, "      technology %s\n", c4Quote(fmt.Sprintf("%d files, %d symbols", n.FileCount, n.SymbolCount)))
