@@ -157,22 +157,48 @@ func runSync(out *output, args []string) int {
 }
 
 // renderAfterSync rewrites the arc-rendered blocks (ARCHITECTURE.md,
-// AGENTS.md/CLAUDE.md) from the registry. With stage (the pre-commit hook) it
-// stages what it rewrote, but only when the registry has no unstaged edits:
-// otherwise the staged render would not match the staged registry and
-// 'arc gate --staged' would fail on a file the user never touched.
+// AGENTS.md/CLAUDE.md) from the registry. With stage (the pre-commit hook)
+// it renders only when the registry has no unstaged edits, since otherwise
+// the staged render would not match the staged registry, and it stages only
+// rendered files that had no unstaged edits of their own, so a user's
+// unrelated work in CLAUDE.md never rides into the commit.
 func renderAfterSync(root string, reg *registry.Registry, stage bool) ([]string, error) {
+	var dirty map[string]bool
 	if stage {
 		if err := exec.Command("git", "-C", root, "diff", "--quiet", "--", registry.Path).Run(); err != nil {
 			return nil, nil
 		}
+		dirty = unstagedFiles(root, append([]string{registry.ArchitectureFile}, registry.SnippetFiles...))
 	}
 	changed, err := reg.Render(root)
 	if err != nil || !stage || len(changed) == 0 {
 		return changed, err
 	}
-	_ = exec.Command("git", append([]string{"-C", root, "add", "--"}, changed...)...).Run()
+	var add []string
+	for _, f := range changed {
+		if !dirty[f] {
+			add = append(add, f)
+		}
+	}
+	if len(add) > 0 {
+		_ = exec.Command("git", append([]string{"-C", root, "add", "--"}, add...)...).Run()
+	}
 	return changed, nil
+}
+
+// unstagedFiles returns which of files have unstaged changes or are untracked.
+func unstagedFiles(root string, files []string) map[string]bool {
+	out := map[string]bool{}
+	for _, args := range [][]string{
+		{"diff", "--name-only", "--"},
+		{"ls-files", "--others", "--exclude-standard", "--"},
+	} {
+		b, _ := exec.Command("git", append(append([]string{"-C", root}, args...), files...)...).Output()
+		for _, f := range strings.Fields(string(b)) {
+			out[f] = true
+		}
+	}
+	return out
 }
 
 func nonNil(s []string) []string {
