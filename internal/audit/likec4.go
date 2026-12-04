@@ -149,7 +149,10 @@ func writePartitionedViews(b *strings.Builder, system, sysID string, g *GraphRep
 			refs = append(refs, sysID+"."+c4Ident(id))
 		}
 		desc := fmt.Sprintf("%s and their direct dependencies", strings.Join(focus, ", "))
-		if len(p.context) == 0 && isolatedPart(p, g.Edges) {
+		switch {
+		case p.links:
+			desc = "Import links not drawn on the other views"
+		case len(p.context) == 0 && isolatedPart(p, g.Edges):
 			desc = "Components with no import links to other components"
 		}
 		fmt.Fprintf(b, "  view %s {\n", vName)

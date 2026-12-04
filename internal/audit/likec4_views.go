@@ -17,24 +17,32 @@ const (
 
 // viewPart is one generated canvas: core components it is about, plus
 // context neighbours from other parts so the edges that cross between parts
-// stay visible.
+// stay visible. A links part has no core: it draws edges no other canvas
+// drew, with their two ends.
 type viewPart struct {
 	core    []string
 	context []string
+	links   bool
 }
 
 func (p viewPart) all() []string { return append(append([]string{}, p.core...), p.context...) }
 
 // partitionViews splits a graph too large for one readable canvas into parts
-// by connectivity rather than by order (arc-xdl): each part grows from the
-// most connected unassigned component through its strongest links, then
-// takes in direct neighbours as context while the view stays inside the
-// readability limits. Components with no edges at all share their own parts.
-// The result is deterministic for a given graph.
+// by connectivity rather than by order (arc-xdl):
+//   - each part grows from the most connected component not yet placed,
+//     through its strongest links, then takes in neighbours as context when
+//     they draw edges no earlier canvas drew, inside the readability limits;
+//   - a component already drawn as context with all its edges shown gets no
+//     part of its own, so it never sits alone on a canvas;
+//   - edges still undrawn at the end get links parts;
+//   - components with no edges at all share their own parts.
+//
+// Every edge is drawn at least once, and the result is deterministic.
 func partitionViews(nodes []GraphNode, edges []GraphEdge) []viewPart {
 	g := newViewGraph(nodes, edges)
 	assigned := map[string]bool{}
-	shown := map[[2]string]bool{} // edges already drawn on an earlier canvas
+	drawn := map[string]bool{}    // components on some canvas
+	shown := map[[2]string]bool{} // edges on some canvas
 	var parts, isolated []viewPart
 	var loners []string
 	for _, id := range g.bySeedOrder() {
@@ -45,16 +53,70 @@ func partitionViews(nodes []GraphNode, edges []GraphEdge) []viewPart {
 			loners = append(loners, id)
 			continue
 		}
+		if drawn[id] && g.allShown(id, shown) {
+			continue
+		}
 		core := g.growCore(id, assigned)
 		part := viewPart{core: core, context: g.contextFor(core, shown)}
+		for _, n := range part.all() {
+			drawn[n] = true
+		}
 		g.markShown(part.all(), shown)
 		parts = append(parts, part)
 	}
+	parts = append(parts, g.linkParts(shown)...)
 	for start := 0; start < len(loners); start += viewMaxNodes {
 		end := min(start+viewMaxNodes, len(loners))
 		isolated = append(isolated, viewPart{core: loners[start:end]})
 	}
 	return append(parts, isolated...)
+}
+
+// allShown reports whether every edge of id is already on some canvas.
+func (g *viewGraph) allShown(id string, shown map[[2]string]bool) bool {
+	for _, e := range g.edges {
+		if (e[0] == id || e[1] == id) && !shown[e] {
+			return false
+		}
+	}
+	return true
+}
+
+// linkParts packs the edges no canvas drew into as few canvases as the
+// context caps allow, in edge order.
+func (g *viewGraph) linkParts(shown map[[2]string]bool) []viewPart {
+	var parts []viewPart
+	var cur []string
+	in := map[string]bool{}
+	flush := func() {
+		if len(cur) > 0 {
+			parts = append(parts, viewPart{context: cur, links: true})
+			g.markShown(cur, shown)
+		}
+		cur, in = nil, map[string]bool{}
+	}
+	for _, e := range g.edges {
+		if shown[e] {
+			continue
+		}
+		next := append([]string{}, cur...)
+		for _, n := range e {
+			if !in[n] {
+				next = append(next, n)
+			}
+		}
+		if len(cur) > 0 && (len(next) > contextMaxNodes || g.edgeCount(next) > contextMaxEdges || !g.fits(next)) {
+			flush()
+			next = []string{e[0], e[1]}
+		}
+		cur = next
+		for _, n := range cur {
+			in[n] = true
+		}
+		shown[e] = true
+	}
+	flush()
+	return parts
 }
 
 type viewGraph struct {
