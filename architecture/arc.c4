@@ -21,7 +21,7 @@ model {
     }
     imports = component 'Import extraction' {
       description 'Imports of Go, Python, TS/JS, C# and GDScript files resolved to repository paths, for the boundaries check and graph audits.'
-      technology '8 files, 4 symbols'
+      technology '8 files, 5 symbols'
     }
     brief = component 'Brief and place' {
       description 'Owning-concept lookup with closest-concept suggestions, and compact agent-facing briefs.'
@@ -50,7 +50,7 @@ model {
     }
     analyzer = component 'Analyzer engine' {
       description 'Uniform pluggable Analyzer registry and built-in architectural flaw analyzers shared by arc gate and arc audit.'
-      technology '15 files, 21 symbols'
+      technology '15 files, 22 symbols'
     }
     audit = component 'Audit' {
       description 'arc audit — deterministic drift report, LikeC4 architecture sync, and graph audits (cycles, hubs, layers, dead modules).'
@@ -58,7 +58,7 @@ model {
     }
     server = component 'Server daemon' {
       description 'arc serve — single-binary local/remote HTTP server, SQLite store, embedded Web UI, and offline rule-bundle cache client.'
-      technology '6 files, 50 symbols'
+      technology '6 files, 51 symbols'
     }
     mcp = component 'MCP server' {
       description 'Streamable HTTP and stdio JSON-RPC 2.0 MCP tools backed by the server store.'
@@ -67,7 +67,7 @@ model {
   }
 
   arc.analyzer -[uses]-> arc.imports {
-    description 'imports (1)'
+    description 'imports (2)'
   }
   arc.analyzer -[uses]-> arc.registry {
     description 'imports (2)'
@@ -241,72 +241,65 @@ model {
 
 views {
   view index {
-    title 'arc — L4 Components (1/10)'
+    title 'arc — L4 Components (1/9)'
     description 'CLI, Registry, Gate, Git access, Declarative rules and their direct dependencies'
     include arc.cli, arc.registry, arc.gate, arc.gitx, arc.rules
     autoLayout TopBottom
   }
 
   view slice_2 {
-    title 'arc — L4 Components (2/10)'
-    description 'Audit, Analyzer engine, Server daemon, Symbols, Brief and place, Harness hooks and their direct dependencies'
-    include arc.audit, arc.analyzer, arc.server, arc.symbols, arc.brief, arc.hook, arc.gitx
+    title 'arc — L4 Components (2/9)'
+    description 'Audit, Analyzer engine, Import extraction, Server daemon, Symbols, Brief and place and their direct dependencies'
+    include arc.audit, arc.analyzer, arc.imports, arc.server, arc.symbols, arc.brief, arc.registry
     autoLayout TopBottom
   }
 
   view slice_3 {
-    title 'arc — L4 Components (3/10)'
-    description 'Beads integration and their direct dependencies'
-    include arc.beads, arc.cli, arc.gate, arc.audit, arc.hook
+    title 'arc — L4 Components (3/9)'
+    description 'Harness hooks, Beads integration, Init and their direct dependencies'
+    include arc.hook, arc.beads, arc.initcmd, arc.registry, arc.cli
     autoLayout TopBottom
   }
 
   view slice_4 {
-    title 'arc — L4 Components (4/10)'
-    description 'Init and their direct dependencies'
-    include arc.initcmd, arc.registry, arc.cli, arc.hook
-    autoLayout TopBottom
-  }
-
-  view slice_5 {
-    title 'arc — L4 Components (5/10)'
-    description 'Import extraction and their direct dependencies'
-    include arc.imports, arc.analyzer, arc.audit, arc.gate, arc.rules
-    autoLayout TopBottom
-  }
-
-  view slice_6 {
-    title 'arc — L4 Components (6/10)'
+    title 'arc — L4 Components (4/9)'
     description 'MCP server and their direct dependencies'
     include arc.mcp, arc.cli, arc.registry, arc.server
     autoLayout TopBottom
   }
 
-  view slice_7 {
-    title 'arc — L4 Components (7/10)'
+  view slice_5 {
+    title 'arc — L4 Components (5/9)'
     description 'Import links not drawn on the other views'
-    include arc.analyzer, arc.registry, arc.audit, arc.beads, arc.brief
+    include arc.audit, arc.beads, arc.gate, arc.gitx, arc.brief
+    autoLayout TopBottom
+  }
+
+  view slice_6 {
+    title 'arc — L4 Components (6/9)'
+    description 'Import links not drawn on the other views'
+    include arc.beads, arc.symbols, arc.cli, arc.analyzer, arc.audit
+    autoLayout TopBottom
+  }
+
+  view slice_7 {
+    title 'arc — L4 Components (7/9)'
+    description 'Import links not drawn on the other views'
+    include arc.cli, arc.brief, arc.gate, arc.analyzer, arc.imports, arc.server
     autoLayout TopBottom
   }
 
   view slice_8 {
-    title 'arc — L4 Components (8/10)'
+    title 'arc — L4 Components (8/9)'
     description 'Import links not drawn on the other views'
-    include arc.beads, arc.symbols, arc.cli, arc.analyzer, arc.brief
+    include arc.gate, arc.symbols, arc.hook, arc.brief, arc.gitx, arc.server
     autoLayout TopBottom
   }
 
   view slice_9 {
-    title 'arc — L4 Components (9/10)'
+    title 'arc — L4 Components (9/9)'
     description 'Import links not drawn on the other views'
-    include arc.gate, arc.brief, arc.server, arc.symbols, arc.initcmd, arc.gitx, arc.rules
-    autoLayout TopBottom
-  }
-
-  view slice_10 {
-    title 'arc — L4 Components (10/10)'
-    description 'Import links not drawn on the other views'
-    include arc.symbols, arc.registry
+    include arc.initcmd, arc.gate, arc.gitx, arc.rules, arc.imports, arc.server
     autoLayout TopBottom
   }
 }
