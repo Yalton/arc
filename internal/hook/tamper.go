@@ -35,14 +35,14 @@ func isProtectedControlPath(rel string) bool {
 }
 
 // checkPreShellTamper blocks bypass/tamper shell commands unless ARC_APPROVED=1.
-func checkPreShellTamper(cmd string) string {
+func checkPreShellTamper(cmd, cwd string) string {
 	if isHumanApproved() || strings.TrimSpace(cmd) == "" {
 		return ""
 	}
 	if reGitNoVerify.MatchString(cmd) {
 		return "arc: 'git commit --no-verify' / '-n' is blocked so pre-commit architecture gates cannot be bypassed (set ARC_APPROVED=1 only with explicit human approval)"
 	}
-	if shellWritesProtected(cmd) {
+	if shellWritesProtectedIn(cmd, cwd) {
 		return "arc: shell mutation of protected governance files (.arch/baseline.json, .arch/cache/policy.json, .git/hooks/*) is blocked without ARC_APPROVED=1"
 	}
 	return ""

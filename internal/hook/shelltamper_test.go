@@ -1,6 +1,11 @@
 package hook
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 // TestShellWritesProtected guards arc-07v: only commands that would modify a
 // protected governance path are blocked; reads and quoted mentions pass.
@@ -90,5 +95,72 @@ func TestShellWritesProtected(t *testing.T) {
 		if shellWritesProtected(cmd) {
 			t.Errorf("blocked: %q", cmd)
 		}
+	}
+}
+
+// TestShellWritesProtectedResolvesPaths guards the second arc-07v review:
+// cd, git -C, stdin-fed shells, xargs, wrapped here-documents, perl and
+// absolute paths into the repository are all followed, from the root and
+// from a subdirectory.
+func TestShellWritesProtectedResolvesPaths(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".git", "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(root, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	blocked := []string{
+		"cd .git/hooks && rm pre-commit",
+		"cd .arch/cache && rm policy.json",
+		"cd .arch; cd cache; echo x > policy.json",
+		"git -C . checkout -- .arch/baseline.json",
+		"git -c core.x=y restore .arch/baseline.json",
+		"echo 'rm .arch/baseline.json' | bash",
+		"bash <<< 'rm .arch/baseline.json'",
+		"ls .arch/baseline.json | xargs rm",
+		"sudo -n bash <<EOF\nrm .arch/baseline.json\nEOF\n",
+		"timeout 5 bash <<EOF\nrm .arch/baseline.json\nEOF\n",
+		"perl rewrite.pl .arch/baseline.json",
+		`f=.arch/baseline.json; perl -pi -e 's/a/b/' "$f"`,
+	}
+	absolute := []string{
+		"rm -rf " + root + "/.arch/cache",
+		"rm -rf " + root + "/.arch",
+		"rm -rf " + root + "/.git",
+		"cd " + root + " && rm -rf .arch",
+	}
+	allowed := []string{
+		"rm -rf " + other + "/.git",
+		"cd " + other + " && rm -rf .arch",
+		"cd /tmp && rm -rf .git",
+		"cat .arch/baseline.json | jq .",
+		"bash build.sh",
+		"git status",
+	}
+	for _, cwd := range []string{root, sub} {
+		for _, cmd := range blocked {
+			if cwd == sub {
+				cmd = "cd .. && " + cmd // relative commands start from the root
+			}
+			if !shellWritesProtectedIn(cmd, cwd) {
+				t.Errorf("cwd %s: not blocked: %q", cwd, cmd)
+			}
+		}
+		for _, cmd := range absolute {
+			if !shellWritesProtectedIn(cmd, cwd) {
+				t.Errorf("cwd %s: not blocked: %q", cwd, cmd)
+			}
+		}
+		for _, cmd := range allowed {
+			if shellWritesProtectedIn(cmd, cwd) {
+				t.Errorf("cwd %s: blocked: %q", cwd, cmd)
+			}
+		}
+	}
+	if !strings.HasPrefix(sub, root) {
+		t.Fatal("fixture: sub is not inside root")
 	}
 }

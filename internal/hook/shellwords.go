@@ -56,8 +56,11 @@ func parseShell(src string) []shellCmd {
 func (h heredoc) commands(cmds []shellCmd) []shellCmd {
 	if h.owner < len(cmds) {
 		words := cmds[h.owner].words
-		for len(words) > 0 && (isAssignment(words[0]) || wrappers[words[0]]) {
+		for len(words) > 0 && isAssignment(words[0]) {
 			words = words[1:]
+		}
+		for len(words) > 0 && wrappers[lastPathElem(words[0])] {
+			words = wrappedCommand(words)
 		}
 		if len(words) > 0 {
 			if name := lastPathElem(words[0]); subShell[name] || inlineScript[name] || name == "perl" {

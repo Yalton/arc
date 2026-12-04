@@ -101,7 +101,7 @@ func Decide(ev Event, now time.Time) (d Decision) {
 }
 
 func preShell(ev Event) Decision {
-	if reason := checkPreShellTamper(ev.Command); reason != "" {
+	if reason := checkPreShellTamper(ev.Command, ev.Cwd); reason != "" {
 		return Decision{Deny: true, Reason: reason}
 	}
 	return Decision{}
