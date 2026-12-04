@@ -1,6 +1,7 @@
 package audit
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -37,7 +38,7 @@ func c4Quote(s string) string {
 	return "'" + s + "'"
 }
 
-// RenderLikeC4 renders a standalone + Operation-Map-compatible LikeC4 model
+// RenderLikeC4 renders an Operation-Map-compatible LikeC4 model
 // and views for reg and g with 0 LLM tokens. Every view carries an explicit
 // description and autoLayout directive, and large components (>10 files) get
 // dedicated nested sub-views so the index view stays readable.
@@ -46,15 +47,8 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 	var b strings.Builder
 	b.WriteString(likeC4Begin + "\n")
 	b.WriteString("// Generated deterministically by 'arc sync'. Manual notes outside these markers are preserved.\n")
-	b.WriteString("specification {\n")
-	b.WriteString("  element system {\n    style {\n      shape rectangle\n    }\n  }\n")
-	b.WriteString("  element container {\n    style {\n      shape rectangle\n    }\n  }\n")
-	b.WriteString("  element component {\n    style {\n      shape component\n    }\n  }\n")
-	b.WriteString("  element module {\n    style {\n      shape rectangle\n    }\n  }\n")
-	b.WriteString("  element store {\n    style {\n      shape storage\n    }\n  }\n")
-	b.WriteString("  relationship uses\n")
-	b.WriteString("  relationship writes\n")
-	b.WriteString("}\n\n")
+	// No specification block: the kinds used here (system, component, uses)
+	// come from the shared base grammar in _spec.c4 (arc-dy8).
 	b.WriteString("model {\n")
 	fmt.Fprintf(&b, "  %s = system %s {\n", sysID, c4Quote(reg.System.Name))
 	if sum := strings.TrimSpace(reg.System.Summary); sum != "" {
@@ -180,7 +174,8 @@ func isolatedPart(p viewPart, edges []GraphEdge) bool {
 
 // WriteLikeC4 writes rendered LikeC4 content to outPath, preserving any manual
 // text outside the arc:likec4:begin / arc:likec4:end markers if the file exists,
-// and ensures a standalone likec4.config.json named projectName sits alongside it.
+// and ensures a likec4.config.json named projectName and the base grammar
+// (_spec.c4) sit alongside it, so the directory validates on its own.
 func WriteLikeC4(outPath, rendered, projectName string) error {
 	dir := filepath.Dir(outPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -202,7 +197,38 @@ func WriteLikeC4(outPath, rendered, projectName string) error {
 	if err := os.WriteFile(outPath, []byte(rendered), 0o644); err != nil {
 		return err
 	}
+	if err := EnsureLikeC4Spec(dir); err != nil {
+		return err
+	}
 	return EnsureLikeC4Config(dir, projectName)
+}
+
+// LikeC4SpecFile holds the base grammar next to arc's generated map. The
+// operation map skips it and supplies its own copy of the same grammar.
+const LikeC4SpecFile = "_spec.c4"
+
+// likeC4SpecHeader marks a _spec.c4 that arc manages; arc rewrites such a
+// file on every sync and leaves one without the header alone.
+const likeC4SpecHeader = "// arc:likec4-spec: written by 'arc sync' (copy of the operation map base grammar). The operation map skips this file. Delete this line to maintain the file by hand.\n"
+
+//go:embed likec4_base_spec.c4
+var likeC4BaseSpec string
+
+// EnsureLikeC4Spec writes the base grammar to dir/_spec.c4 when the file is
+// missing or still managed by arc (arc-dy8). Repo maps must not define a
+// specification block of their own, so arc's generated model uses only
+// base-grammar kinds and a repo's hand-written files (a deployment block
+// with environment and node kinds) resolve against the same grammar.
+func EnsureLikeC4Spec(dir string) error {
+	p := filepath.Join(dir, LikeC4SpecFile)
+	if old, err := os.ReadFile(p); err == nil && !strings.HasPrefix(string(old), likeC4SpecHeader) {
+		return nil
+	}
+	want := likeC4SpecHeader + likeC4BaseSpec
+	if old, err := os.ReadFile(p); err == nil && string(old) == want {
+		return nil
+	}
+	return os.WriteFile(p, []byte(want), 0o644)
 }
 
 // EnsureLikeC4Config writes a minimal standalone likec4.config.json in dir if

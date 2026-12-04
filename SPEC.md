@@ -789,6 +789,14 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   - `AUDIT-DEAD` (warning): non-entry concepts with code files and 0 incoming/outgoing concept edges.
 - Emits marker-delimited LikeC4 (`// arc:likec4:begin` … `// arc:likec4:end`)
   to `architecture/<system>.c4` (preserving manual notes outside the markers).
+  The generated block has no `specification`: repo maps must not define their
+  own, so it uses only kinds from the operation map's base grammar
+  (`system`, `component`, `uses`). arc writes that grammar to
+  `architecture/_spec.c4` (headed `// arc:likec4-spec:`; rewritten on each
+  sync while the header stays, left alone once it is removed), so the
+  directory validates on its own and hand-written files can use the shared
+  kinds, including `deployment` with `environment` and `node`. The operation
+  map skips `_spec.c4` (arc-dy8).
   Writes `architecture/likec4.config.json` when missing, with the project
   named after the registry system (never the working directory, which in a
   linked worktree is the worktree folder). Views follow the

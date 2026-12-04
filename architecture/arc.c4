@@ -1,35 +1,5 @@
 // arc:likec4:begin
 // Generated deterministically by 'arc sync'. Manual notes outside these markers are preserved.
-specification {
-  element system {
-    style {
-      shape rectangle
-    }
-  }
-  element container {
-    style {
-      shape rectangle
-    }
-  }
-  element component {
-    style {
-      shape component
-    }
-  }
-  element module {
-    style {
-      shape rectangle
-    }
-  }
-  element store {
-    style {
-      shape storage
-    }
-  }
-  relationship uses
-  relationship writes
-}
-
 model {
   arc = system 'arc' {
     description 'Deterministic Go CLI that keeps agent-built codebases inside their architecture: a per-repo registry, placement and brief lookups, a gate for pre-commit and CI, and thin harness hook adapters. It never calls an LLM.'
@@ -83,7 +53,7 @@ model {
     }
     audit = component 'Audit' {
       description 'arc audit — deterministic drift report, LikeC4 architecture sync, and graph audits (cycles, hubs, layers, dead modules).'
-      technology '8 files, 34 symbols'
+      technology '9 files, 36 symbols'
     }
     server = component 'Server daemon' {
       description 'arc serve — single-binary local/remote HTTP server, SQLite store, embedded Web UI, and offline rule-bundle cache client.'

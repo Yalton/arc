@@ -3,6 +3,7 @@ package audit
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -27,11 +28,6 @@ func TestRenderLikeC4_StandaloneGrammarNestedViewsAndConfig(t *testing.T) {
 
 	c4 := RenderLikeC4(reg, g)
 	for _, want := range []string{
-		"element system",
-		"element container",
-		"element component",
-		"element store",
-		"relationship uses",
 		"sundering.combat -[uses]-> sundering.core",
 		"autoLayout TopBottom",
 		"view sundering_combat of sundering.combat",
@@ -53,6 +49,53 @@ func TestRenderLikeC4_StandaloneGrammarNestedViewsAndConfig(t *testing.T) {
 	raw, _ := os.ReadFile(outPath)
 	if ExtractGeneratedLikeC4(string(raw)) != c4 {
 		t.Errorf("ExtractGeneratedLikeC4 did not round-trip")
+	}
+	checkBaseGrammar(t, c4, filepath.Join(dir, "architecture"))
+}
+
+// checkBaseGrammar guards arc-dy8: arc's output defines no specification
+// block of its own, every element and relationship kind it uses comes from
+// the base grammar, and _spec.c4 holds that grammar (with the deployment
+// node kinds a repo's hand-written deployment block needs).
+func checkBaseGrammar(t *testing.T, c4, dir string) {
+	t.Helper()
+	if strings.Contains(c4, "specification") {
+		t.Errorf("RenderLikeC4 defines its own specification block")
+	}
+	spec, err := os.ReadFile(filepath.Join(dir, LikeC4SpecFile))
+	if err != nil {
+		t.Fatalf("no %s: %v", LikeC4SpecFile, err)
+	}
+	for _, want := range []string{"deploymentNode environment", "deploymentNode node", "element database"} {
+		if !strings.Contains(string(spec), want) {
+			t.Errorf("%s lacks %q", LikeC4SpecFile, want)
+		}
+	}
+	for _, m := range regexp.MustCompile(`= (\w+) '`).FindAllStringSubmatch(c4, -1) {
+		if !regexp.MustCompile(`(?m)^\s*element ` + m[1] + `\b`).Match(spec) {
+			t.Errorf("element kind %q is not in the base grammar", m[1])
+		}
+	}
+	for _, m := range regexp.MustCompile(`-\[(\w+)\]->`).FindAllStringSubmatch(c4, -1) {
+		if !regexp.MustCompile(`(?m)^\s*relationship ` + m[1] + `\b`).Match(spec) {
+			t.Errorf("relationship kind %q is not in the base grammar", m[1])
+		}
+	}
+}
+
+// TestLikeC4SpecLeftAloneWithoutHeader: a _spec.c4 the repo maintains by
+// hand (no arc header) is never overwritten.
+func TestLikeC4SpecLeftAloneWithoutHeader(t *testing.T) {
+	dir := t.TempDir()
+	own := "specification { element thing }\n"
+	if err := os.WriteFile(filepath.Join(dir, LikeC4SpecFile), []byte(own), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureLikeC4Spec(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, LikeC4SpecFile)); string(got) != own {
+		t.Errorf("hand-maintained %s was rewritten", LikeC4SpecFile)
 	}
 }
 

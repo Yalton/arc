@@ -1,0 +1,83 @@
+// arc:likec4-spec: written by 'arc sync' (copy of the operation map base grammar). The operation map skips this file. Delete this line to maintain the file by hand.
+// Operation model base grammar (LikeC4 1.60.0) — spec sections 14.2, 14.3, and 14.6.
+// Shared by the operation map and every pulled repo architecture map.
+// Repo architecture maps MUST NOT define their own `specification` block.
+
+specification {
+  // ---- L1 Goal Map: mission -> goal (legacy alias: objective).
+  element mission   { style { shape rectangle; color slate } }
+  element goal      { style { shape rectangle; color primary } }
+  element objective { style { shape rectangle; color primary } }
+
+  // ---- L2 Operations Map: operation -> action (#manual -> board, #automated -> agent/cron; legacy: effort, task).
+  element operation { style { shape rectangle; color sky } }
+  element effort    { style { shape rectangle; color sky } }
+  element action    { style { shape rectangle; color amber } }
+  element task      { style { shape rectangle; color amber } }
+
+  // ---- L3 Systems Map: host -> system (legacy alias: part) + external.
+  element host      { style { shape rectangle; color muted; border dashed } }
+  element system    { style { shape rectangle; color green } }
+  element part      { style { shape rectangle; color green } }
+  element external  { style { shape rectangle; color gray } }
+
+  // ---- L4 Architecture Map: container -> component + database (inside repo architecture/*.c4).
+  element container { style { shape rectangle; color green } }
+  element component { style { shape rectangle; color secondary } }
+  element database  { style { shape cylinder; color green } }
+  element document  { style { shape document; color indigo } }
+
+  // ---- Deployment model: where parts actually run (separate from logical structure).
+  deploymentNode environment { style { color muted; border dashed } }
+  deploymentNode host        { style { color slate; border dashed } }
+  deploymentNode node        { style { color muted } }
+
+  relationship serves  { color sky; line dotted }
+  relationship unblocks { color sky; line dotted }
+  relationship requires { color amber }
+  relationship uses    { color amber }
+  relationship data    { color green; line solid }
+  relationship informs { color indigo; line dotted }
+
+  // Interface kinds (enumerated, strict — spec 14.6)
+  tag iface_http_api  { color green }
+  tag iface_web_ui    { color sky }
+  tag iface_mcp_http  { color green }
+  tag iface_mcp_stdio { color red }
+
+  // Project types (inherited conventions from project-conventions repo — spec 14.6)
+  tag type_agent_tool     { color indigo }
+  tag type_game           { color primary }
+  tag type_game_kit       { color secondary }
+  tag type_agent_pipeline { color sky }
+  tag type_web_service    { color green }
+  tag type_infrastructure { color slate }
+  tag type_knowledge      { color amber }
+
+  // Execution, document, boundary & flaw tags
+  tag manual           { color amber }
+  tag automated        { color green }
+  tag flaw             { color red }
+  tag needs_discussion { color amber }
+  tag outside_repo     { color gray }
+  tag topic        { color sky }
+  tag decision     { color amber }
+  tag research     { color indigo }
+  tag log          { color slate }
+
+  // L1 goal tier tags (map-5tv)
+  tag top_goal        { color green }
+  tag income_bet      { color primary }
+  tag capability_goal { color indigo }
+  tag personal_goal   { color slate }
+  tag blocked_goal    { color muted }
+
+  // Work & system state tags (spec 14.3)
+  tag planned    { color slate }
+  tag approved   { color sky }
+  tag queued     { color indigo }
+  tag building   { color amber }
+  tag built      { color green }
+  tag done       { color muted }
+  tag discovered { color slate }
+}
