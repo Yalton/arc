@@ -185,6 +185,7 @@
       </div>
       <div class="actions">
         <a id="embed-link" href="#" target="_blank"><button>Embed view ↗</button></a>
+        <button id="btn-remove" class="reject" style="display:none" onclick="removeRepo()">Remove…</button>
         <button onclick="closeDrawer()">Close</button>
       </div>
     </div>
@@ -423,6 +424,7 @@ async function viewRepo(name, tab) {
   document.getElementById('drawer-title').textContent = name;
   const sum = (reposByName[name] || {}).summary;
   document.getElementById('drawer-sum').textContent = isPlaceholder(sum) ? '' : sum;
+  document.getElementById('btn-remove').style.display = isAdmin ? '' : 'none';
   document.getElementById('embed-link').href = '/api/repos/' + encodeURIComponent(name) + '/embed';
   const tags = (matrix.stack_tags || []).map(t => `<span class="pill">${esc(t)}</span>`).join('');
   const unmapped = (matrix.unmapped_deps || []).length
@@ -571,6 +573,16 @@ async function baselineRepo() {
     document.getElementById('baseline-dlg').close();
     alert('Accepted the current findings for ' + currentRepo + '. Only new findings fail the gate now.');
   } catch (err) { alert('Could not accept findings: ' + err.message); }
+}
+
+async function removeRepo() {
+  if (!currentRepo) return;
+  if (!confirm(`Remove ${currentRepo} from this server? Its findings, check settings and accepted findings are deleted. It comes back the next time the repository runs arc sync.`)) return;
+  try {
+    await api('/api/v1/repos/' + encodeURIComponent(currentRepo), { method: 'DELETE' });
+    closeDrawer();
+    loadAll();
+  } catch (err) { alert('Could not remove: ' + err.message); }
 }
 
 async function submitNewRule(e) {

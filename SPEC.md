@@ -793,7 +793,7 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   - `AUDIT-CYCLES` (error): strongly connected components with >= 2 concepts.
   - `AUDIT-LAYERS` (error): edges violating `boundaries` (`from` -> `deny`).
   - `AUDIT-HUBS` (warning): concepts with fan-in > 3x median (and >= 3).
-  - `AUDIT-DEAD` (warning): non-entry concepts with code files and 0 incoming/outgoing concept edges.
+  - `AUDIT-DEAD` (warning): non-entry concepts with source files arc reads imports from and 0 incoming/outgoing concept edges. Concepts holding only assets, data or docs are not judged.
 - Emits marker-delimited LikeC4 (`// arc:likec4:begin` … `// arc:likec4:end`)
   to `architecture/<system>.c4` (preserving manual notes outside the markers).
   The generated block has no `specification`: repo maps must not define their
@@ -840,7 +840,9 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
     `GET /api/repos/{name}/embed`, and `/api/v1/repos/` governance routes
     (`GET /api/v1/repos/{name}/policy`, `GET /api/v1/repos/{name}/matrix`,
     `PUT /api/v1/repos/{name}/rules/{rule_id}`, `POST /api/v1/repos/{name}/baseline`,
-    `POST /api/v1/repos/{name}/pull-pack`).
+    `POST /api/v1/repos/{name}/pull-pack`, and admin-only
+    `DELETE /api/v1/repos/{name}`, which removes a stale or renamed repository
+    with its findings, overrides and baseline; it reappears if it syncs again).
   - `GET /api/rules`, `POST /api/rules`, `POST /api/v1/rules/propose`,
     `POST /api/rules/{id}/approve`, `POST /api/rules/{id}/reject`,
     `/api/v1/rules/`, `GET /api/bundle`.

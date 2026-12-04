@@ -288,6 +288,31 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`, repo, f.Code, sev, f.Path, f.Line, f.Message, cre
 	return tx.Commit()
 }
 
+// DeleteRepo removes a repository with its findings, rule overrides and
+// baseline. It reports whether the repository existed.
+func (s *Store) DeleteRepo(name string) (bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(`DELETE FROM repos WHERE name = ?`, name)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	for _, q := range []string{
+		`DELETE FROM findings WHERE repo = ?`,
+		`DELETE FROM repo_rule_overrides WHERE repo = ?`,
+		`DELETE FROM repo_baselines WHERE repo = ?`,
+	} {
+		if _, err := tx.Exec(q, name); err != nil {
+			return false, err
+		}
+	}
+	return n > 0, tx.Commit()
+}
+
 // ListFindings returns findings filtered by optional repo and severity.
 func (s *Store) ListFindings(repo, severity string) ([]RepoFinding, error) {
 	query := `SELECT id, repo, code, severity, path, line, message, created_at FROM findings WHERE 1=1`

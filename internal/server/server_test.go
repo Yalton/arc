@@ -228,3 +228,44 @@ func TestMatrixRowsMatchFindingsAndStack(t *testing.T) {
 		t.Errorf("base rules missing from the matrix")
 	}
 }
+
+// TestDeleteRepoAdminOnly: removing a repository needs the admin token and
+// clears it from the list.
+func TestDeleteRepoAdminOnly(t *testing.T) {
+	store, err := OpenStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ts := httptest.NewServer(New(Config{Store: store, AdminToken: "adm", AgentToken: "agt", Version: "test"}))
+	defer ts.Close()
+	if err := NewClient(ts.URL, "agt").PushSnapshot(SnapshotRequest{Name: "stale",
+		Findings: []RepoFinding{{Code: "AUDIT-DEAD", Severity: "warning", Message: "x"}}}); err != nil {
+		t.Fatal(err)
+	}
+	del := func(tok, name string) int {
+		req, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/v1/repos/"+name, nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		return r.StatusCode
+	}
+	if c := del("agt", "stale"); c != http.StatusForbidden {
+		t.Errorf("agent delete status=%d, want 403", c)
+	}
+	if c := del("adm", "stale"); c != http.StatusOK {
+		t.Errorf("admin delete status=%d, want 200", c)
+	}
+	if c := del("adm", "stale"); c != http.StatusNotFound {
+		t.Errorf("second delete status=%d, want 404", c)
+	}
+	if fs, _ := store.ListFindings("stale", ""); len(fs) != 0 {
+		t.Errorf("findings left after delete: %+v", fs)
+	}
+	if rs, _ := store.ListRepos(); len(rs) != 0 {
+		t.Errorf("repos left after delete: %+v", rs)
+	}
+}

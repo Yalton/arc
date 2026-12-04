@@ -44,11 +44,11 @@ func Imports(root string, files []string) (map[string][]Import, error) {
 func ImportsWith(root string, files []string, read ReadFunc) (map[string][]Import, error) {
 	out := map[string][]Import{}
 	var (
-		goFiles    []string
-		csIndex    map[string][]string
-		gdClasses  map[string]string
-		gdRoot     string
-		gdIndexed  bool
+		goFiles   []string
+		csIndex   map[string][]string
+		gdClasses map[string]string
+		gdRoot    string
+		gdIndexed bool
 	)
 	for _, f := range files {
 		ext := strings.ToLower(path.Ext(f))
@@ -127,4 +127,16 @@ func inRepo(p string) (string, bool) {
 // lineAt returns the 1-based line of byte offset off in src.
 func lineAt(src string, off int) int {
 	return strings.Count(src[:off], "\n") + 1
+}
+
+// Parses reports whether arc can read imports from file, judged by its
+// extension. Images, data and docs cannot import anything, so the graph
+// analyzers use this to tell code from other files.
+func Parses(file string) bool {
+	switch ext := strings.ToLower(path.Ext(file)); ext {
+	case ".go", ".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts", ".cs", ".gd":
+		return true
+	default:
+		return loadDeclarativeLanguages()[ext] != nil
+	}
 }

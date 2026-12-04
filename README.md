@@ -103,7 +103,7 @@ passing ones away:
 The Architecture tab draws the component map from the import graph. Point at
 a component to see what it imports and what imports it:
 
-![Component map of a large game repository with one component selected](docs/images/web-ui-map.png)
+![Component map of a small Go service, with its findings below](docs/images/web-ui-map.png)
 
 `arc serve` runs locally on `127.0.0.1:8742` by default or on a shared host
 with `--listen 0.0.0.0:8742 --token <secret>`:

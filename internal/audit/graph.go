@@ -18,6 +18,7 @@ type GraphNode struct {
 	Summary     string   `json:"summary,omitempty"`
 	Paths       []string `json:"paths,omitempty"`
 	FileCount   int      `json:"file_count"`
+	sourceFiles int      // files arc reads imports from; assets and docs excluded
 	SymbolCount int      `json:"symbol_count"`
 	FanIn       int      `json:"fan_in"`
 	FanOut      int      `json:"fan_out"`
@@ -74,6 +75,9 @@ func BuildGraph(root string, reg *registry.Registry, files []string) (*GraphRepo
 			ownedFiles = append(ownedFiles, f)
 			fileConcept[f] = c.ID
 			nodes[nodeIdx[c.ID]].FileCount++
+			if imports.Parses(f) {
+				nodes[nodeIdx[c.ID]].sourceFiles++
+			}
 		}
 	}
 
@@ -220,7 +224,9 @@ func runGraphAudits(reg *registry.Registry, nodes []GraphNode, edges []GraphEdge
 	// concept edges (excluding common entry-point concept ids).
 	if len(nodes) >= 2 {
 		for _, n := range nodes {
-			if n.FileCount == 0 || n.FanIn > 0 || n.FanOut > 0 || isEntryConcept(n.ID) {
+			// Components without code (assets, data, licenses) cannot import
+			// anything, so they are not judged dead.
+			if n.sourceFiles == 0 || n.FanIn > 0 || n.FanOut > 0 || isEntryConcept(n.ID) {
 				continue
 			}
 			findings = append(findings, GraphFinding{

@@ -184,6 +184,14 @@ func (s *Server) handleRepoSub(w http.ResponseWriter, r *http.Request) {
 		action = parts[1]
 	}
 
+	// Removing a repository (a stale or renamed entry) is admin-only.
+	if action == "" && r.Method == http.MethodDelete {
+		s.requireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.handleDeleteRepo(w, name)
+		})).ServeHTTP(w, r)
+		return
+	}
+
 	// Admin-only mutations on repo governance:
 	if h := s.repoAdminHandler(name, action, parts); h != nil {
 		s.requireAdmin(h).ServeHTTP(w, r)
@@ -194,6 +202,22 @@ func (s *Server) handleRepoSub(w http.ResponseWriter, r *http.Request) {
 	s.requireAgentOrAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.dispatchRepoAgentAction(w, r, name, action)
 	})).ServeHTTP(w, r)
+}
+
+// handleDeleteRepo removes a repository and everything stored for it. A repo
+// that syncs again reappears.
+func (s *Server) handleDeleteRepo(w http.ResponseWriter, name string) {
+	found, err := s.cfg.Store.DeleteRepo(name)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !found {
+		http.Error(w, "repository not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"deleted": name})
 }
 
 // repoAdminHandler returns the admin-only handler for a repo sub-route, or nil if the action is not admin-only.

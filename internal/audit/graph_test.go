@@ -100,3 +100,46 @@ func TestBuildGraph_AuditsAndLikeC4(t *testing.T) {
 		t.Errorf("WriteLikeC4 did not preserve manual sections:\n%s", s)
 	}
 }
+
+// TestDeadSkipsComponentsWithoutCode: a component holding only assets or
+// docs cannot import anything, so it is not reported as dead; an unused
+// component with code still is.
+func TestDeadSkipsComponentsWithoutCode(t *testing.T) {
+	root := t.TempDir()
+	for p, c := range map[string]string{
+		"src/a/a.py":        "from src.b import b\n",
+		"src/b/b.py":        "X = 1\n",
+		"src/orphan/o.py":   "Y = 2\n",
+		"assets/icon.png":   "png",
+		"assets/level.tres": "[resource]\n",
+		"licenses/MIT.txt":  "MIT\n",
+	} {
+		fp := filepath.Join(root, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(fp), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fp, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg := &registry.Registry{Version: 1, System: registry.System{Name: "d"}, Concepts: []registry.Concept{
+		{ID: "a", Paths: []string{"src/a/**"}},
+		{ID: "b", Paths: []string{"src/b/**"}},
+		{ID: "orphan", Paths: []string{"src/orphan/**"}},
+		{ID: "assets", Paths: []string{"assets/**"}},
+		{ID: "licenses", Paths: []string{"licenses/**"}},
+	}}
+	g, err := BuildGraph(root, reg, []string{"src/a/a.py", "src/b/b.py", "src/orphan/o.py", "assets/icon.png", "assets/level.tres", "licenses/MIT.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dead []string
+	for _, f := range g.Findings {
+		if f.Code == "AUDIT-DEAD" {
+			dead = append(dead, f.Path)
+		}
+	}
+	if strings.Join(dead, ",") != "orphan" {
+		t.Errorf("dead components = %v, want [orphan]", dead)
+	}
+}
