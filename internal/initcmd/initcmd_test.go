@@ -262,3 +262,28 @@ func TestSkeletonParsesWithDrafts(t *testing.T) {
 		t.Errorf("%+v", reg)
 	}
 }
+
+func TestSystemNameInLinkedWorktree(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	root := filepath.Join(t.TempDir(), "myproj")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, root, "init", "-q")
+	write(t, root, "main.go", "x\n")
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "-m", "init")
+	wt := filepath.Join(root, ".worktrees", "feature")
+	git(t, root, "worktree", "add", "-q", wt, "-b", "feature")
+	if _, err := Run(wt, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	reg, err := registry.Load(wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reg.System.Name != "myproj" {
+		t.Errorf("system name = %q, want myproj", reg.System.Name)
+	}
+}
