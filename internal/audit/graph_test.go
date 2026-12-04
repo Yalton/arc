@@ -91,7 +91,7 @@ func TestBuildGraph_AuditsAndLikeC4(t *testing.T) {
 	if err := os.WriteFile(outPath, []byte(initial), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteLikeC4(outPath, c4); err != nil {
+	if err := WriteLikeC4(outPath, c4, ""); err != nil {
 		t.Fatalf("WriteLikeC4: %v", err)
 	}
 	written, _ := os.ReadFile(outPath)

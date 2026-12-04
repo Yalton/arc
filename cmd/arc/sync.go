@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Yalton/arc/internal/audit"
+	"github.com/Yalton/arc/internal/registry"
 	"github.com/Yalton/arc/internal/rules"
 	"github.com/Yalton/arc/internal/server"
 )
@@ -23,10 +24,15 @@ func runSync(out *output, args []string) int {
 	quiet := fs.Bool("quiet", false, "suppress text output on success")
 	outPath := fs.String("out", "", "override LikeC4 output path (default: architecture/<system>.c4)")
 	serverURL := fs.String("server", server.EnvOrFileSetting("ARC_SERVER_URL"), "arc serve URL to push snapshot and pull rule bundle")
-	token := fs.String("token", server.EnvOrFileSetting("ARC_AGENT_TOKEN"), "bearer token for arc serve")
+	// Secrets never become flag defaults: flag prints defaults in --help, which
+	// would leak the live token into transcripts and logs (arc-bfn).
+	token := fs.String("token", "", "bearer token for arc serve (default from ARC_AGENT_TOKEN, ARC_SERVER_TOKEN or ~/.config/arc/tokens.env)")
 	push := fs.Bool("push", true, "push snapshot to --server / ARC_SERVER_URL when configured")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
+	}
+	if *token == "" {
+		*token = server.EnvOrFileSetting("ARC_AGENT_TOKEN")
 	}
 	if *token == "" {
 		*token = server.EnvOrFileSetting("ARC_SERVER_TOKEN")
@@ -43,6 +49,7 @@ func runSync(out *output, args []string) int {
 		return out.fail(exitUsage, "sync: "+err.Error())
 	}
 	c4 := audit.RenderLikeC4(reg, graph)
+	var rendered []string
 
 	target := *outPath
 	if target == "" {
@@ -57,12 +64,17 @@ func runSync(out *output, args []string) int {
 		if !filepath.IsAbs(absTarget) {
 			absTarget = filepath.Join(root, filepath.FromSlash(target))
 		}
-		if err := audit.WriteLikeC4(absTarget, c4); err != nil {
+		if err := audit.WriteLikeC4(absTarget, c4, reg.System.Name); err != nil {
 			return out.fail(exitUsage, "sync: write LikeC4: "+err.Error())
 		}
 		if *stage {
 			cmd := exec.Command("git", "-C", root, "add", filepath.ToSlash(target))
 			_ = cmd.Run()
+		}
+		// Refresh ARCHITECTURE.md and the agent snippets too, so a registry
+		// edit followed by 'arc sync' leaves 'arc gate' passing (arc-b9a).
+		if rendered, err = renderAfterSync(root, reg, *stage); err != nil {
+			return out.fail(exitUsage, "sync: render: "+err.Error())
 		}
 	}
 
@@ -121,6 +133,9 @@ func runSync(out *output, args []string) int {
 	if *writeFile {
 		fmt.Fprintf(&text, "wrote %s\n", filepath.ToSlash(target))
 	}
+	if len(rendered) > 0 {
+		fmt.Fprintf(&text, "rendered %s\n", strings.Join(rendered, ", "))
+	}
 	if pushed {
 		fmt.Fprintf(&text, "pushed snapshot to %s (rule cache synced: %v)\n", *serverURL, bundleSynced)
 	}
@@ -133,11 +148,38 @@ func runSync(out *output, args []string) int {
 		"project_type":  projectType,
 		"likec4_path":   filepath.ToSlash(target),
 		"written":       *writeFile,
+		"rendered":      nonNil(rendered),
 		"pushed":        pushed,
 		"bundle_synced": bundleSynced,
 		"graph":         graph,
 	})
 	return exitOK
+}
+
+// renderAfterSync rewrites the arc-rendered blocks (ARCHITECTURE.md,
+// AGENTS.md/CLAUDE.md) from the registry. With stage (the pre-commit hook) it
+// stages what it rewrote, but only when the registry has no unstaged edits:
+// otherwise the staged render would not match the staged registry and
+// 'arc gate --staged' would fail on a file the user never touched.
+func renderAfterSync(root string, reg *registry.Registry, stage bool) ([]string, error) {
+	if stage {
+		if err := exec.Command("git", "-C", root, "diff", "--quiet", "--", registry.Path).Run(); err != nil {
+			return nil, nil
+		}
+	}
+	changed, err := reg.Render(root)
+	if err != nil || !stage || len(changed) == 0 {
+		return changed, err
+	}
+	_ = exec.Command("git", append([]string{"-C", root, "add", "--"}, changed...)...).Run()
+	return changed, nil
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 // readFleetProjectType reads the canonical project type from .fleet.json if present.

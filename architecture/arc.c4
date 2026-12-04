@@ -120,7 +120,7 @@ model {
   arc.cli -[uses]-> arc.hook 'imports (1)'
   arc.cli -[uses]-> arc.initcmd 'imports (2)'
   arc.cli -[uses]-> arc.mcp 'imports (1)'
-  arc.cli -[uses]-> arc.registry 'imports (5)'
+  arc.cli -[uses]-> arc.registry 'imports (6)'
   arc.cli -[uses]-> arc.rules 'imports (2)'
   arc.cli -[uses]-> arc.server 'imports (3)'
   arc.cli -[uses]-> arc.symbols 'imports (2)'

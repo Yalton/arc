@@ -155,8 +155,8 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 
 // WriteLikeC4 writes rendered LikeC4 content to outPath, preserving any manual
 // text outside the arc:likec4:begin / arc:likec4:end markers if the file exists,
-// and ensures a standalone likec4.config.json sits alongside it.
-func WriteLikeC4(outPath, rendered string) error {
+// and ensures a standalone likec4.config.json named projectName sits alongside it.
+func WriteLikeC4(outPath, rendered, projectName string) error {
 	dir := filepath.Dir(outPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -177,19 +177,22 @@ func WriteLikeC4(outPath, rendered string) error {
 	if err := os.WriteFile(outPath, []byte(rendered), 0o644); err != nil {
 		return err
 	}
-	return EnsureLikeC4Config(dir)
+	return EnsureLikeC4Config(dir, projectName)
 }
 
 // EnsureLikeC4Config writes a minimal standalone likec4.config.json in dir if
 // one does not already exist, so 'npx likec4 validate' succeeds with 0 errors.
-func EnsureLikeC4Config(dir string) error {
+// The project is named after the registry system (projectName), never after
+// the working directory, which in a linked worktree is the worktree's folder
+// (arc-4d6). An empty projectName falls back to the folder above dir.
+func EnsureLikeC4Config(dir, projectName string) error {
 	cfgPath := filepath.Join(dir, "likec4.config.json")
 	if _, err := os.Stat(cfgPath); err == nil {
 		return nil
 	}
 	cfg := map[string]any{
 		"$schema": "https://likec4.dev/schemas/config.json",
-		"name":    filepath.Base(filepath.Dir(dir)),
+		"name":    likeC4ProjectName(dir, projectName),
 	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
@@ -197,6 +200,22 @@ func EnsureLikeC4Config(dir string) error {
 	}
 	return os.WriteFile(cfgPath, append(data, '\n'), 0o644)
 }
+
+// likeC4ProjectName returns a LikeC4 project name: projectName lower-cased
+// with anything but letters, digits, '-' and '_' replaced by '-'.
+func likeC4ProjectName(dir, projectName string) string {
+	name := strings.TrimSpace(projectName)
+	if name == "" {
+		name = filepath.Base(filepath.Dir(dir))
+	}
+	name = strings.Trim(nonProjectName.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if name == "" {
+		return "architecture"
+	}
+	return name
+}
+
+var nonProjectName = regexp.MustCompile(`[^a-z0-9_-]+`)
 
 // ExtractGeneratedLikeC4 returns the arc-managed block from an existing .c4
 // file, or "" if no markers exist.
