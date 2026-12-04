@@ -3,6 +3,8 @@ package analyzer
 import (
 	"fmt"
 	"strings"
+
+	"github.com/Yalton/arc/internal/imports"
 )
 
 func init() { MustRegister(deadCodeAnalyzer{}) }
@@ -33,7 +35,9 @@ func (deadCodeAnalyzer) Run(in Input) ([]Finding, error) {
 	}
 	var out []Finding
 	for _, c := range g.Concepts {
-		if len(g.CompFiles[c.ID]) == 0 || g.FanIn[c.ID] > 0 || g.FanOut[c.ID] > 0 || isEntryPointConcept(c.ID) {
+		// A component with no code arc can parse (assets, data, licenses)
+		// cannot import anything, so it is not judged.
+		if !hasSource(g.CompFiles[c.ID]) || g.FanIn[c.ID] > 0 || g.FanOut[c.ID] > 0 || isEntryPointConcept(c.ID) {
 			continue
 		}
 		out = append(out, Finding{
@@ -51,6 +55,16 @@ func isEntryPointConcept(id string) bool {
 	switch strings.ToLower(id) {
 	case "cli", "cmd", "main", "app", "entry", "entrypoint", "bin", "server", "api":
 		return true
+	}
+	return false
+}
+
+// hasSource reports whether any of files is code arc reads imports from.
+func hasSource(files []string) bool {
+	for _, f := range files {
+		if imports.Parses(f) {
+			return true
+		}
 	}
 	return false
 }
