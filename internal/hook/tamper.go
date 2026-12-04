@@ -11,10 +11,7 @@ const approvedEnv = "ARC_APPROVED"
 
 var (
 	// Matches `git ... commit ... (--no-verify|-n)` anywhere in a shell command.
-	reGitNoVerify = regexp.MustCompile(`\bgit\b[^;&|\n]*\bcommit\b[^;&|\n]*(?:--no-verify|\s-n(?:\s|$|['";&|]))`)
-	// Matches shell redirection or mutating commands targeting protected Arc/git control paths.
-	reProtectedShellTarget = regexp.MustCompile(`(?:\.arch/(?:baseline\.json|cache/(?:policy|rules-bundle)\.json)|\.git/hooks/)`)
-	reShellWriteOp         = regexp.MustCompile(`(?:>>?|tee\b|cp\b|mv\b|rm\b|chmod\b|sed\s+-i|perl\s+-i|python[3]?\s+-c|truncate\b|cat\s*>)`)
+	reGitNoVerify          = regexp.MustCompile(`\bgit\b[^;&|\n]*\bcommit\b[^;&|\n]*(?:--no-verify|\s-n(?:\s|$|['";&|]))`)
 	reRegistryRuleOverride = regexp.MustCompile(`(?m)^analyzers\s*:`)
 )
 
@@ -38,14 +35,14 @@ func isProtectedControlPath(rel string) bool {
 }
 
 // checkPreShellTamper blocks bypass/tamper shell commands unless ARC_APPROVED=1.
-func checkPreShellTamper(cmd string) string {
+func checkPreShellTamper(cmd, cwd string) string {
 	if isHumanApproved() || strings.TrimSpace(cmd) == "" {
 		return ""
 	}
 	if reGitNoVerify.MatchString(cmd) {
 		return "arc: 'git commit --no-verify' / '-n' is blocked so pre-commit architecture gates cannot be bypassed (set ARC_APPROVED=1 only with explicit human approval)"
 	}
-	if reProtectedShellTarget.MatchString(cmd) && reShellWriteOp.MatchString(cmd) {
+	if shellWritesProtectedIn(cmd, cwd) {
 		return "arc: shell mutation of protected governance files (.arch/baseline.json, .arch/cache/policy.json, .git/hooks/*) is blocked without ARC_APPROVED=1"
 	}
 	return ""

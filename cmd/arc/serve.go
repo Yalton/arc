@@ -20,13 +20,23 @@ func runServe(out *output, args []string) int {
 	fs.SetOutput(out.stderr)
 	listen := fs.String("listen", "127.0.0.1:8742", "address to listen on (e.g. 127.0.0.1:8742 or 0.0.0.0:8910)")
 	dbPath := fs.String("db", defaultDBPath(), "SQLite database path")
-	token := fs.String("token", os.Getenv("ARC_SERVER_TOKEN"), "legacy bearer token (treated as admin token if --admin-token unset)")
-	adminToken := fs.String("admin-token", os.Getenv("ARC_ADMIN_TOKEN"), "admin bearer token for rule toggles, thresholds, baselines, and approvals")
-	agentToken := fs.String("agent-token", os.Getenv("ARC_AGENT_TOKEN"), "read/report-only agent bearer token (403 on mutations)")
-	signingSecret := fs.String("signing-secret", os.Getenv("ARC_SIGNING_SECRET"), "HMAC-SHA256 signing secret for exported policy bundles")
+	token := fs.String("token", "", "legacy bearer token (treated as admin token if --admin-token unset) (default from ARC_SERVER_TOKEN)")
+	adminToken := fs.String("admin-token", "", "admin bearer token for rule toggles, thresholds, baselines, and approvals (default from ARC_ADMIN_TOKEN)")
+	agentToken := fs.String("agent-token", "", "read/report-only agent bearer token (403 on mutations) (default from ARC_AGENT_TOKEN)")
+	signingSecret := fs.String("signing-secret", "", "HMAC-SHA256 signing secret for exported policy bundles (default from ARC_SIGNING_SECRET)")
 	stdio := fs.Bool("stdio", false, "run MCP server over stdio instead of HTTP")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
+	}
+	// Secrets are read after parsing, never as flag defaults, so --help
+	// cannot print them (arc-bfn).
+	for _, s := range []struct {
+		val *string
+		env string
+	}{{token, "ARC_SERVER_TOKEN"}, {adminToken, "ARC_ADMIN_TOKEN"}, {agentToken, "ARC_AGENT_TOKEN"}, {signingSecret, "ARC_SIGNING_SECRET"}} {
+		if *s.val == "" {
+			*s.val = os.Getenv(s.env)
+		}
 	}
 
 	store, err := server.OpenStore(*dbPath)

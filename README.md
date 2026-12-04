@@ -81,7 +81,7 @@ flags you pass.
 | `arc find <query>` | Search registry concepts, modules, and exported symbols (Go, Python, TS/JS, C#, GDScript) |
 | `arc gate` | Judge uncommitted work (`--staged`, `--base <ref>`, `--all`); includes tile contracts, standards, and cached approved rules |
 | `arc render` / `arc validate` | Regenerate the rendered views / check the registry |
-| `arc sync` | Emit factual LikeC4 (`architecture/<name>.c4`), run graph audits (`AUDIT-CYCLES`, `AUDIT-LAYERS`, `AUDIT-HUBS`, `AUDIT-DEAD`), push snapshots to `ARC_SERVER_URL`, and refresh local rule cache |
+| `arc sync` | Emit factual LikeC4 (`architecture/<name>.c4`), re-render `ARCHITECTURE.md` and the agent snippets, run graph audits (`AUDIT-CYCLES`, `AUDIT-LAYERS`, `AUDIT-HUBS`, `AUDIT-DEAD`), push snapshots to `ARC_SERVER_URL`, and refresh local rule cache |
 | `arc serve` | Run the single-binary daemon (embedded Web UI with interactive SVG graph & rule approval queue, SQLite store, Streamable HTTP `/mcp` or `--stdio`) |
 | `arc baseline <check>` | Accept the current findings of an external check |
 | `arc triage [--new]` | Check beads against the registry (when [beads](https://github.com/gastownhall/beads) is installed) |

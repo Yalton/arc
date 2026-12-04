@@ -100,3 +100,21 @@ func TestHookUnsupportedHarnessNeverBlocks(t *testing.T) {
 		}
 	}
 }
+
+// TestHelpNeverPrintsSecrets guards arc-bfn: flag defaults appear in --help,
+// so tokens and signing secrets must never be flag defaults.
+func TestHelpNeverPrintsSecrets(t *testing.T) {
+	const sentinel = "SENTINEL-SECRET-VALUE"
+	for _, env := range []string{"ARC_AGENT_TOKEN", "ARC_SERVER_TOKEN", "ARC_ADMIN_TOKEN", "ARC_SIGNING_SECRET"} {
+		t.Setenv(env, sentinel)
+	}
+	for _, cmd := range []string{"sync", "serve"} {
+		_, out, errOut := runArc(cmd, "--help")
+		if strings.Contains(out+errOut, sentinel) {
+			t.Errorf("arc %s --help printed a secret:\n%s%s", cmd, out, errOut)
+		}
+		if !strings.Contains(errOut, "-token") {
+			t.Errorf("arc %s --help printed no -token flag:\n%s", cmd, errOut)
+		}
+	}
+}

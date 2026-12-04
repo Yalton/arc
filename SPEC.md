@@ -789,6 +789,21 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   - `AUDIT-DEAD` (warning): non-entry concepts with code files and 0 incoming/outgoing concept edges.
 - Emits marker-delimited LikeC4 (`// arc:likec4:begin` … `// arc:likec4:end`)
   to `architecture/<system>.c4` (preserving manual notes outside the markers).
+  Writes `architecture/likec4.config.json` when missing, with the project
+  named after the registry system (never the working directory, which in a
+  linked worktree is the worktree folder). Views follow the
+  ARCH-READABILITY limits; a system too large for one view is split by
+  connectivity, so linked components share a view, every edge is drawn on
+  at least one view, and components with no edges share their own view.
+- With `--write` (the default), also runs `arc render`, so a registry edit
+  followed by `arc sync` leaves `arc gate` passing. With `--stage` (the
+  pre-commit hook), it renders only when the registry has no unstaged
+  edits, and stages only rendered files that had no unstaged edits of their
+  own.
+- `--token` defaults to `ARC_AGENT_TOKEN`, then `ARC_SERVER_TOKEN`, then
+  `~/.config/arc/tokens.env`, read after flags are parsed: no secret is
+  ever a flag default, so `--help` never prints one (the same holds for
+  `arc serve`).
 - When `--server` or `ARC_SERVER_URL` is set, pushes the snapshot (LikeC4,
   graph JSON, registry JSON, findings, health score, `.fleet.json` project type)
   to `arc serve` and refreshes `.arch/cache/rules-bundle.json`.

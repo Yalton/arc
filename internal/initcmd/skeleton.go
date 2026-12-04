@@ -52,6 +52,8 @@ var defaultIgnore = []string{
 	".gitignore",
 	".gitattributes",
 	".fleet.json",
+	".deploy.json",
+	".vapula/**",
 	".env.example",
 	"*.example.yaml",
 	// build manifests & container/engine metadata

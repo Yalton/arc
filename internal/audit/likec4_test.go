@@ -44,7 +44,7 @@ func TestRenderLikeC4_StandaloneGrammarNestedViewsAndConfig(t *testing.T) {
 
 	dir := t.TempDir()
 	outPath := filepath.Join(dir, "architecture", "sundering.c4")
-	if err := WriteLikeC4(outPath, c4); err != nil {
+	if err := WriteLikeC4(outPath, c4, ""); err != nil {
 		t.Fatalf("WriteLikeC4: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "architecture", "likec4.config.json")); err != nil {
@@ -53,5 +53,27 @@ func TestRenderLikeC4_StandaloneGrammarNestedViewsAndConfig(t *testing.T) {
 	raw, _ := os.ReadFile(outPath)
 	if ExtractGeneratedLikeC4(string(raw)) != c4 {
 		t.Errorf("ExtractGeneratedLikeC4 did not round-trip")
+	}
+}
+
+// TestLikeC4ConfigNamedAfterSystem guards arc-4d6: in a linked worktree the
+// folder above architecture/ is the worktree's name, not the project's.
+func TestLikeC4ConfigNamedAfterSystem(t *testing.T) {
+	for _, c := range []struct{ system, want string }{
+		{"Agora", "agora"},
+		{"my proj", "my-proj"},
+		{"", "slices-1-3"},
+	} {
+		dir := filepath.Join(t.TempDir(), ".worktrees", "slices-1-3", "architecture")
+		if err := WriteLikeC4(filepath.Join(dir, "x.c4"), "// arc:likec4:begin\n// arc:likec4:end\n", c.system); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, "likec4.config.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), `"name": "`+c.want+`"`) {
+			t.Errorf("system %q: config %s, want name %q", c.system, raw, c.want)
+		}
 	}
 }

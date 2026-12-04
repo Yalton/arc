@@ -115,48 +115,73 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 			b.WriteString("  }\n")
 		}
 	} else {
-		// Partition >10-node or dense systems into readable <=6-node views so every
-		// rendered LikeC4 canvas satisfies ARCH-READABILITY (<=10 nodes, <=16 edges, <=6 degree).
-		const chunkSize = 6
-		for start := 0; start < len(g.Nodes); start += chunkSize {
-			end := start + chunkSize
-			if end > len(g.Nodes) {
-				end = len(g.Nodes)
-			}
-			chunk := g.Nodes[start:end]
-			vName := "index"
-			vTitle := fmt.Sprintf("%s — L4 Components (1/%d)", reg.System.Name, (len(g.Nodes)+chunkSize-1)/chunkSize)
-			if start > 0 {
-				part := (start / chunkSize) + 1
-				vName = fmt.Sprintf("slice_%d", part)
-				vTitle = fmt.Sprintf("%s — L4 Components (%d/%d)", reg.System.Name, part, (len(g.Nodes)+chunkSize-1)/chunkSize)
-			} else {
-				b.WriteString("")
-			}
-			if start > 0 {
-				b.WriteString("\n")
-			}
-			var refs []string
-			for _, n := range chunk {
-				refs = append(refs, sysID+"."+c4Ident(n.ID))
-			}
-			fmt.Fprintf(&b, "  view %s {\n", vName)
-			fmt.Fprintf(&b, "    title %s\n", c4Quote(vTitle))
-			fmt.Fprintf(&b, "    description %s\n", c4Quote(fmt.Sprintf("Partitioned L4 component slice for %s (<=6 nodes per canvas)", reg.System.Name)))
-			fmt.Fprintf(&b, "    include %s\n", strings.Join(refs, ", "))
-			b.WriteString("    autoLayout TopBottom\n")
-			b.WriteString("  }\n")
-		}
+		// Partition >10-node or dense systems by connectivity so every canvas
+		// satisfies ARCH-READABILITY and keeps linked components together.
+		writePartitionedViews(&b, reg.System.Name, sysID, g)
 	}
 	b.WriteString("}\n")
 	b.WriteString(likeC4End + "\n")
 	return b.String()
 }
 
+// writePartitionedViews writes one view per connectivity part; the first is
+// "index", the rest "slice_<n>".
+func writePartitionedViews(b *strings.Builder, system, sysID string, g *GraphReport) {
+	names := map[string]string{}
+	for _, n := range g.Nodes {
+		names[n.ID] = n.Name
+		if n.Name == "" {
+			names[n.ID] = n.ID
+		}
+	}
+	parts := partitionViews(g.Nodes, g.Edges)
+	for i, p := range parts {
+		vName := "index"
+		if i > 0 {
+			vName = fmt.Sprintf("slice_%d", i+1)
+			b.WriteString("\n")
+		}
+		var focus, refs []string
+		for _, id := range p.core {
+			focus = append(focus, names[id])
+		}
+		for _, id := range p.all() {
+			refs = append(refs, sysID+"."+c4Ident(id))
+		}
+		desc := fmt.Sprintf("%s and their direct dependencies", strings.Join(focus, ", "))
+		switch {
+		case p.links:
+			desc = "Import links not drawn on the other views"
+		case len(p.context) == 0 && isolatedPart(p, g.Edges):
+			desc = "Components with no import links to other components"
+		}
+		fmt.Fprintf(b, "  view %s {\n", vName)
+		fmt.Fprintf(b, "    title %s\n", c4Quote(fmt.Sprintf("%s — L4 Components (%d/%d)", system, i+1, len(parts))))
+		fmt.Fprintf(b, "    description %s\n", c4Quote(desc))
+		fmt.Fprintf(b, "    include %s\n", strings.Join(refs, ", "))
+		b.WriteString("    autoLayout TopBottom\n")
+		b.WriteString("  }\n")
+	}
+}
+
+// isolatedPart reports whether no edge touches any of p's components.
+func isolatedPart(p viewPart, edges []GraphEdge) bool {
+	in := map[string]bool{}
+	for _, id := range p.core {
+		in[id] = true
+	}
+	for _, e := range edges {
+		if e.From != e.To && (in[e.From] || in[e.To]) {
+			return false
+		}
+	}
+	return true
+}
+
 // WriteLikeC4 writes rendered LikeC4 content to outPath, preserving any manual
 // text outside the arc:likec4:begin / arc:likec4:end markers if the file exists,
-// and ensures a standalone likec4.config.json sits alongside it.
-func WriteLikeC4(outPath, rendered string) error {
+// and ensures a standalone likec4.config.json named projectName sits alongside it.
+func WriteLikeC4(outPath, rendered, projectName string) error {
 	dir := filepath.Dir(outPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -177,19 +202,22 @@ func WriteLikeC4(outPath, rendered string) error {
 	if err := os.WriteFile(outPath, []byte(rendered), 0o644); err != nil {
 		return err
 	}
-	return EnsureLikeC4Config(dir)
+	return EnsureLikeC4Config(dir, projectName)
 }
 
 // EnsureLikeC4Config writes a minimal standalone likec4.config.json in dir if
 // one does not already exist, so 'npx likec4 validate' succeeds with 0 errors.
-func EnsureLikeC4Config(dir string) error {
+// The project is named after the registry system (projectName), never after
+// the working directory, which in a linked worktree is the worktree's folder
+// (arc-4d6). An empty projectName falls back to the folder above dir.
+func EnsureLikeC4Config(dir, projectName string) error {
 	cfgPath := filepath.Join(dir, "likec4.config.json")
 	if _, err := os.Stat(cfgPath); err == nil {
 		return nil
 	}
 	cfg := map[string]any{
 		"$schema": "https://likec4.dev/schemas/config.json",
-		"name":    filepath.Base(filepath.Dir(dir)),
+		"name":    likeC4ProjectName(dir, projectName),
 	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
@@ -197,6 +225,22 @@ func EnsureLikeC4Config(dir string) error {
 	}
 	return os.WriteFile(cfgPath, append(data, '\n'), 0o644)
 }
+
+// likeC4ProjectName returns a LikeC4 project name: projectName lower-cased
+// with anything but letters, digits, '-' and '_' replaced by '-'.
+func likeC4ProjectName(dir, projectName string) string {
+	name := strings.TrimSpace(projectName)
+	if name == "" {
+		name = filepath.Base(filepath.Dir(dir))
+	}
+	name = strings.Trim(nonProjectName.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if name == "" {
+		return "architecture"
+	}
+	return name
+}
+
+var nonProjectName = regexp.MustCompile(`[^a-z0-9_-]+`)
 
 // ExtractGeneratedLikeC4 returns the arc-managed block from an existing .c4
 // file, or "" if no markers exist.
