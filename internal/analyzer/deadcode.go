@@ -11,10 +11,11 @@ type deadCodeAnalyzer struct{}
 
 func (deadCodeAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "dead-code",
-		Title:       "Dead / Unreferenced Components",
-		Scope:       "component",
-		DefaultMode: ModeBlock,
+		ID:           "dead-code",
+		Title:        "Dead / Unreferenced Components",
+		Scope:        "component",
+		DefaultMode:  ModeBlock,
+		BaseCompared: true,
 	}
 }
 

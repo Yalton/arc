@@ -11,10 +11,11 @@ type hubsAnalyzer struct{}
 
 func (hubsAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "god-hubs",
-		Title:       "God-Hub Components",
-		Scope:       "component",
-		DefaultMode: ModeBlock,
+		ID:           "god-hubs",
+		Title:        "God-Hub Components",
+		Scope:        "component",
+		DefaultMode:  ModeBlock,
+		BaseCompared: true,
 		DefaultThresholds: map[string]float64{
 			"hub_multiplier": 3.0,
 			"min_components": 4,

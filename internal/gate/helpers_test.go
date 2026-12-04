@@ -100,6 +100,9 @@ func (r *testRepo) gate(mode string, only ...string) *Report {
 		r.t.Fatal(err)
 	}
 	if !ctx.All {
+		if gitx.HasHead(r.root) {
+			ctx.BaseRev = baseRev
+		}
 		if data, ok, _ := gitx.FileAt(r.root, baseRev, registry.Path); ok {
 			if ctx.BaseReg, err = registry.Parse(data); err != nil {
 				r.t.Fatal(err)

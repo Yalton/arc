@@ -27,6 +27,11 @@ type Meta struct {
 	Scope             string             `json:"scope"` // "repo", "component", "file"
 	DefaultMode       Mode               `json:"default_mode"`
 	DefaultThresholds map[string]float64 `json:"default_thresholds,omitempty"`
+	// BaseCompared marks an analyzer that reads every file through
+	// Input.ReadFile, so it can be run on the base revision. A diff-scoped
+	// gate drops its findings that the base revision already had at the
+	// same or a higher metric (SPEC principle 6, arc-8oq).
+	BaseCompared bool `json:"base_compared,omitempty"`
 }
 
 // RuleConfig holds per-repo overrides from policy or .arch/registry.yaml.
@@ -138,6 +143,17 @@ func (r *Registry) All() []Analyzer {
 
 // RunAll executes all registered analyzers (respecting per-analyzer mode and
 // threshold overrides) and tags each finding's severity from its effective mode.
+// BaseComparedIDs returns the ids of registered analyzers with BaseCompared.
+func (r *Registry) BaseComparedIDs() []string {
+	var ids []string
+	for _, a := range r.All() {
+		if m := a.Meta(); m.BaseCompared {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids
+}
+
 func (r *Registry) RunAll(base Input, overrides map[string]RuleConfig, only []string) ([]Finding, error) {
 	want := map[string]bool{}
 	for _, id := range only {

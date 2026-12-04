@@ -12,10 +12,11 @@ type cyclesAnalyzer struct{}
 
 func (cyclesAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "cycles",
-		Title:       "Component Dependency Cycles",
-		Scope:       "component",
-		DefaultMode: ModeBlock,
+		ID:           "cycles",
+		Title:        "Component Dependency Cycles",
+		Scope:        "component",
+		DefaultMode:  ModeBlock,
+		BaseCompared: true,
 	}
 }
 

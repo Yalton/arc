@@ -519,7 +519,14 @@ carries `labels`; this is read from the runner source and docs, not tested
 on a live instance.
 
 Pre-existing violations in untouched files do not fail `placement`, `size`
-or `boundaries`; only the change set is judged. `placement`, `structure` and
+or `boundaries`; only the change set is judged.
+The graph analyzers (`cycles`, `dead-code`, `god-hubs`, `layers`) are judged
+against the comparison commit (`HEAD`, or the merge-base with `--base`):
+the gate also runs them on that commit and drops each finding it already
+had at the same or a higher metric, so deleting code from a module that is
+already a hub passes. A finding that remains is new or worse because of the
+change and is reported even when the component it names is not in the
+change set, so adding an importer to a hub fails (arc-8oq). `placement`, `structure` and
 `size` skip files under module paths, including a staged gitlink. `arc gate
 --all` judges the whole tree (used by `audit`).
 
