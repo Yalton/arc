@@ -11,10 +11,11 @@ type layersAnalyzer struct{}
 
 func (layersAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "layers",
-		Title:       "Layer & Boundary Violations",
-		Scope:       "component",
-		DefaultMode: ModeBlock,
+		ID:           "layers",
+		Title:        "Layer & Boundary Violations",
+		Scope:        "component",
+		DefaultMode:  ModeBlock,
+		BaseCompared: true,
 	}
 }
 

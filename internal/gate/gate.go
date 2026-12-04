@@ -60,10 +60,11 @@ type Context struct {
 	Base    bool            // judging a diff against --base (CI on pull requests)
 	// Approved is set when a maintainer approved structural registry
 	// changes (ARC_APPROVED=1, from the arch-approved label in CI).
-	Approved bool
-	Staged   bool               // file contents come from the index
-	BaseReg           *registry.Registry            // registry at the comparison point; nil if none or All
-	TileContracts     []beads.TileContract          // optional override for active bead tile contracts (tests)
+	Approved          bool
+	Staged            bool                           // file contents come from the index
+	BaseReg           *registry.Registry             // registry at the comparison point; nil if none or All
+	BaseRev           string                         // commit the change is compared with; "" if none or All
+	TileContracts     []beads.TileContract           // optional override for active bead tile contracts (tests)
 	AnalyzerOverrides map[string]analyzer.RuleConfig // optional per-analyzer policy overrides (v0.2)
 	ExpectedLikeC4    func() (string, error)         // optional LikeC4 staleness provider (wired by cmd/arc)
 	Now               time.Time

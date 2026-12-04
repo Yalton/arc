@@ -88,6 +88,9 @@ func runGate(out *output, args []string) int {
 	}
 	if err == nil && !*all {
 		ctx.BaseReg, err = baseRegistry(r.root, baseRev)
+		if gitx.HasHead(r.root) {
+			ctx.BaseRev = baseRev
+		}
 	}
 	if err != nil {
 		return out.fail(exitUsage, "gate: "+err.Error())
