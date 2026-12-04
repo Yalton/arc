@@ -72,8 +72,11 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 		}
 	}
 	b.WriteString("  }\n\n")
+	// Edges carry no title: LikeC4's auto-layout places edge labels where a
+	// reader cannot tell which line they belong to (arc-c4w). The import
+	// count is in the description, shown when the edge is selected.
 	for _, e := range g.Edges {
-		fmt.Fprintf(&b, "  %s.%s -[uses]-> %s.%s %s\n",
+		fmt.Fprintf(&b, "  %s.%s -[uses]-> %s.%s {\n    description %s\n  }\n",
 			sysID, c4Ident(e.From),
 			sysID, c4Ident(e.To),
 			c4Quote(fmt.Sprintf("imports (%d)", e.Count)),

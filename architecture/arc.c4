@@ -65,63 +65,177 @@ model {
     }
   }
 
-  arc.analyzer -[uses]-> arc.imports 'imports (1)'
-  arc.analyzer -[uses]-> arc.registry 'imports (2)'
-  arc.analyzer -[uses]-> arc.symbols 'imports (1)'
-  arc.audit -[uses]-> arc.analyzer 'imports (3)'
-  arc.audit -[uses]-> arc.beads 'imports (1)'
-  arc.audit -[uses]-> arc.brief 'imports (1)'
-  arc.audit -[uses]-> arc.gate 'imports (1)'
-  arc.audit -[uses]-> arc.gitx 'imports (1)'
-  arc.audit -[uses]-> arc.imports 'imports (1)'
-  arc.audit -[uses]-> arc.registry 'imports (5)'
-  arc.audit -[uses]-> arc.symbols 'imports (2)'
-  arc.beads -[uses]-> arc.brief 'imports (1)'
-  arc.beads -[uses]-> arc.registry 'imports (1)'
-  arc.beads -[uses]-> arc.symbols 'imports (1)'
-  arc.brief -[uses]-> arc.registry 'imports (3)'
-  arc.brief -[uses]-> arc.symbols 'imports (2)'
-  arc.cli -[uses]-> arc.analyzer 'imports (1)'
-  arc.cli -[uses]-> arc.audit 'imports (3)'
-  arc.cli -[uses]-> arc.beads 'imports (3)'
-  arc.cli -[uses]-> arc.brief 'imports (1)'
-  arc.cli -[uses]-> arc.gate 'imports (2)'
-  arc.cli -[uses]-> arc.gitx 'imports (3)'
-  arc.cli -[uses]-> arc.hook 'imports (1)'
-  arc.cli -[uses]-> arc.initcmd 'imports (2)'
-  arc.cli -[uses]-> arc.mcp 'imports (1)'
-  arc.cli -[uses]-> arc.registry 'imports (6)'
-  arc.cli -[uses]-> arc.rules 'imports (2)'
-  arc.cli -[uses]-> arc.server 'imports (3)'
-  arc.cli -[uses]-> arc.symbols 'imports (2)'
-  arc.gate -[uses]-> arc.analyzer 'imports (2)'
-  arc.gate -[uses]-> arc.beads 'imports (2)'
-  arc.gate -[uses]-> arc.brief 'imports (1)'
-  arc.gate -[uses]-> arc.gitx 'imports (7)'
-  arc.gate -[uses]-> arc.imports 'imports (1)'
-  arc.gate -[uses]-> arc.registry 'imports (11)'
-  arc.gate -[uses]-> arc.rules 'imports (2)'
-  arc.gate -[uses]-> arc.server 'imports (1)'
-  arc.gate -[uses]-> arc.symbols 'imports (2)'
-  arc.hook -[uses]-> arc.beads 'imports (1)'
-  arc.hook -[uses]-> arc.brief 'imports (2)'
-  arc.hook -[uses]-> arc.gitx 'imports (2)'
-  arc.hook -[uses]-> arc.registry 'imports (2)'
-  arc.hook -[uses]-> arc.server 'imports (1)'
-  arc.hook -[uses]-> arc.symbols 'imports (1)'
-  arc.initcmd -[uses]-> arc.gate 'imports (1)'
-  arc.initcmd -[uses]-> arc.gitx 'imports (1)'
-  arc.initcmd -[uses]-> arc.hook 'imports (1)'
-  arc.initcmd -[uses]-> arc.registry 'imports (4)'
-  arc.mcp -[uses]-> arc.registry 'imports (1)'
-  arc.mcp -[uses]-> arc.server 'imports (1)'
-  arc.registry -[uses]-> arc.gitx 'imports (1)'
-  arc.rules -[uses]-> arc.gitx 'imports (3)'
-  arc.rules -[uses]-> arc.imports 'imports (1)'
-  arc.server -[uses]-> arc.analyzer 'imports (3)'
-  arc.server -[uses]-> arc.gitx 'imports (2)'
-  arc.server -[uses]-> arc.rules 'imports (1)'
-  arc.symbols -[uses]-> arc.registry 'imports (2)'
+  arc.analyzer -[uses]-> arc.imports {
+    description 'imports (1)'
+  }
+  arc.analyzer -[uses]-> arc.registry {
+    description 'imports (2)'
+  }
+  arc.analyzer -[uses]-> arc.symbols {
+    description 'imports (1)'
+  }
+  arc.audit -[uses]-> arc.analyzer {
+    description 'imports (3)'
+  }
+  arc.audit -[uses]-> arc.beads {
+    description 'imports (1)'
+  }
+  arc.audit -[uses]-> arc.brief {
+    description 'imports (1)'
+  }
+  arc.audit -[uses]-> arc.gate {
+    description 'imports (1)'
+  }
+  arc.audit -[uses]-> arc.gitx {
+    description 'imports (1)'
+  }
+  arc.audit -[uses]-> arc.imports {
+    description 'imports (1)'
+  }
+  arc.audit -[uses]-> arc.registry {
+    description 'imports (5)'
+  }
+  arc.audit -[uses]-> arc.symbols {
+    description 'imports (2)'
+  }
+  arc.beads -[uses]-> arc.brief {
+    description 'imports (1)'
+  }
+  arc.beads -[uses]-> arc.registry {
+    description 'imports (1)'
+  }
+  arc.beads -[uses]-> arc.symbols {
+    description 'imports (1)'
+  }
+  arc.brief -[uses]-> arc.registry {
+    description 'imports (3)'
+  }
+  arc.brief -[uses]-> arc.symbols {
+    description 'imports (2)'
+  }
+  arc.cli -[uses]-> arc.analyzer {
+    description 'imports (1)'
+  }
+  arc.cli -[uses]-> arc.audit {
+    description 'imports (3)'
+  }
+  arc.cli -[uses]-> arc.beads {
+    description 'imports (3)'
+  }
+  arc.cli -[uses]-> arc.brief {
+    description 'imports (1)'
+  }
+  arc.cli -[uses]-> arc.gate {
+    description 'imports (2)'
+  }
+  arc.cli -[uses]-> arc.gitx {
+    description 'imports (3)'
+  }
+  arc.cli -[uses]-> arc.hook {
+    description 'imports (1)'
+  }
+  arc.cli -[uses]-> arc.initcmd {
+    description 'imports (2)'
+  }
+  arc.cli -[uses]-> arc.mcp {
+    description 'imports (1)'
+  }
+  arc.cli -[uses]-> arc.registry {
+    description 'imports (6)'
+  }
+  arc.cli -[uses]-> arc.rules {
+    description 'imports (2)'
+  }
+  arc.cli -[uses]-> arc.server {
+    description 'imports (3)'
+  }
+  arc.cli -[uses]-> arc.symbols {
+    description 'imports (2)'
+  }
+  arc.gate -[uses]-> arc.analyzer {
+    description 'imports (2)'
+  }
+  arc.gate -[uses]-> arc.beads {
+    description 'imports (2)'
+  }
+  arc.gate -[uses]-> arc.brief {
+    description 'imports (1)'
+  }
+  arc.gate -[uses]-> arc.gitx {
+    description 'imports (7)'
+  }
+  arc.gate -[uses]-> arc.imports {
+    description 'imports (1)'
+  }
+  arc.gate -[uses]-> arc.registry {
+    description 'imports (11)'
+  }
+  arc.gate -[uses]-> arc.rules {
+    description 'imports (2)'
+  }
+  arc.gate -[uses]-> arc.server {
+    description 'imports (1)'
+  }
+  arc.gate -[uses]-> arc.symbols {
+    description 'imports (2)'
+  }
+  arc.hook -[uses]-> arc.beads {
+    description 'imports (1)'
+  }
+  arc.hook -[uses]-> arc.brief {
+    description 'imports (2)'
+  }
+  arc.hook -[uses]-> arc.gitx {
+    description 'imports (2)'
+  }
+  arc.hook -[uses]-> arc.registry {
+    description 'imports (2)'
+  }
+  arc.hook -[uses]-> arc.server {
+    description 'imports (1)'
+  }
+  arc.hook -[uses]-> arc.symbols {
+    description 'imports (1)'
+  }
+  arc.initcmd -[uses]-> arc.gate {
+    description 'imports (1)'
+  }
+  arc.initcmd -[uses]-> arc.gitx {
+    description 'imports (1)'
+  }
+  arc.initcmd -[uses]-> arc.hook {
+    description 'imports (1)'
+  }
+  arc.initcmd -[uses]-> arc.registry {
+    description 'imports (4)'
+  }
+  arc.mcp -[uses]-> arc.registry {
+    description 'imports (1)'
+  }
+  arc.mcp -[uses]-> arc.server {
+    description 'imports (1)'
+  }
+  arc.registry -[uses]-> arc.gitx {
+    description 'imports (1)'
+  }
+  arc.rules -[uses]-> arc.gitx {
+    description 'imports (3)'
+  }
+  arc.rules -[uses]-> arc.imports {
+    description 'imports (1)'
+  }
+  arc.server -[uses]-> arc.analyzer {
+    description 'imports (3)'
+  }
+  arc.server -[uses]-> arc.gitx {
+    description 'imports (2)'
+  }
+  arc.server -[uses]-> arc.rules {
+    description 'imports (1)'
+  }
+  arc.symbols -[uses]-> arc.registry {
+    description 'imports (2)'
+  }
 }
 
 views {
