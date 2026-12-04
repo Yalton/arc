@@ -35,6 +35,26 @@ func TestShellWritesProtected(t *testing.T) {
 		"vim .arch/baseline.json",
 		`echo "$(rm .arch/baseline.json)"`,
 		"ls; rm .arch/baseline.json",
+		// wrappers, whatever options they take
+		"timeout 5 rm .arch/baseline.json",
+		"nice -n 5 rm .arch/baseline.json",
+		"sudo -n rm .arch/baseline.json",
+		"env -i rm .arch/baseline.json",
+		"time -p rm .arch/baseline.json",
+		`eval "rm .arch/baseline.json"`,
+		// writes through variables
+		`f=.arch/baseline.json; rm "$f"`,
+		`f=.arch/baseline.json; echo x > "$f"`,
+		`f=.arch/cache/policy.json; cp /tmp/x "$f"`,
+		// >&file writes file
+		"echo x >& .arch/baseline.json",
+		// here-documents run by a shell or expanded
+		"bash <<EOF\nrm .arch/baseline.json\nEOF\n",
+		"python3 <<'EOF'\nopen('.arch/baseline.json','w').write('{}')\nEOF\n",
+		"cat <<EOF\n$(rm .arch/baseline.json)\nEOF\n",
+		// fail closed: unknown commands given a protected path
+		"awk -i inplace '{print}' .arch/baseline.json",
+		"python3 rewrite.py .arch/baseline.json",
 	}
 	allowed := []string{
 		"cat .arch/baseline.json",
@@ -53,6 +73,13 @@ func TestShellWritesProtected(t *testing.T) {
 		"cp .arch/registry.yaml /tmp/reg.yaml",
 		"cat > /tmp/note.md <<'EOF'\nrm -rf .arch/baseline.json\necho x > .git/hooks/pre-commit\nEOF\n",
 		"bd create x -d \"$(cat <<'EOF'\nrm .arch/baseline.json\nEOF\n)\"",
+		"cat > /tmp/x <<EOF\nthe file .arch/baseline.json is protected\nEOF\n",
+		"timeout 5 cat .arch/baseline.json",
+		"sudo -u root cat .arch/baseline.json",
+		"rm -rf /tmp/scratch/repo/.git",
+		"rm -rf /tmp/scratch/repo/.arch/cache",
+		"echo x 2>&1 >/tmp/out",
+		"git status",
 	}
 	for _, cmd := range blocked {
 		if !shellWritesProtected(cmd) {

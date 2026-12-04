@@ -12,9 +12,11 @@ type shellCmd struct {
 // shellScanner splits a shell command line into simple commands. It is not
 // a full shell parser: it understands quoting, the separators ; & | && ||
 // and newlines, ( ) { } grouping, $( ) and backtick substitutions (also
-// inside double quotes), output redirections, and here-documents, whose
-// bodies are data and are skipped. That is enough to tell a command that
-// writes a file from one that merely names it in quoted text (arc-07v).
+// inside double quotes), output redirections, and here-documents. A
+// here-document body is data, except that a shell or interpreter reading it
+// runs it, and an unquoted body expands $( ) and backticks. That is enough
+// to tell a command that writes a file from one that merely names it in
+// quoted text (arc-07v).
 type shellScanner struct {
 	src     string
 	i       int
@@ -22,9 +24,17 @@ type shellScanner struct {
 	cur     shellCmd
 	word    strings.Builder
 	inWord  bool
-	redir   bool     // next word is a redirect target
-	heredoc []string // pending here-document delimiters
-	nested  []string // command substitutions found inside double quotes
+	redir   bool      // next word is a redirect target
+	heredoc []heredoc // here-documents opened on the current line
+	bodies  []heredoc // here-documents read so far, with their bodies
+	nested  []string  // command substitutions found inside double quotes
+}
+
+type heredoc struct {
+	delim  string
+	quoted bool // a quoted delimiter turns off expansion in the body
+	owner  int  // index in cmds of the command reading the body
+	body   string
 }
 
 func parseShell(src string) []shellCmd {
@@ -34,7 +44,50 @@ func parseShell(src string) []shellCmd {
 	for _, n := range s.nested {
 		cmds = append(cmds, parseShell(n)...)
 	}
+	for _, h := range s.bodies {
+		cmds = append(cmds, h.commands(cmds)...)
+	}
 	return cmds
+}
+
+// commands returns what a here-document body runs: the body itself when a
+// shell or interpreter reads it (as if passed with -c), and otherwise the
+// command substitutions an unquoted body expands.
+func (h heredoc) commands(cmds []shellCmd) []shellCmd {
+	if h.owner < len(cmds) {
+		words := cmds[h.owner].words
+		for len(words) > 0 && (isAssignment(words[0]) || wrappers[words[0]]) {
+			words = words[1:]
+		}
+		if len(words) > 0 {
+			if name := lastPathElem(words[0]); subShell[name] || inlineScript[name] || name == "perl" {
+				return []shellCmd{{words: []string{name, "-c", h.body}}}
+			}
+		}
+	}
+	if h.quoted {
+		return nil
+	}
+	sub := &shellScanner{src: h.body}
+	var out []shellCmd
+	for sub.i < len(sub.src) {
+		switch {
+		case sub.src[sub.i] == '$' && sub.peek(1) == '(':
+			out = append(out, parseShell(sub.until(sub.i+2, ')'))...)
+		case sub.src[sub.i] == '`':
+			out = append(out, parseShell(sub.until(sub.i+1, '`'))...)
+		default:
+			sub.i++
+		}
+	}
+	return out
+}
+
+func lastPathElem(w string) string {
+	if i := strings.LastIndexByte(w, '/'); i >= 0 {
+		return w[i+1:]
+	}
+	return w
 }
 
 func (s *shellScanner) scan() {
@@ -156,7 +209,8 @@ func (s *shellScanner) input() {
 		if s.peek(0) == '-' {
 			s.i++
 		}
-		s.heredoc = append(s.heredoc, s.readWord())
+		delim, quoted := s.readWord()
+		s.heredoc = append(s.heredoc, heredoc{delim: delim, quoted: quoted, owner: len(s.cmds)})
 		return
 	}
 	s.i++
@@ -169,12 +223,15 @@ func (s *shellScanner) output() {
 		s.i++
 	}
 	if s.peek(0) == '&' {
-		// >&2 duplicates a descriptor; no file is written.
 		s.i++
-		for s.i < len(s.src) && (s.src[s.i] >= '0' && s.src[s.i] <= '9' || s.src[s.i] == '-') {
-			s.i++
+		if c := s.peek(0); c >= '0' && c <= '9' || c == '-' {
+			// >&2 duplicates a descriptor; no file is written.
+			for s.i < len(s.src) && (s.src[s.i] >= '0' && s.src[s.i] <= '9' || s.src[s.i] == '-') {
+				s.i++
+			}
+			return
 		}
-		return
+		// >&file writes file (like &>file).
 	}
 	s.redir = true
 }
@@ -193,25 +250,30 @@ func (s *shellScanner) redirectAfterDigits() bool {
 	return false
 }
 
-// readWord reads one here-document delimiter word, quotes removed.
-func (s *shellScanner) readWord() string {
+// readWord reads one here-document delimiter word, quotes removed, and
+// reports whether any part of it was quoted.
+func (s *shellScanner) readWord() (string, bool) {
 	for s.i < len(s.src) && (s.src[s.i] == ' ' || s.src[s.i] == '\t') {
 		s.i++
 	}
 	var b strings.Builder
+	quoted := false
 	for s.i < len(s.src) && strings.IndexByte(" \t\n;&|<>()", s.src[s.i]) < 0 {
 		if c := s.src[s.i]; c != '\'' && c != '"' && c != '\\' {
 			b.WriteByte(c)
+		} else {
+			quoted = true
 		}
 		s.i++
 	}
-	return b.String()
+	return b.String(), quoted
 }
 
-// skipHeredocs moves past the bodies of here-documents opened on the line
-// that just ended.
+// skipHeredocs reads the bodies of here-documents opened on the line that
+// just ended and moves past them.
 func (s *shellScanner) skipHeredocs() {
-	for _, delim := range s.heredoc {
+	for _, h := range s.heredoc {
+		var body strings.Builder
 		for s.i < len(s.src) {
 			end := strings.IndexByte(s.src[s.i:], '\n')
 			line := s.src[s.i:]
@@ -221,10 +283,13 @@ func (s *shellScanner) skipHeredocs() {
 			} else {
 				s.i = len(s.src)
 			}
-			if strings.TrimLeft(line, "\t") == delim {
+			if strings.TrimLeft(line, "\t") == h.delim {
 				break
 			}
+			body.WriteString(line + "\n")
 		}
+		h.body = body.String()
+		s.bodies = append(s.bodies, h)
 	}
 	s.heredoc = nil
 }
