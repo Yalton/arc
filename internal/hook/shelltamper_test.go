@@ -60,6 +60,11 @@ func TestShellWritesProtected(t *testing.T) {
 		// fail closed: unknown commands given a protected path
 		"awk -i inplace '{print}' .arch/baseline.json",
 		"python3 rewrite.py .arch/baseline.json",
+		// the cache in the git directory (arc-bt4)
+		"rm .git/arc-cache/policy.json",
+		"rm -rf .git/arc-cache",
+		"echo '{}' > /repo/.git/worktrees/feature/arc-cache/policy.json",
+		"rm -rf /repo/.git/worktrees/feature/arc-cache",
 	}
 	allowed := []string{
 		"cat .arch/baseline.json",
@@ -85,6 +90,8 @@ func TestShellWritesProtected(t *testing.T) {
 		"rm -rf /tmp/scratch/repo/.arch/cache",
 		"echo x 2>&1 >/tmp/out",
 		"git status",
+		"cat .git/arc-cache/policy.json",
+		"git worktree remove .worktrees/feature",
 	}
 	for _, cmd := range blocked {
 		if !shellWritesProtected(cmd) {

@@ -43,7 +43,7 @@ model {
     }
     gitx = component 'Git access' {
       description 'Repository root, file lists and change sets, by shelling out to git.'
-      technology '4 files, 34 symbols'
+      technology '5 files, 39 symbols'
     }
     gate = component 'Gate' {
       description 'Deterministic checks over a change set for pre-commit and CI, one file per check.'
@@ -149,6 +149,7 @@ model {
   arc.rules -[uses]-> arc.gitx 'imports (3)'
   arc.rules -[uses]-> arc.imports 'imports (1)'
   arc.server -[uses]-> arc.analyzer 'imports (3)'
+  arc.server -[uses]-> arc.gitx 'imports (2)'
   arc.server -[uses]-> arc.rules 'imports (1)'
   arc.symbols -[uses]-> arc.registry 'imports (2)'
 }

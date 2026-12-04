@@ -1,6 +1,7 @@
 package hook
 
 import (
+	"github.com/Yalton/arc/internal/gitx"
 	"os"
 	"path/filepath"
 	"strings"
@@ -125,7 +126,7 @@ func TestShellIgnoredDeletedAndNoSession(t *testing.T) {
 			t.Fatalf("call %d: %+v", i, d)
 		}
 	}
-	if m, _ := filepath.Glob(filepath.Join(root, ".arch/cache/*")); len(m) != 1 {
+	if m, _ := filepath.Glob(filepath.Join(gitx.CacheDir(root), "*")); len(m) != 1 {
 		t.Fatalf("only the s1 state may exist: %v", m)
 	}
 }
@@ -143,7 +144,7 @@ func TestShellCapsUnownedList(t *testing.T) {
 
 func TestShellStateErrorsWarnOnly(t *testing.T) {
 	root := newRepo(t)
-	write(t, root, ".arch/cache", "not a directory")
+	write(t, root, ".git/"+gitx.CacheName, "not a directory")
 	write(t, root, "internal/foo/x.go", "package foo\n")
 	d := Decide(shell(root, "s1"), now)
 	if d.Deny || d.Warning == "" || !strings.Contains(d.Feedback, "internal/foo/x.go") {
@@ -157,7 +158,7 @@ func TestShellStateErrorsWarnOnly(t *testing.T) {
 
 func TestShellLegacyStateRead(t *testing.T) {
 	root := newRepo(t)
-	write(t, root, ".arch/cache/hook-s1.json", `["goal"]`)
+	write(t, root, ".git/"+gitx.CacheName+"/hook-s1.json", `["goal"]`)
 	write(t, root, "internal/goal/goal.go", "package goal\n\nvar X = 1\n")
 	if d := Decide(shell(root, "s1"), now); d != (Decision{}) {
 		t.Fatalf("goal was briefed under the old state format: %+v", d)

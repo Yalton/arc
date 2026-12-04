@@ -638,7 +638,7 @@ Reads the harness's hook payload on stdin, answers in the harness's format.
   the only deny besides placement. Otherwise, if the target is unowned and
   new, deny with the `place` message. Otherwise allow and attach `brief
   <path>` as added context, once per concept per session (session id from
-  the payload; state in `.arch/cache/`). Creating a new file in an owned
+  the payload; state in arc's cache directory, see "Local cache"). Creating a new file in an owned
   concept that was already briefed this session attaches that concept's
   provides again (a new file is where duplication starts). The first
   allowed write of a session, when the registry has modules, also carries
@@ -650,7 +650,7 @@ Reads the harness's hook payload on stdin, answers in the harness's format.
   `git --no-optional-locks status --porcelain=v1 -z --untracked-files=all
   --no-renames --ignore-submodules=all` call compared with the session's snapshot of dirty paths
   (porcelain code, modification time and size per path, kept in the same
-  `.arch/cache/` state file as the briefed concepts). A dirty path whose
+  cache-directory state file as the briefed concepts). A dirty path whose
   signature differs from the snapshot counts as changed; on the session's
   first shell command, when there is no snapshot yet, only paths modified
   in the last 10 minutes count, so files that were dirty before the session
@@ -806,7 +806,7 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   `arc serve`).
 - When `--server` or `ARC_SERVER_URL` is set, pushes the snapshot (LikeC4,
   graph JSON, registry JSON, findings, health score, `.fleet.json` project type)
-  to `arc serve` and refreshes `.arch/cache/rules-bundle.json`.
+  to `arc serve` and refreshes `rules-bundle.json` in arc's cache directory.
 
 ### `arc serve [--listen 127.0.0.1:8742] [--db <path>] [--token <tok>] [--stdio]`
 
@@ -829,7 +829,16 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   - `GET /api/rules`, `POST /api/rules`, `POST /api/v1/rules/propose`,
     `POST /api/rules/{id}/approve`, `POST /api/rules/{id}/reject`,
     `/api/v1/rules/`, `GET /api/bundle`.
-- **Auth:** hard Admin (`--admin-token` / `ARC_ADMIN_TOKEN`) vs. Agent (`--agent-token` / `ARC_AGENT_TOKEN`, `403 Forbidden` on governance mutations) split, plus `--signing-secret` (`ARC_SIGNING_SECRET`) HMAC-SHA256 signing for `.arch/cache/policy.json`.
+- **Local cache:** the signed `policy.json`, the `rules-bundle.json` and the
+  per-session hook state live in the working tree's own git directory:
+  `.git/arc-cache/` for the main worktree and `.git/worktrees/<id>/arc-cache/`
+  for a linked one, so nothing arc writes appears in the working tree and
+  `git worktree remove` takes the cache with it. Outside a git repository the
+  cache is `.arch/cache/`. When arc writes its cache in a git working tree it
+  removes the files it left in `.arch/cache/` before this change (arc-bt4).
+  The policy and rule bundle are protected from agent edits wherever they
+  live.
+- **Auth:** hard Admin (`--admin-token` / `ARC_ADMIN_TOKEN`) vs. Agent (`--agent-token` / `ARC_AGENT_TOKEN`, `403 Forbidden` on governance mutations) split, plus `--signing-secret` (`ARC_SIGNING_SECRET`) HMAC-SHA256 signing for the cached `policy.json`.
 - **MCP tools:** `arc_get_architecture`, `arc_suggest_tile`,
   `arc_repo_findings`, `arc_get_standards`, `arc_propose_rule`. Candidate rules
   submitted via `arc_propose_rule` or `POST /api/rules` never enforce until
@@ -851,7 +860,7 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   test files, and lines marked `arc:allow`), and blocks newly added files that
   duplicate an existing exported interface symbol.
 - **`rules`:** runs approved `regex` rules from the local offline cache
-  (`.arch/cache/rules-bundle.json`) in `<1ms` without network I/O; `arc hook`
+  (`rules-bundle.json` in arc's cache directory) in `<1ms` without network I/O; `arc hook`
   similarly enforces approved `path` rules offline.
 
 ## Beads integration details

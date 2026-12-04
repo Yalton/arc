@@ -105,7 +105,7 @@ with `--listen 0.0.0.0:8742 --token <secret>`:
   `arc_get_architecture`, `arc_suggest_tile`, `arc_repo_findings`,
   `arc_get_standards`, and `arc_propose_rule`.
 - **Offline `<1s` local checks:** `arc sync` caches approved rules to
-  `.arch/cache/rules-bundle.json`, so `arc gate` and `arc hook` enforce them
+  `rules-bundle.json` in arc's cache directory (`.git/arc-cache/`), so `arc gate` and `arc hook` enforce them
   locally with zero network I/O.
 
 ## Harness notes

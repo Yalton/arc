@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/Yalton/arc/internal/gitx"
 	"io"
 	"net/http"
 	"net/url"
@@ -13,9 +14,12 @@ import (
 	"time"
 )
 
-// BundleCacheRelPath is where local clients cache the approved rule bundle so
-// <1s hook and gate checks work offline without network I/O.
-const BundleCacheRelPath = ".arch/cache/rules-bundle.json"
+// BundleCachePath is where local clients cache the approved rule bundle so
+// <1s hook and gate checks work offline without network I/O: in arc's cache
+// directory (gitx.CacheDir).
+func BundleCachePath(root string) string {
+	return filepath.Join(gitx.CacheDir(root), "rules-bundle.json")
+}
 
 // SnapshotRequest is the payload pushed to POST /api/repos/{name}/snapshot.
 type SnapshotRequest struct {
@@ -117,7 +121,7 @@ func (c *Client) FetchPolicy(repo string) (*PolicyBundle, error) {
 }
 
 // SyncLocalPolicy fetches the signed PolicyBundle and writes it atomically to
-// <root>/.arch/cache/policy.json.
+// the repo's cache directory.
 func (c *Client) SyncLocalPolicy(root, repo string) (*PolicyBundle, error) {
 	b, err := c.FetchPolicy(repo)
 	if err != nil {
@@ -216,7 +220,7 @@ func (c *Client) SyncLocalCache(root, projectType string) (*RuleBundle, error) {
 
 // WriteCachedRuleBundle persists bundle atomically to the repo's local cache.
 func WriteCachedRuleBundle(root string, bundle RuleBundle) error {
-	p := filepath.Join(root, filepath.FromSlash(BundleCacheRelPath))
+	p := BundleCachePath(root)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
@@ -228,13 +232,17 @@ func WriteCachedRuleBundle(root string, bundle RuleBundle) error {
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	if err := os.Rename(tmp, p); err != nil {
+		return err
+	}
+	gitx.RemoveLegacyCache(root)
+	return nil
 }
 
 // LoadCachedRuleBundle reads the local offline rule bundle cache, returning
 // (nil, nil) if no cache file exists.
 func LoadCachedRuleBundle(root string) (*RuleBundle, error) {
-	p := filepath.Join(root, filepath.FromSlash(BundleCacheRelPath))
+	p := BundleCachePath(root)
 	data, err := os.ReadFile(p)
 	if os.IsNotExist(err) {
 		return nil, nil

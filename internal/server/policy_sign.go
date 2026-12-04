@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/Yalton/arc/internal/gitx"
 	"os"
 	"path/filepath"
 	"time"
@@ -15,7 +16,9 @@ import (
 
 // PolicyCacheRelPath is where local clients cache the HMAC-signed repo policy
 // bundle so <1s offline gate and hook checks verify integrity without network.
-const PolicyCacheRelPath = ".arch/cache/policy.json"
+func PolicyCachePath(root string) string {
+	return filepath.Join(gitx.CacheDir(root), "policy.json")
+}
 
 // PolicyBundle is the HMAC-signed per-repo governance policy exported by
 // GET /api/v1/repos/{repo}/policy.
@@ -80,9 +83,10 @@ func computePolicyHMAC(b PolicyBundle, secret string) (string, error) {
 	return hex.EncodeToString(mac.Sum(nil)), nil
 }
 
-// WriteCachedPolicy writes b atomically to <root>/.arch/cache/policy.json.
+// WriteCachedPolicy writes b atomically to PolicyCachePath(root) and removes
+// the cache files older arc versions left in .arch/cache.
 func WriteCachedPolicy(root string, b PolicyBundle) error {
-	p := filepath.Join(root, filepath.FromSlash(PolicyCacheRelPath))
+	p := PolicyCachePath(root)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
@@ -94,13 +98,17 @@ func WriteCachedPolicy(root string, b PolicyBundle) error {
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	if err := os.Rename(tmp, p); err != nil {
+		return err
+	}
+	gitx.RemoveLegacyCache(root)
+	return nil
 }
 
-// LoadCachedPolicy reads <root>/.arch/cache/policy.json and verifies its HMAC
+// LoadCachedPolicy reads PolicyCachePath(root) and verifies its HMAC
 // signature when secret is non-empty. Returns (nil, nil) if no cache exists.
 func LoadCachedPolicy(root, secret string) (*PolicyBundle, error) {
-	p := filepath.Join(root, filepath.FromSlash(PolicyCacheRelPath))
+	p := PolicyCachePath(root)
 	data, err := os.ReadFile(p)
 	if os.IsNotExist(err) {
 		return nil, nil

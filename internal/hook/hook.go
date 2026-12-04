@@ -58,9 +58,6 @@ type Decision struct {
 	Warning  string // arc-internal problem; the action is still allowed
 }
 
-// cacheDir holds per-session hook state (gitignored by arc init).
-const cacheDir = ".arch/cache"
-
 // activeTileContracts loads tile contracts for active/claimed beads in root.
 // Replaced in tests.
 var activeTileContracts = func(root string) ([]beads.TileContract, error) {
@@ -148,10 +145,7 @@ func preWrite(ev Event, now time.Time) (Decision, error) {
 		abs[i] = filepath.Clean(p)
 		// Check control-file tamper lock before findRoot (git rev-parse fails inside .git/).
 		slash := filepath.ToSlash(abs[i])
-		if !isHumanApproved() && (strings.Contains(slash, "/.git/hooks/") ||
-			strings.HasSuffix(slash, "/.arch/baseline.json") ||
-			strings.HasSuffix(slash, "/.arch/cache/policy.json") ||
-			strings.HasSuffix(slash, "/.arch/cache/rules-bundle.json")) {
+		if !isHumanApproved() && isProtectedAbsPath(slash) {
 			return Decision{Deny: true, Reason: "arc: direct agent edits to " + p + " are blocked; ask a human operator to update governance files or set ARC_APPROVED=1"}, nil
 		}
 	}
