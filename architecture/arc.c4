@@ -67,7 +67,7 @@ model {
     }
     hook = component 'Harness hooks' {
       description 'Harness-agnostic hook decisions plus per-harness payload adapters.'
-      technology '12 files, 19 symbols'
+      technology '14 files, 19 symbols'
     }
     beads = component 'Beads integration' {
       description 'bd CLI wrapper, bead triage against the registry, and active bead tile-contract enforcement; optional, skipped when bd or a workspace is missing.'
