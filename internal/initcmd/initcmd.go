@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -16,14 +17,14 @@ import (
 
 // Options selects optional init behaviour.
 type Options struct {
-	Scan     bool // propose draft concepts from the directory layout
+	Scan        bool // propose draft concepts from the directory layout
 	Claude      bool // add arc's hooks to .claude/settings.json
 	Codex       bool // add arc's hooks to .codex/hooks.json
 	Opencode    bool // install arc's plugin shim in .opencode/plugins/
 	Antigravity bool // add arc's hooks to .gemini/hooks.json
 	Beads       bool // set beads: true in a new registry (the repository uses beads)
-	Dupl     bool // add the dupl clone check when the registry lacks it (clones.go)
-	Jscpd    bool // add the jscpd clone check when the registry lacks it
+	Dupl        bool // add the dupl clone check when the registry lacks it (clones.go)
+	Jscpd       bool // add the jscpd clone check when the registry lacks it
 
 	CI string // "github" or "gitea" ("none" or ""): write a CI workflow running arc gate (ci.go)
 	// CIDetected marks CI as chosen by detection rather than requested: an
@@ -156,6 +157,17 @@ func ensureRegistry(root string, opts Options, res *Result) (*registry.Registry,
 func systemName(root string) string {
 	if abs, err := filepath.Abs(root); err == nil {
 		root = abs
+	}
+	if _, err := os.Stat(filepath.Join(root, ".git")); err == nil {
+		// In a linked worktree the folder name is the branch, not the repo:
+		// name the system after the main repository's folder.
+		out, err := exec.Command("git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+		if err == nil {
+			common := filepath.Clean(strings.TrimSpace(string(out)))
+			if filepath.Base(common) == ".git" {
+				return filepath.Base(filepath.Dir(common))
+			}
+		}
 	}
 	return filepath.Base(root)
 }

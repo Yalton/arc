@@ -15,7 +15,7 @@ import (
 )
 
 // sessionState is the per-session hook state in
-// .arch/cache/hook-<session>.json. Older arc versions wrote a bare JSON
+// hook-<session>.json in arc's cache directory (gitx.CacheDir). Older arc versions wrote a bare JSON
 // array of concept ids; it is read as Concepts.
 type sessionState struct {
 	// Concepts briefed this session.
@@ -39,6 +39,7 @@ type sessionState struct {
 	ModulesShown bool `json:"modules_shown,omitempty"`
 
 	path  string // "" without a session id: nothing persists
+	root  string
 	dirty bool
 }
 
@@ -51,7 +52,8 @@ func loadSession(root, session string) *sessionState {
 	if session == "" {
 		return st
 	}
-	st.path = filepath.Join(root, filepath.FromSlash(cacheDir), "hook-"+unsafeID.ReplaceAllString(session, "_")+".json")
+	st.root = root
+	st.path = filepath.Join(gitx.CacheDir(root), "hook-"+unsafeID.ReplaceAllString(session, "_")+".json")
 	data, err := os.ReadFile(st.path)
 	if err != nil {
 		return st
@@ -140,7 +142,12 @@ func (st *sessionState) save() error {
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, st.path)
+	if err := os.Rename(tmp, st.path); err != nil {
+		return err
+	}
+	// Files older arc versions left in the working tree go (arc-bt4).
+	gitx.RemoveLegacyCache(st.root)
+	return nil
 }
 
 // Seams for tests that count the git commands module submodules cost.

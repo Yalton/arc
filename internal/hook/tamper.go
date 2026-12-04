@@ -27,11 +27,24 @@ func isHumanApproved() bool {
 // 'analyzers:' rule-mode overrides.
 func isProtectedControlPath(rel string) bool {
 	rel = filepath.ToSlash(strings.TrimPrefix(rel, "./"))
-	switch rel {
-	case ".arch/baseline.json", ".arch/cache/policy.json", ".arch/cache/rules-bundle.json":
+	return isProtectedAbsPath("/" + rel)
+}
+
+// isProtectedAbsPath reports whether a slash-separated absolute path is a
+// governance file: the baseline, a hook, or arc's signed policy or rule
+// bundle in the cache, wherever the cache lives (.arch/cache outside git,
+// .git/arc-cache, or .git/worktrees/<id>/arc-cache).
+func isProtectedAbsPath(slash string) bool {
+	if strings.Contains(slash, "/.git/hooks/") || strings.HasSuffix(slash, "/.arch/baseline.json") {
 		return true
 	}
-	return strings.HasPrefix(rel, ".git/hooks/")
+	for _, f := range []string{"policy.json", "rules-bundle.json"} {
+		if strings.HasSuffix(slash, "/.arch/cache/"+f) ||
+			strings.Contains(slash, "/.git/") && strings.HasSuffix(slash, "/arc-cache/"+f) {
+			return true
+		}
+	}
+	return false
 }
 
 // checkPreShellTamper blocks bypass/tamper shell commands unless ARC_APPROVED=1.

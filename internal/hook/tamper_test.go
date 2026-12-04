@@ -56,7 +56,7 @@ concepts:
 	}
 
 	// 2. PreWrite blocks direct edits to governance control files, analyzers: overrides, and arc:allow without ARC_APPROVED=1.
-	for _, rel := range []string{".arch/baseline.json", ".arch/cache/policy.json", ".git/hooks/pre-commit"} {
+	for _, rel := range []string{".arch/baseline.json", ".arch/cache/policy.json", ".git/hooks/pre-commit", ".git/arc-cache/policy.json", ".git/arc-cache/rules-bundle.json"} {
 		d := Decide(Event{Kind: PreWrite, Cwd: root, Paths: []string{rel}}, now)
 		if !d.Deny {
 			t.Errorf("expected PreWrite deny for %q, got %+v", rel, d)

@@ -9,7 +9,18 @@ import (
 
 // protectedFiles are the governance files agents may not change without
 // ARC_APPROVED=1; .git/hooks/ is protected as a whole directory.
-var protectedFiles = []string{".arch/baseline.json", ".arch/cache/policy.json", ".arch/cache/rules-bundle.json"}
+var protectedFiles = []string{
+	".arch/baseline.json", ".arch/cache/policy.json", ".arch/cache/rules-bundle.json",
+	".git/arc-cache/policy.json", ".git/arc-cache/rules-bundle.json",
+}
+
+// protectedPatterns match the cache files of linked worktrees, which live
+// in the main repository's .git/worktrees/<id>/arc-cache (arc-bt4), and the
+// cache directories themselves.
+var protectedPatterns = []string{
+	".git/worktrees/*/arc-cache/policy.json", ".git/worktrees/*/arc-cache/rules-bundle.json",
+	".git/worktrees/*/arc-cache", ".git/arc-cache",
+}
 
 // Commands that may modify, remove or open for writing any of their operands.
 var mutateAnyArg = map[string]bool{
@@ -439,6 +450,11 @@ func (c *shellChecker) protected(a string) bool {
 			return true
 		}
 	}
+	for _, pat := range protectedPatterns {
+		if ok, _ := path.Match(pat, p); ok {
+			return true
+		}
+	}
 	if !rooted {
 		return false
 	}
@@ -472,7 +488,7 @@ func normalizeShellPath(a string) string {
 }
 
 func mentionsProtected(text string) bool {
-	if strings.Contains(text, ".git/hooks") || strings.Contains(text, ".arch/cache") {
+	if strings.Contains(text, ".git/hooks") || strings.Contains(text, ".arch/cache") || strings.Contains(text, "arc-cache") {
 		return true
 	}
 	for _, f := range protectedFiles {
