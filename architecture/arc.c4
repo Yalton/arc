@@ -164,7 +164,7 @@ views {
   view slice_2 {
     title 'arc — L4 Components (2/10)'
     description 'Audit, Analyzer engine, Server daemon, Symbols, Brief and place, Harness hooks and their direct dependencies'
-    include arc.audit, arc.analyzer, arc.server, arc.symbols, arc.brief, arc.hook, arc.gitx, arc.mcp
+    include arc.audit, arc.analyzer, arc.server, arc.symbols, arc.brief, arc.hook, arc.gitx
     autoLayout TopBottom
   }
 

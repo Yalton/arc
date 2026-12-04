@@ -11,7 +11,7 @@ const (
 	viewMaxDegree  = 6
 	viewCoreSize   = 6
 	// Context neighbours stop at these softer caps so a canvas stays calm.
-	contextMaxNodes = 8
+	contextMaxNodes = 7
 	contextMaxEdges = 12
 )
 
