@@ -13,8 +13,10 @@ type ownershipAnalyzer struct{}
 
 func (ownershipAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "data-ownership",
-		Title:       "Shared Table / Data-Ownership Conflicts",
+		ID:    "data-ownership",
+		Title: "Shared Table / Data-Ownership Conflicts",
+
+		Summary:     "Finds database tables written by more than one component.",
 		Scope:       "component",
 		DefaultMode: ModeBlock,
 	}

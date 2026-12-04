@@ -93,12 +93,25 @@ usage, configuration or environment error.
 
 ## Daemon & MCP (`arc serve`)
 
+![Repositories reporting to arc, least healthy first](docs/images/web-ui-repos.png)
+
+The Checks tab puts failing checks first, in plain language, and folds the
+passing ones away:
+
+![Checks for one repository: one failing check with its findings](docs/images/web-ui-checks.png)
+
+The Architecture tab draws the component map from the import graph. Point at
+a component to see what it imports and what imports it:
+
+![Component map of a large game repository with one component selected](docs/images/web-ui-map.png)
+
 `arc serve` runs locally on `127.0.0.1:8742` by default or on a shared host
 with `--listen 0.0.0.0:8742 --token <secret>`:
 
-- **Web UI (`/`):** registered repositories, health scores, interactive SVG
-  component dependency graphs, findings, and a human-only Candidate Rule
-  Approval Queue.
+- **Web UI (`/`):** every repository that runs `arc sync`, with a health
+  score, its component map, and the checks it fails. Admins can change how a
+  check behaves, accept an existing codebase's findings so only new ones fail
+  the gate, and approve rules that agents propose.
 - **Embeddable & JSON views:** `/api/repos/<name>/graph` and
   `/api/repos/<name>/embed`.
 - **MCP server (`/mcp` or `arc serve --stdio`):** exposes

@@ -16,8 +16,10 @@ type hotspotsAnalyzer struct{}
 
 func (hotspotsAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "hotspots",
-		Title:       "High-Churn Complexity Hotspots",
+		ID:    "hotspots",
+		Title: "High-Churn Complexity Hotspots",
+
+		Summary:     "Finds complex files that change often, where bugs tend to collect.",
 		Scope:       "file",
 		DefaultMode: ModeWarn,
 		DefaultThresholds: map[string]float64{

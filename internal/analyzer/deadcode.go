@@ -11,8 +11,12 @@ type deadCodeAnalyzer struct{}
 
 func (deadCodeAnalyzer) Meta() Meta {
 	return Meta{
-		ID:           "dead-code",
-		Title:        "Dead / Unreferenced Components",
+		ID:    "dead-code",
+		Title: "Dead / Unreferenced Components",
+
+		Summary: "Finds components nothing imports and that import nothing.",
+
+		Codes:        []string{"AUDIT-DEAD"},
 		Scope:        "component",
 		DefaultMode:  ModeBlock,
 		BaseCompared: true,

@@ -13,8 +13,12 @@ type likeC4ReadabilityAnalyzer struct{}
 
 func (likeC4ReadabilityAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "likec4-readability",
-		Title:       "LikeC4 ARCH-READABILITY Invariants",
+		ID:    "likec4-readability",
+		Title: "LikeC4 ARCH-READABILITY Invariants",
+
+		Summary: "Keeps each architecture diagram small enough to read.",
+
+		Codes:       []string{"ARCH-READABILITY"},
 		Scope:       "file",
 		DefaultMode: ModeBlock,
 		DefaultThresholds: map[string]float64{

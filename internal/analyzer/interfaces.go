@@ -14,8 +14,10 @@ type interfacesAnalyzer struct{}
 
 func (interfacesAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "undocumented-interfaces",
-		Title:       "Undocumented HTTP / CLI / MCP Interfaces",
+		ID:    "undocumented-interfaces",
+		Title: "Undocumented HTTP / CLI / MCP Interfaces",
+
+		Summary:     "Finds HTTP routes, CLI commands and MCP tools missing from the docs.",
 		Scope:       "file",
 		DefaultMode: ModeBlock,
 	}

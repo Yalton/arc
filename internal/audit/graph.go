@@ -173,7 +173,7 @@ func runGraphAudits(reg *registry.Registry, nodes []GraphNode, edges []GraphEdge
 				Code:     "AUDIT-CYCLES",
 				Severity: "error",
 				Path:     scc[0],
-				Message:  fmt.Sprintf("component dependency cycle involving: %s", strings.Join(scc, " <-> ")),
+				Message:  fmt.Sprintf("%d components import each other in a loop: %s", len(scc), strings.Join(scc, ", ")),
 			})
 		}
 	}
@@ -210,7 +210,7 @@ func runGraphAudits(reg *registry.Registry, nodes []GraphNode, edges []GraphEdge
 					Code:     "AUDIT-HUBS",
 					Severity: "warning",
 					Path:     n.ID,
-					Message:  fmt.Sprintf("god-hub %q has fan-in %d (>3x median %d); consider splitting or extracting narrow interfaces", n.ID, n.FanIn, median),
+					Message:  fmt.Sprintf("%q is imported by %d components; a typical component is imported by %d. Consider splitting it or giving callers narrower interfaces", n.ID, n.FanIn, median),
 				})
 			}
 		}
@@ -227,7 +227,7 @@ func runGraphAudits(reg *registry.Registry, nodes []GraphNode, edges []GraphEdge
 				Code:     "AUDIT-DEAD",
 				Severity: "warning",
 				Path:     n.ID,
-				Message:  fmt.Sprintf("isolated/dead module %q (%d files) has 0 incoming and 0 outgoing concept imports", n.ID, n.FileCount),
+				Message:  fmt.Sprintf("%q (%s) neither imports nor is imported by any other component. Remove it if unused, or map it as data or assets", n.ID, plural(n.FileCount, "file")),
 			})
 		}
 	}
@@ -266,4 +266,12 @@ func computeHealthScore(findings []GraphFinding) int {
 		return 0
 	}
 	return score
+}
+
+// plural formats a count with its noun, adding "s" unless the count is one.
+func plural(n int, noun string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s", noun)
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }

@@ -12,8 +12,10 @@ type adaptersAnalyzer struct{}
 
 func (adaptersAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "outside-adapters",
-		Title:       "External Client Imports Outside Adapters",
+		ID:    "outside-adapters",
+		Title: "External Client Imports Outside Adapters",
+
+		Summary:     "Finds outside clients (HTTP, databases, SDKs) used outside their adapter code.",
 		Scope:       "component",
 		DefaultMode: ModeBlock,
 	}

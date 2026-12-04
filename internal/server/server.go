@@ -420,6 +420,7 @@ func (s *Server) handleRepoMatrix(w http.ResponseWriter, repoName string) {
 	type matrixRow struct {
 		ID         string             `json:"id"`
 		Title      string             `json:"title"`
+		Summary    string             `json:"summary,omitempty"`
 		Scope      string             `json:"scope"`
 		Kind       string             `json:"kind"`
 		Mode       string             `json:"mode"`
@@ -429,9 +430,24 @@ func (s *Server) handleRepoMatrix(w http.ResponseWriter, repoName string) {
 
 	findingsByCode := map[string][]RepoFinding{}
 	for _, f := range findings {
-		key := strings.ToLower(strings.TrimPrefix(f.Code, "AUDIT-"))
-		findingsByCode[key] = append(findingsByCode[key], f)
 		findingsByCode[strings.ToLower(f.Code)] = append(findingsByCode[strings.ToLower(f.Code)], f)
+	}
+	// analyzerFindings returns the findings an analyzer emitted. Codes do not
+	// always follow the analyzer id (god-hubs emits AUDIT-HUBS).
+	analyzerFindings := func(m analyzer.Meta) []RepoFinding {
+		out := []RepoFinding{}
+		for _, f := range findings {
+			if m.EmitsCode(f.Code) {
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+	active := map[string]bool{}
+	if repo != nil {
+		for _, t := range repo.StackTags {
+			active[strings.ToLower(t)] = true
+		}
 	}
 
 	var rows []matrixRow
@@ -445,13 +461,11 @@ func (s *Server) handleRepoMatrix(w http.ResponseWriter, repoName string) {
 				th = ov.Thresholds
 			}
 		}
-		fs := findingsByCode[m.ID]
-		if fs == nil {
-			fs = []RepoFinding{}
-		}
+		fs := analyzerFindings(m)
 		rows = append(rows, matrixRow{
 			ID:         m.ID,
 			Title:      m.Title,
+			Summary:    m.Summary,
 			Scope:      m.Scope,
 			Kind:       "builtin_analyzer",
 			Mode:       mode,
@@ -460,6 +474,11 @@ func (s *Server) handleRepoMatrix(w http.ResponseWriter, repoName string) {
 		})
 	}
 	for _, r := range rules.BuiltInPacks() {
+		// Only packs for the repo's stack apply; a Go service is not shown
+		// the Godot or Bevy rules.
+		if !r.ActiveForTags(active) {
+			continue
+		}
 		mode := r.Mode
 		if ov, ok := overrides[r.ID]; ok {
 			mode = ov.Mode
@@ -467,6 +486,7 @@ func (s *Server) handleRepoMatrix(w http.ResponseWriter, repoName string) {
 		rows = append(rows, matrixRow{
 			ID:       r.ID,
 			Title:    r.Title,
+			Summary:  r.Message,
 			Scope:    strings.Join(r.Tags, ", "),
 			Kind:     string(r.Kind),
 			Mode:     mode,

@@ -11,8 +11,10 @@ type layersAnalyzer struct{}
 
 func (layersAnalyzer) Meta() Meta {
 	return Meta{
-		ID:           "layers",
-		Title:        "Layer & Boundary Violations",
+		ID:    "layers",
+		Title: "Layer & Boundary Violations",
+
+		Summary:      "Finds imports that cross a boundary the registry forbids.",
 		Scope:        "component",
 		DefaultMode:  ModeBlock,
 		BaseCompared: true,

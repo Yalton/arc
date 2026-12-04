@@ -18,8 +18,10 @@ type clonesAnalyzer struct{}
 
 func (clonesAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "clones",
-		Title:       "Cross-Component Code Clones & Duplicate Interfaces",
+		ID:    "clones",
+		Title: "Cross-Component Code Clones & Duplicate Interfaces",
+
+		Summary:     "Finds the same code copied between components.",
 		Scope:       "component",
 		DefaultMode: ModeBlock,
 		DefaultThresholds: map[string]float64{
@@ -50,7 +52,10 @@ func (clonesAnalyzer) Run(in Input) ([]Finding, error) {
 		}
 	}
 	if symsByFile, err := symbols.Symbols(in.Root, codeFiles); err == nil {
-		type ifaceLoc struct{ comp, file string; line int }
+		type ifaceLoc struct {
+			comp, file string
+			line       int
+		}
 		seenIface := map[string]ifaceLoc{}
 		for _, f := range codeFiles {
 			c := in.Reg.Owner(f)
@@ -77,7 +82,10 @@ func (clonesAnalyzer) Run(in Input) ([]Finding, error) {
 	}
 
 	// 2. Sliding-window normalized code-block clones across different components.
-	type blockLoc struct{ comp, file string; line int }
+	type blockLoc struct {
+		comp, file string
+		line       int
+	}
 	seenBlock := map[string]blockLoc{}
 	reportedPair := map[string]bool{}
 	for _, f := range codeFiles {
@@ -126,8 +134,10 @@ type specDriftAnalyzer struct{}
 
 func (specDriftAnalyzer) Meta() Meta {
 	return Meta{
-		ID:          "spec-drift",
-		Title:       "Overlapping Component Responsibilities (Spec Drift)",
+		ID:    "spec-drift",
+		Title: "Overlapping Component Responsibilities (Spec Drift)",
+
+		Summary:     "Finds components whose descriptions overlap, a sign two of them do the same job.",
 		Scope:       "component",
 		DefaultMode: ModeWarn,
 		DefaultThresholds: map[string]float64{
