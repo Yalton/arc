@@ -860,6 +860,25 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   leaves it byte-identical and unstaged, prints a notice and still exits 0,
   and the CI staleness check skips it. Adding the two marker lines opts the
   file in (arc-t6d).
+  Which file is "the system's map" is resolved before writing (arc-p71),
+  and the CI staleness check (`likec4.stale`) judges the same file. A
+  candidate is a `.c4` file directly in `architecture/` (not `_spec.c4`)
+  that (a) has arc's markers, (b) is named `<system>.c4` ignoring case, or
+  (c) declares the system's element id (ignoring case) as `<id> = system`
+  or, inside an `extend X { ... }` block, `<id> = container`. Rules:
+  files with markers win over the rest, so a marked `slop-infra.c4` is
+  updated in place and no `infra.c4` appears; with no marked file, a single
+  candidate is used, and if it has no markers it is a hand-written map and
+  is left alone with the notice above, never joined by a sibling; with no
+  candidate sync writes `architecture/<system>.c4`. When several files of
+  the same rank match (two marked files, or two unmarked candidates), sync
+  does not guess: it prints a notice naming them, writes and stages
+  nothing, exits 0, and the JSON reports `likec4_skipped: true`,
+  `likec4_match: "ambiguous"` and `likec4_candidates`. `likec4_match` is
+  otherwise `new`, `marked`, `name`, `system-id` or `explicit` (`--out`,
+  which bypasses resolution). A map that names its system differently from
+  the registry (`slop_infra` against system `infra`) matches no rule: set
+  `system.name` to the map's name.
   The generated block has no `specification`: repo maps must not define their
   own, so it uses only kinds from the operation map's base grammar
   (`system`, `component`, `uses`). arc writes that grammar to

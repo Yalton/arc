@@ -72,12 +72,16 @@ func runGate(out *output, args []string) int {
 		Progress:          os.Stderr,
 		Verbose:           *verbose,
 		Timeout:           *timeout,
-		ExpectedLikeC4: func() (string, error) {
+		ExpectedLikeC4: func() (string, string, error) {
+			res := audit.ResolveLikeC4(r.root, r.reg)
+			if res.Skip() {
+				return "", "", nil
+			}
 			g, err := audit.BuildGraph(r.root, r.reg, r.files)
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
-			return audit.RenderLikeC4(r.reg, g), nil
+			return res.Path, audit.RenderLikeC4(r.reg, g), nil
 		},
 	}
 	baseRev := "HEAD" // where the registry is compared from (reasons check)

@@ -51,33 +51,21 @@ func runSync(out *output, args []string) int {
 	}
 	c4 := audit.RenderLikeC4(reg, graph)
 	var rendered []string
-	handWritten := false
+	var handWritten bool
 
-	target := *outPath
+	target, resolution := *outPath, audit.LikeC4Resolution{Kind: "explicit", Path: filepath.ToSlash(*outPath)}
 	if target == "" {
-		name := strings.TrimSpace(reg.System.Name)
-		if name == "" {
-			name = filepath.Base(root)
-		}
-		target = filepath.Join("architecture", name+".c4")
+		resolution = audit.ResolveLikeC4(root, reg)
+		target = resolution.Path
+	}
+	skipped, notice := resolution.Skip(), resolution.Notice()
+	if notice != "" {
+		fmt.Fprintf(out.stderr, "sync: %s\n", notice)
 	}
 	if *writeFile {
-		absTarget := target
-		if !filepath.IsAbs(absTarget) {
-			absTarget = filepath.Join(root, filepath.FromSlash(target))
-		}
-		err := audit.WriteLikeC4(absTarget, c4, reg.System.Name)
-		switch {
-		case errors.Is(err, audit.ErrHandWritten):
-			// Never fail the pre-commit hook over the owner's own map (arc-t6d).
-			handWritten = true
-			fmt.Fprintf(out.stderr, "sync: %s: %v\n", filepath.ToSlash(target), err)
-		case err != nil:
+		var err error
+		if handWritten, err = writeSyncMap(out, root, target, c4, reg.System.Name, skipped, *stage); err != nil {
 			return out.fail(exitUsage, "sync: write LikeC4: "+err.Error())
-		}
-		if *stage && !handWritten {
-			cmd := exec.Command("git", "-C", root, "add", filepath.ToSlash(target))
-			_ = cmd.Run()
 		}
 		// Refresh ARCHITECTURE.md and the agent snippets too, so a registry
 		// edit followed by 'arc sync' leaves 'arc gate' passing (arc-b9a).
@@ -138,7 +126,7 @@ func runSync(out *output, args []string) int {
 	var text strings.Builder
 	fmt.Fprintf(&text, "sync %s: %d concepts, %d edges, %d audit findings, health %d/100\n",
 		reg.System.Name, len(graph.Nodes), len(graph.Edges), len(graph.Findings), graph.HealthScore)
-	if *writeFile && !handWritten {
+	if *writeFile && !handWritten && !skipped {
 		fmt.Fprintf(&text, "wrote %s\n", filepath.ToSlash(target))
 	}
 	if len(rendered) > 0 {
@@ -152,17 +140,46 @@ func runSync(out *output, args []string) int {
 	}
 
 	out.result(strings.TrimRight(text.String(), "\n"), map[string]any{
-		"system":        reg.System.Name,
-		"project_type":  projectType,
-		"likec4_path":   filepath.ToSlash(target),
-		"written":       *writeFile && !handWritten,
-		"hand_written":  handWritten,
-		"rendered":      nonNil(rendered),
-		"pushed":        pushed,
-		"bundle_synced": bundleSynced,
-		"graph":         graph,
+		"system":            reg.System.Name,
+		"project_type":      projectType,
+		"likec4_path":       filepath.ToSlash(target),
+		"written":           *writeFile && !handWritten && !skipped,
+		"hand_written":      handWritten,
+		"likec4_match":      resolution.Kind,
+		"likec4_notice":     notice,
+		"likec4_skipped":    skipped,
+		"likec4_candidates": nonNil(resolution.Candidates),
+		"rendered":          nonNil(rendered),
+		"pushed":            pushed,
+		"bundle_synced":     bundleSynced,
+		"graph":             graph,
 	})
 	return exitOK
+}
+
+// writeSyncMap writes the generated map to target (relative to root unless
+// absolute) and stages it when asked. A hand-written map is left alone with a
+// notice, reported as handWritten, and never fails the pre-commit hook
+// (arc-t6d); with skipped nothing is written at all.
+func writeSyncMap(out *output, root, target, c4, system string, skipped, stage bool) (handWritten bool, err error) {
+	if skipped {
+		return false, nil
+	}
+	abs := target
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(root, filepath.FromSlash(target))
+	}
+	switch err = audit.WriteLikeC4(abs, c4, system); {
+	case errors.Is(err, audit.ErrHandWritten):
+		fmt.Fprintf(out.stderr, "sync: %s: %v\n", filepath.ToSlash(target), err)
+		return true, nil
+	case err != nil:
+		return false, err
+	}
+	if stage {
+		_ = exec.Command("git", "-C", root, "add", filepath.ToSlash(target)).Run()
+	}
+	return false, nil
 }
 
 // renderAfterSync rewrites the arc-rendered blocks (ARCHITECTURE.md,

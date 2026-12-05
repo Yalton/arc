@@ -62,12 +62,12 @@ type Context struct {
 	// Approved is set when a maintainer approved structural registry
 	// changes (ARC_APPROVED=1, from the arch-approved label in CI).
 	Approved          bool
-	Staged            bool                           // file contents come from the index
-	BaseReg           *registry.Registry             // registry at the comparison point; nil if none or All
-	BaseRev           string                         // commit the change is compared with; "" if none or All
-	TileContracts     []beads.TileContract           // optional override for active bead tile contracts (tests)
-	AnalyzerOverrides map[string]analyzer.RuleConfig // optional per-analyzer policy overrides (v0.2)
-	ExpectedLikeC4    func() (string, error)         // optional LikeC4 staleness provider (wired by cmd/arc)
+	Staged            bool                                  // file contents come from the index
+	BaseReg           *registry.Registry                    // registry at the comparison point; nil if none or All
+	BaseRev           string                                // commit the change is compared with; "" if none or All
+	TileContracts     []beads.TileContract                  // optional override for active bead tile contracts (tests)
+	AnalyzerOverrides map[string]analyzer.RuleConfig        // optional per-analyzer policy overrides (v0.2)
+	ExpectedLikeC4    func() (path, want string, err error) // optional LikeC4 staleness provider: the resolved map file and its expected block; path "" means nothing to judge (wired by cmd/arc)
 	Now               time.Time
 	// Progress, when set, receives check timing lines (progress.go): a check
 	// still running after SlowCheck, and how long it took. Verbose reports
