@@ -39,6 +39,7 @@ type Rule struct {
 	Kind       RuleKind           `json:"kind" yaml:"kind"`
 	Mode       string             `json:"mode,omitempty" yaml:"mode,omitempty"` // "block" | "warn" | "off"
 	FileGlob   string             `json:"file_glob,omitempty" yaml:"file_glob,omitempty"`
+	CrateDeps  []string           `json:"crate_deps,omitempty" yaml:"crate_deps,omitempty"` // Rust: only crates whose Cargo.toml depends on one of these
 	AllowedIn  []string           `json:"allowed_in,omitempty" yaml:"allowed_in,omitempty"`
 	Pattern    string             `json:"pattern,omitempty" yaml:"pattern,omitempty"`
 	Language   string             `json:"language,omitempty" yaml:"language,omitempty"` // for ast_grep
@@ -68,6 +69,8 @@ type EvalOptions struct {
 	Approved     bool // ARC_APPROVED=1 allows inline 'arc:allow' suppression
 	RunExternals bool // true to invoke ast-grep / linter_cmd when installed
 	ReadFile     func(path string) ([]byte, bool, error)
+
+	crates *crateDeps // per-Evaluate Cargo.toml cache for Rule.CrateDeps
 }
 
 // ActiveForTags reports whether r applies to the active stack tags.
@@ -93,6 +96,8 @@ func Evaluate(list []Rule, opts EvalOptions) []Violation {
 	for _, t := range opts.ActiveTags {
 		tagSet[strings.ToLower(t)] = true
 	}
+
+	opts.crates = newCrateDeps(opts.ReadFile)
 
 	var out []Violation
 	for _, r := range list {
@@ -135,7 +140,7 @@ func evalForbiddenPattern(r Rule, sev string, opts EvalOptions) []Violation {
 		if fc.Status == gitx.Deleted || isTestFile(fc.Path) {
 			continue
 		}
-		if !matchGlobOrAll(r.FileGlob, fc.Path) || matchAnyGlob(r.AllowedIn, fc.Path) {
+		if !matchGlobOrAll(r.FileGlob, fc.Path) || matchAnyGlob(r.AllowedIn, fc.Path) || !opts.crates.allows(r, fc.Path) {
 			continue
 		}
 		testLines := rustTestCode(fc.Path, opts)

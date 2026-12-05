@@ -577,6 +577,12 @@ test code: files `registry.IsTest` recognises (Go, Python, JS/TS, GDScript,
 C#, and Rust `*_test.rs`, `*_tests.rs`, `tests.rs`, `tests/` directories) and,
 in Rust files, `#[cfg(test)]` items and `#[test]`/`#[tokio::test]` functions
 (found by a lexical brace scan of the file as staged, best effort).
+A rule with `crate_deps` applies to a Rust file only when the nearest
+`Cargo.toml` above it lists one of those crates (or a sub-crate such as
+`bevy_ecs` for `bevy`) in its `[dependencies]`, `[dev-dependencies]`,
+`[build-dependencies]` or `[target.*.dependencies]`; `[workspace.dependencies]`
+does not count. `bevy-rs:no-prod-unwrap` uses `crate_deps: [bevy]`, so plain
+crates in a Bevy workspace are not judged by it (arc-bxj).
 The graph analyzers (`cycles`, `dead-code`, `god-hubs`, `layers`) are judged
 against the comparison commit (`HEAD`, or the merge-base with `--base`):
 the gate also runs them on that commit and drops each finding it already
