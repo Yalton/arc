@@ -70,3 +70,13 @@ func TestBoundariesCSharpSameNamespaceReferenceFails(t *testing.T) {
 	wantFindings(t, r.gate("staged", "boundaries").Findings,
 		"src/runtime/Net/Session.cs:6: imports Game.Net (tests/Net), crossing boundary runtime-not-tests")
 }
+
+// A test-only type written out in full, with no using, still crosses the
+// boundary; the finding sits on the line that names it (arc-qqx).
+func TestBoundariesCSharpFullyQualifiedReferenceFails(t *testing.T) {
+	r := csBoundariesRepo(t)
+	r.write("src/runtime/App/Main.cs", "namespace Game.App;\n\npublic class Main\n{\n    private Game.Net.Client client;\n    private Game.Net.FakeClient fake;\n}\n")
+	r.git("add", "-A")
+	wantFindings(t, r.gate("staged", "boundaries").Findings,
+		"src/runtime/App/Main.cs:6: imports Game.Net.FakeClient (tests/Net), crossing boundary runtime-not-tests")
+}
