@@ -446,7 +446,7 @@ unchanged.
 | `boundaries` | an import in a changed file crosses a `deny` boundary (Go via `go list -json`; Python and TS/JS via import-line parsing) |
 | `flags` | a flag is past `expires` |
 | `removals` | a removal is past `remove_by`; or its paths no longer exist but the entry remains (delete the entry) |
-| `size` | a changed file exceeds `file_lines`, or a changed Go function exceeds `function_lines` |
+| `size` | a changed file exceeds `file_lines`, or a touched function exceeds `function_lines`; a file or function already over its limit at the comparison commit fails only when it grows |
 | `modules` | a file under an installed module changed, a submodule module has local changes, `go.mod` replaces a module's `import`, or a module is not wired (below) |
 | `checks.*` | an external command reports a finding not in its baseline (compared as a multiset: a finding fails when its normalized form occurs more times than in the baseline); for the duplicate-code ids `dupl` and `jscpd` the message is `duplicates existing code: <line>; extend or reuse the existing code instead of copying` |
 | `reasons` | the change adds a non-draft concept (or turns a draft into one) without a `reason`; skipped when the comparison point has no registry (adoption); with `--all`, every non-draft concept needs one |
@@ -531,7 +531,13 @@ carries `labels`; this is read from the runner source and docs, not tested
 on a live instance.
 
 Pre-existing violations in untouched files do not fail `placement`, `size`
-or `boundaries`; only the change set is judged.
+or `boundaries`; only the change set is judged. `size` also judges growth
+rather than legacy size: a file, or a function matched by name, that was
+already over its limit at the comparison commit passes while the change does
+not make it longer (with an info line), so enrolling a repository with
+oversized legacy files does not fail every commit that touches one
+(arc-puk). A new file, one that crosses the limit and any growth fail;
+ceilings stored in the ratchet baseline file, when present, take precedence.
 The graph analyzers (`cycles`, `dead-code`, `god-hubs`, `layers`) are judged
 against the comparison commit (`HEAD`, or the merge-base with `--base`):
 the gate also runs them on that commit and drops each finding it already

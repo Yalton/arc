@@ -14,9 +14,17 @@ import (
 
 // checkSize fails changed files over limits.file_lines and changed functions
 // over limits.function_lines across 120+ languages (via Universal Ctags JSON
-// mode, falling back to Go AST when ctags is absent). When .arch/baseline.json
-// baselines a legacy file, it applies a strict one-way ratchet: edits that stay
-// at or below the baselined ceiling pass, while any growth hard-fails.
+// mode, falling back to Go AST when ctags is absent).
+//
+// Growth is judged, not legacy size (arc-puk): a file or function that was
+// already over its limit at the comparison commit passes while the change
+// does not make it longer, so enrolling a repository with oversized legacy
+// files does not fail every commit that touches one. A new file, a file or
+// function that crosses the limit, and any growth past the old length fail.
+// --all has no comparison commit and judges everything in full.
+//
+// When .arch/baseline.json baselines a legacy file, its stored ceilings are
+// used instead (a strict one-way ratchet).
 func checkSize(ctx *Context) ([]Finding, error) {
 	lim := ctx.Reg.Limits
 	if lim.FileLines <= 0 && lim.FunctionLines <= 0 {
@@ -42,10 +50,9 @@ func checkSize(ctx *Context) ([]Finding, error) {
 			continue // binary
 		}
 		fileLines := countLines(data)
-		var funcFindings []Finding
-		maxFunc := 0
+		var spans []funcSpan
 		if lim.FunctionLines > 0 {
-			funcFindings, maxFunc = checkLongFuncs(fc, data, lim.FunctionLines)
+			spans = functionSpans(fc.Path, data)
 		}
 
 		// If the file is baselined in .arch/baseline.json, enforce one-way ratchet.
@@ -53,63 +60,154 @@ func checkSize(ctx *Context) ([]Finding, error) {
 			if fb, isBaselined := base.Files[fc.Path]; isBaselined {
 				out = append(out, EvalFileRatchet(fc.Path, fb, FileBaseline{
 					Lines:        fileLines,
-					MaxFuncLines: maxFunc,
+					MaxFuncLines: maxSpanLines(spans),
 				}, lim.FileLines, lim.FunctionLines)...)
 				continue
 			}
 		}
 
+		prev := ctx.previousVersion(fc.Path)
 		if lim.FileLines > 0 && fileLines > lim.FileLines {
-			out = append(out, Finding{Path: fc.Path, Entry: "limits.file_lines", Message: fmt.Sprintf(
-				"%d lines, over the limit of %d. Split it along the concept's responsibilities.", fileLines, lim.FileLines)})
+			out = append(out, fileSizeFinding(fc.Path, fileLines, lim.FileLines, prev))
 		}
-		out = append(out, funcFindings...)
+		if lim.FunctionLines > 0 {
+			out = append(out, longFuncFindings(fc, spans, lim.FunctionLines, prev)...)
+		}
 	}
 	return out, nil
 }
 
-func checkLongFuncs(fc gitx.FileChange, data []byte, limit int) ([]Finding, int) {
-	// Prefer Go AST for .go files (exact, zero subprocess overhead); use
-	// Universal Ctags JSON mode for all other languages (Python, TS/JS, C#,
-	// GDScript, Rust, C/C++, Lua, etc.).
-	if strings.HasSuffix(fc.Path, ".go") {
-		fs := longFuncs(fc, data, limit)
-		maxL := 0
-		fset := token.NewFileSet()
-		if f, err := parser.ParseFile(fset, fc.Path, data, parser.SkipObjectResolution); err == nil {
-			for _, d := range f.Decls {
-				if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
-					n := fset.Position(fn.End()).Line - fset.Position(fn.Pos()).Line + 1
-					if n > maxL {
-						maxL = n
-					}
+// previous is a file as of the comparison commit, read on first use.
+type previous struct {
+	read  func() ([]byte, bool)
+	data  []byte
+	ok    bool
+	done  bool
+	spans map[string]int // function name -> longest span, lazily
+}
+
+func (p *previous) get() ([]byte, bool) {
+	if !p.done {
+		p.done = true
+		if p.read != nil {
+			p.data, p.ok = p.read()
+		}
+	}
+	return p.data, p.ok
+}
+
+// previousVersion returns the file at the comparison commit; it reads as
+// absent under --all and when there is no such commit.
+func (ctx *Context) previousVersion(path string) *previous {
+	if ctx.All || ctx.BaseRev == "" {
+		return &previous{}
+	}
+	return &previous{read: func() ([]byte, bool) {
+		data, ok, err := gitx.FileAt(ctx.Root, ctx.BaseRev, path)
+		return data, ok && err == nil
+	}}
+}
+
+// fileSizeFinding reports a file over the limit: an error unless it was
+// already over at the comparison commit and did not grow, which is noted.
+func fileSizeFinding(path string, lines, limit int, prev *previous) Finding {
+	if old, ok := prev.get(); ok {
+		if n := countLines(old); n > limit {
+			if lines <= n {
+				return Finding{Severity: Info, Path: path, Entry: "limits.file_lines", Message: fmt.Sprintf(
+					"%d lines, over the limit of %d before this change too; it passes because it did not grow (was %d). Split it when you next work here.", lines, limit, n)}
+			}
+			return Finding{Path: path, Entry: "limits.file_lines", Message: fmt.Sprintf(
+				"grew from %d to %d lines; it was already over the limit of %d. Keep it at %d or fewer, or split it along the concept's responsibilities.", n, lines, limit, n)}
+		}
+	}
+	return Finding{Path: path, Entry: "limits.file_lines", Message: fmt.Sprintf(
+		"%d lines, over the limit of %d. Split it along the concept's responsibilities.", lines, limit)}
+}
+
+// longFuncFindings reports touched functions over the limit. A function
+// already over the limit at the comparison commit (matched by name) passes
+// while it does not grow.
+func longFuncFindings(fc gitx.FileChange, spans []funcSpan, limit int, prev *previous) []Finding {
+	var out []Finding
+	for _, sp := range spans {
+		if sp.lines <= limit || !touched(fc.Added, sp.start, sp.end) {
+			continue
+		}
+		if was := prev.funcLines(fc.Path, sp.name); was > limit {
+			if sp.lines <= was {
+				continue
+			}
+			out = append(out, Finding{Path: fc.Path, Line: sp.start, Entry: "limits.function_lines", Message: fmt.Sprintf(
+				"func %s grew from %d to %d lines; it was already over the limit of %d. Extract helpers instead of growing it.", sp.name, was, sp.lines, limit)})
+			continue
+		}
+		out = append(out, Finding{Path: fc.Path, Line: sp.start, Entry: "limits.function_lines", Message: fmt.Sprintf(
+			"func %s is %d lines, over the limit of %d. Extract helpers.", sp.name, sp.lines, limit)})
+	}
+	return out
+}
+
+// funcLines returns the length of the longest function named name in the
+// previous version, or 0.
+func (p *previous) funcLines(path, name string) int {
+	if p.spans == nil {
+		p.spans = map[string]int{}
+		if old, ok := p.get(); ok {
+			for _, sp := range functionSpans(path, old) {
+				if sp.lines > p.spans[sp.name] {
+					p.spans[sp.name] = sp.lines
 				}
 			}
 		}
-		return fs, maxL
 	}
-	spans, ok := symbols.CtagsFunctionSpans(fc.Path, data)
+	return p.spans[name]
+}
+
+// funcSpan is one function: its name and first and last line.
+type funcSpan struct {
+	name              string
+	start, end, lines int
+}
+
+// functionSpans lists the functions in a file: exactly through the Go
+// parser for .go files, through Universal Ctags for other languages (none
+// when ctags is missing or the Go file does not parse).
+func functionSpans(path string, data []byte) []funcSpan {
+	if strings.HasSuffix(path, ".go") {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, data, parser.SkipObjectResolution)
+		if err != nil {
+			return nil
+		}
+		var out []funcSpan
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			start, end := fset.Position(fn.Pos()).Line, fset.Position(fn.End()).Line
+			out = append(out, funcSpan{name: funcName(fn), start: start, end: end, lines: end - start + 1})
+		}
+		return out
+	}
+	spans, ok := symbols.CtagsFunctionSpans(path, data)
 	if !ok {
-		return nil, 0
+		return nil
 	}
-	var out []Finding
-	maxL := 0
+	out := make([]funcSpan, 0, len(spans))
 	for _, sp := range spans {
-		if sp.Lines > maxL {
-			maxL = sp.Lines
-		}
-		if sp.Lines <= limit || !touched(fc.Added, sp.StartLine, sp.EndLine) {
-			continue
-		}
-		out = append(out, Finding{
-			Path:  fc.Path,
-			Line:  sp.StartLine,
-			Entry: "limits.function_lines",
-			Message: fmt.Sprintf("func %s is %d lines, over the limit of %d. Extract helpers.",
-				sp.Name, sp.Lines, limit),
-		})
+		out = append(out, funcSpan{name: sp.Name, start: sp.StartLine, end: sp.EndLine, lines: sp.Lines})
 	}
-	return out, maxL
+	return out
+}
+
+func maxSpanLines(spans []funcSpan) int {
+	m := 0
+	for _, sp := range spans {
+		m = max(m, sp.lines)
+	}
+	return m
 }
 
 func countLines(data []byte) int {
@@ -121,32 +219,6 @@ func countLines(data []byte) int {
 		n++
 	}
 	return n
-}
-
-// longFuncs reports Go functions longer than limit (func keyword to closing
-// brace) that contain an added line. Unparseable files are skipped.
-func longFuncs(fc gitx.FileChange, data []byte, limit int) []Finding {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, fc.Path, data, parser.SkipObjectResolution)
-	if err != nil {
-		return nil
-	}
-	var out []Finding
-	for _, d := range f.Decls {
-		fn, ok := d.(*ast.FuncDecl)
-		if !ok || fn.Body == nil {
-			continue
-		}
-		start := fset.Position(fn.Pos()).Line
-		end := fset.Position(fn.End()).Line
-		n := end - start + 1
-		if n <= limit || !touched(fc.Added, start, end) {
-			continue
-		}
-		out = append(out, Finding{Path: fc.Path, Line: start, Entry: "limits.function_lines", Message: fmt.Sprintf(
-			"func %s is %d lines, over the limit of %d. Extract helpers.", funcName(fn), n, limit)})
-	}
-	return out
 }
 
 func touched(added []gitx.Line, start, end int) bool {
