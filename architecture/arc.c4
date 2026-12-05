@@ -54,7 +54,7 @@ model {
     }
     audit = component 'Audit' {
       description 'arc audit — deterministic drift report, LikeC4 architecture sync, and graph audits (cycles, hubs, layers, dead modules).'
-      technology '9 files, 36 symbols'
+      technology '9 files, 37 symbols'
     }
     server = component 'Server daemon' {
       description 'arc serve — single-binary local/remote HTTP server, SQLite store, embedded Web UI, and offline rule-bundle cache client.'
