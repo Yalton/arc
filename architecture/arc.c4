@@ -21,7 +21,7 @@ model {
     }
     imports = component 'Import extraction' {
       description 'Imports of Go, Python, TS/JS, C# and GDScript files resolved to repository paths, for the boundaries check and graph audits.'
-      technology '12 files, 5 symbols'
+      technology '13 files, 5 symbols'
     }
     brief = component 'Brief and place' {
       description 'Owning-concept lookup with closest-concept suggestions, and compact agent-facing briefs.'
