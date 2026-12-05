@@ -1,6 +1,7 @@
 package analyzer
 
 import (
+	"bytes"
 	"fmt"
 	"regexp"
 	"sort"
@@ -22,7 +23,7 @@ func (ownershipAnalyzer) Meta() Meta {
 	}
 }
 
-var sqlWriteRe = regexp.MustCompile(`(?i)\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE)\s+[` + "`" + `"\[]?([A-Za-z_][A-Za-z0-9_]*)[` + "`" + `"\]]?`)
+var sqlWriteRe = regexp.MustCompile(`(?i)^(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE)\s+[` + "`" + `"\[]?([A-Za-z_][A-Za-z0-9_]*)[` + "`" + `"\]]?`)
 
 func (ownershipAnalyzer) Run(in Input) ([]Finding, error) {
 	if in.Reg == nil {
@@ -41,8 +42,8 @@ func (ownershipAnalyzer) Run(in Input) ([]Finding, error) {
 		if !ok {
 			continue
 		}
-		for _, m := range sqlWriteRe.FindAllStringSubmatch(string(data), -1) {
-			tbl := strings.ToLower(m[1])
+		for _, tbl := range sqlWrites(data) {
+			tbl = strings.ToLower(tbl)
 			if tbl == "" || tbl == "set" || tbl == "values" {
 				continue
 			}
@@ -78,4 +79,61 @@ func (ownershipAnalyzer) Run(in Input) ([]Finding, error) {
 		})
 	}
 	return out, nil
+}
+
+// sqlWriteWords are the first words of the statements sqlWriteRe matches.
+var sqlWriteWords = [][]byte{[]byte("insert"), []byte("update"), []byte("delete"), []byte("create"), []byte("alter")}
+
+// sqlWrites returns the table names of the SQL writes in data, in order.
+// Running sqlWriteRe over whole files was the slowest part of a staged
+// gate in large repositories (arc-8fu), so it runs only at word-start
+// occurrences of a statement's first word, left to right, skipping
+// positions inside an earlier match.
+func sqlWrites(data []byte) []string {
+	lower := asciiLower(data)
+	var starts []int
+	for _, w := range sqlWriteWords {
+		for off := 0; ; {
+			i := bytes.Index(lower[off:], w)
+			if i < 0 {
+				break
+			}
+			i += off
+			if i == 0 || !isWordByte(data[i-1]) {
+				starts = append(starts, i)
+			}
+			off = i + len(w)
+		}
+	}
+	sort.Ints(starts)
+	var out []string
+	end := 0
+	for _, i := range starts {
+		if i < end {
+			continue
+		}
+		m := sqlWriteRe.FindSubmatchIndex(data[i:])
+		if m == nil {
+			continue
+		}
+		out = append(out, string(data[i+m[2]:i+m[3]]))
+		end = i + m[1]
+	}
+	return out
+}
+
+// asciiLower lower-cases ASCII letters only, so offsets match data.
+func asciiLower(data []byte) []byte {
+	out := make([]byte, len(data))
+	for i, b := range data {
+		if 'A' <= b && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		out[i] = b
+	}
+	return out
+}
+
+func isWordByte(b byte) bool {
+	return b == '_' || '0' <= b && b <= '9' || 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
 }
