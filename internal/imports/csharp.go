@@ -21,7 +21,8 @@ var csNamespace = regexp.MustCompile(`(?m)^[ \t]*namespace[ \t]+([A-Za-z_][A-Za-
 // only to the directories whose types the file names (see narrowCSharpUsing),
 // so a namespace shared by runtime and test code does not tie every user to
 // the tests. The namespaces the file declares (and their parents) are
-// charged the same way, since their types need no using.
+// charged the same way, since their types need no using. Types written out
+// in full are charged at their lines (csharpQualifiedImports).
 func csharpImports(root, file string, data []byte, idx *csharpIndex) []Import {
 	stripped := stripCStyle(string(data))
 	fileDir := path.Dir(file)
@@ -81,6 +82,13 @@ func csharpImports(root, file string, data []byte, idx *csharpIndex) []Import {
 				seen[key] = true
 				out = append(out, imp)
 			}
+		}
+	}
+	for _, imp := range csharpQualifiedImports(idx, lines, usingLines, declared, fileDir) {
+		key := imp.Raw + "\x00" + imp.Path
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, imp)
 		}
 	}
 	for _, u := range usings {

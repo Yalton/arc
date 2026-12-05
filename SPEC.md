@@ -482,6 +482,15 @@ name resolves to the package directory, `name/sub` to `sub` or `src/sub`
 inside it when that exists, else to the directory). A target that does not
 exist leaves the specifier external.
 
+C# is charged from `using` directives and also from types written out in
+full on code lines (`Game.UI.PauseMenu.Open()`, `global::Game.UI.Theme`, or
+`UI.PauseMenu` relative to a namespace the file declares): the longest
+prefix that is an indexed namespace is taken, and the directory that
+declares the next segment as a type in it is charged at the lines that name
+it. A type declared in several directories (a partial type) charges none;
+when no directory is known to declare it, a namespace declared in one
+directory is charged as a `using` would be (arc-qqx).
+
 `modules` runs in every mode and reports, with fixed messages (the finding's
 `path` holds the file, submodule directory or `go.mod`, and `entry` the
 module id):
