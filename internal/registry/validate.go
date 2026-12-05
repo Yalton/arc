@@ -29,6 +29,7 @@ func (r *Registry) Validate(files []string) []Problem {
 	v.overlap()
 	v.dates()
 	v.misc()
+	v.likeC4()
 	return v.problems
 }
 

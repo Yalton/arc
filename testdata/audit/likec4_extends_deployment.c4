@@ -1,0 +1,54 @@
+// arc:likec4:begin
+// Generated deterministically by 'arc sync'. Manual notes outside these markers are preserved.
+model {
+  extend games.chainShot {
+    sundering = container 'sundering' {
+      description 'Tactical roguelite'
+      combat = component 'Combat' {
+        description 'Combat loop'
+        technology '15 files, 60 symbols'
+      }
+      core = component 'Core' {
+        description 'Shared types'
+        technology '4 files, 12 symbols'
+      }
+    }
+  }
+
+  games.chainShot.sundering.combat -[uses]-> games.chainShot.sundering.core {
+    description 'imports (7)'
+  }
+}
+
+deployment {
+  environment desktop 'Player desktop' {
+    node player_pc 'Player machine' {
+      description 'Host or client'
+      instanceOf games.chainShot.sundering
+    }
+  }
+}
+
+views {
+  view index {
+    title 'sundering — L4 Components'
+    description 'Auto-generated L4 component dependency map for sundering'
+    include games.chainShot.sundering.*
+    autoLayout TopBottom
+  }
+
+  view sundering_combat of games.chainShot.sundering.combat {
+    title 'Combat — Component Focus'
+    description 'Focused view for combat (15 files, 60 symbols)'
+    include games.chainShot.sundering.combat
+    autoLayout LeftRight
+  }
+
+  deployment view sundering_deployment {
+    title 'sundering — Deployment'
+    description 'Where sundering runs, from system.likec4.deployment in .arch/registry.yaml'
+    include desktop, desktop.player_pc, desktop.player_pc.*
+    autoLayout TopBottom
+  }
+}
+// arc:likec4:end
