@@ -9,7 +9,7 @@ model {
     }
     registry = component 'Registry' {
       description 'Schema, load, validation, glob ownership and rendering of .arch/registry.yaml.'
-      technology '7 files, 49 symbols'
+      technology '8 files, 50 symbols'
     }
     gitx = component 'Git access' {
       description 'Repository root, file lists and change sets, by shelling out to git.'
@@ -169,7 +169,7 @@ model {
     description 'imports (1)'
   }
   arc.gate -[uses]-> arc.registry {
-    description 'imports (11)'
+    description 'imports (13)'
   }
   arc.gate -[uses]-> arc.rules {
     description 'imports (2)'

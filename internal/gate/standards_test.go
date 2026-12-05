@@ -112,3 +112,26 @@ func TestCheckStandards_InfrastructureSkipsHardcoding(t *testing.T) {
 		t.Fatalf("expected 0 errors for infrastructure repo, got %+v", rep.Findings)
 	}
 }
+
+// A vendored minified bundle or lockfile is not the project's code, so the
+// hardcoded-value rules do not fire on it (arc-x5y).
+func TestCheckStandards_SkipsNotSourceFiles(t *testing.T) {
+	root := t.TempDir()
+	hit := []gitx.Line{{Num: 1, Text: `const u = "http://192.168.50.10:8080"`}}
+	ctx := &Context{
+		Root: root,
+		Reg:  &registry.Registry{},
+		Changes: &gitx.ChangeSet{Files: []gitx.FileChange{
+			{Path: "internal/web/static/htmx.min.js", Status: gitx.Modified, Added: hit},
+			{Path: "web/package-lock.json", Status: gitx.Modified, Added: hit},
+			{Path: "src/client.go", Status: gitx.Modified, Added: hit},
+		}},
+	}
+	rep, err := Run(ctx, []string{"standards"})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if rep.Errors != 1 || rep.Findings[0].Path != "src/client.go" {
+		t.Fatalf("only src/client.go may be flagged, got %+v", rep.Findings)
+	}
+}

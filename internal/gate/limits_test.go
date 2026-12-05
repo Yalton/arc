@@ -206,3 +206,22 @@ func TestSizeRenamedLegacyFileJudgedByGrowth(t *testing.T) {
 		t.Fatalf("growth while renaming must fail:\n%s", findings(rep))
 	}
 }
+
+// Lockfiles, minified bundles and asset data are not source: size skips
+// them at any depth even when the registry does not ignore them (arc-x5y).
+func TestSizeSkipsNotSourceFiles(t *testing.T) {
+	r := newRepo(t, datedRegistry) // file_lines: 10
+	long := strings.Repeat("x\n", 40)
+	for _, p := range []string{
+		"web/package-lock.json", "internal/web/static/htmx.min.js",
+		"game/ship.gltf", "game/level.tres", "game/Main.tscn", "svc/Cargo.lock",
+	} {
+		r.write("internal/sched/"+p, long)
+	}
+	r.write("internal/sched/real.txt", long)
+	r.git("add", "-A")
+	rep := r.gate("staged", "size")
+	if rep.Errors != 1 || !strings.Contains(findings(rep), "real.txt: 40 lines") {
+		t.Fatalf("only real source must be judged:\n%s", findings(rep))
+	}
+}
