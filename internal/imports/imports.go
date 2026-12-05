@@ -54,6 +54,7 @@ func ImportsWith(root string, files []string, read ReadFunc) (map[string][]Impor
 		gdClasses map[string]string
 		gdRoot    string
 		gdIndexed bool
+		jsIdx     *jsIndex
 	)
 	for _, f := range files {
 		ext := strings.ToLower(path.Ext(f))
@@ -65,7 +66,12 @@ func ImportsWith(root string, files []string, read ReadFunc) (map[string][]Impor
 		case ".py":
 			parse = pythonImports
 		case ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts":
-			parse = jsImports
+			if jsIdx == nil {
+				jsIdx = newJSIndex(root)
+			}
+			parse = func(r, file string, data []byte) []Import {
+				return jsImports(r, file, data, jsIdx)
+			}
 		case ".cs":
 			if csIndex == nil {
 				csIndex = buildCSharpNamespaceIndex(root)

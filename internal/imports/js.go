@@ -16,9 +16,9 @@ var jsExts = []string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".ct
 
 // jsImports finds the imports in TS/JS source, ignoring comments and
 // matches that start inside a string literal.
-// Relative specifiers resolve to repo files; bare ones are external (tsconfig
-// paths are not read).
-func jsImports(root, file string, data []byte) []Import {
+// Relative specifiers resolve to repo files; bare ones resolve through ix
+// (workspace packages, tsconfig paths) and are external otherwise.
+func jsImports(root, file string, data []byte, ix *jsIndex) []Import {
 	src, strs := blankJSComments(string(data))
 	out := []Import{}
 	for _, m := range jsImportRe.FindAllStringSubmatchIndex(src, -1) {
@@ -31,16 +31,24 @@ func jsImports(root, file string, data []byte) []Import {
 			s, e = m[4], m[5]
 		}
 		raw := src[s:e]
-		out = append(out, Import{Path: resolveJS(root, file, raw), Raw: raw, Line: lineAt(src, s)})
+		p := resolveJS(root, file, raw)
+		if p == "" && !isRelativeJS(raw) {
+			p = ix.resolveBare(file, raw)
+		}
+		out = append(out, Import{Path: p, Raw: raw, Line: lineAt(src, s)})
 	}
 	return out
+}
+
+func isRelativeJS(spec string) bool {
+	return spec == "." || spec == ".." || strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../")
 }
 
 // resolveJS resolves a relative specifier by trying it as written, with each
 // extension, a TS source behind a .js specifier, and as a directory index.
 // When nothing exists the joined path is returned as written.
 func resolveJS(root, file, spec string) string {
-	if spec != "." && spec != ".." && !strings.HasPrefix(spec, "./") && !strings.HasPrefix(spec, "../") {
+	if !isRelativeJS(spec) {
 		return ""
 	}
 	p, ok := inRepo(path.Join(path.Dir(file), spec))

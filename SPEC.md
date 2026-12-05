@@ -462,6 +462,17 @@ unchanged.
 | `approval` | `--base` only: the registry change is structural (below) and the pull request lacks the `arch-approved` label |
 | `drafts` | warning only: draft concepts exist |
 
+Import resolution (`internal/imports`, shared by `boundaries` and the audit
+graph) resolves a TS/JS bare specifier, after relative ones, in this order:
+the nearest `tsconfig.json` above the file that declares `compilerOptions.paths`
+or `baseUrl` (following relative `extends`; `paths` patterns with one `*`,
+targets relative to `baseUrl`, else to the declaring file; a child's `paths`
+replace its parent's); then a workspace package named in the repository root's
+`pnpm-workspace.yaml` `packages` globs or `package.json` `workspaces` (a bare
+name resolves to the package directory, `name/sub` to `sub` or `src/sub`
+inside it when that exists, else to the directory). A target that does not
+exist leaves the specifier external.
+
 `modules` runs in every mode and reports, with fixed messages (the finding's
 `path` holds the file, submodule directory or `go.mod`, and `entry` the
 module id):
