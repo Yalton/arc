@@ -11,7 +11,8 @@ import (
 // where a program can send it to a database. Prose in comments ("// Update a
 // cell") and identifiers in code (`Delete(path)`) are not statements
 // (arc-1ir). The scanner is lexical, not a parser: it knows the comment
-// syntax of the file's language, "…", '…' and `…` strings with backslash
+// syntax of the file's language (Rust raw strings, lifetimes and nested block
+// comments included), "…", '…' and `…` strings with backslash
 // escapes, triple-quoted strings (Python, C# raw literals) and C# verbatim
 // strings (@"…" with "" for a quote).
 func stringLiterals(file string, data []byte) [][]byte {
@@ -21,6 +22,7 @@ func stringLiterals(file string, data []byte) [][]byte {
 	slashComments := !hashComments && !dashComments
 	backtick := ext == ".go" || ext == ".js" || ext == ".jsx" || ext == ".ts" || ext == ".tsx" ||
 		ext == ".mjs" || ext == ".cjs"
+	rust := ext == ".rs"
 	var out [][]byte
 	n := len(data)
 	for i := 0; i < n; {
@@ -32,12 +34,31 @@ func stringLiterals(file string, data []byte) [][]byte {
 			for i < n && data[i] != '\n' {
 				i++
 			}
+		case rust && c == '/' && i+1 < n && data[i+1] == '*':
+			i = rustBlockCommentEnd(data, i)
 		case slashComments && c == '/' && i+1 < n && data[i+1] == '*':
 			end := strings.Index(string(data[i+2:]), "*/")
 			if end < 0 {
 				return out
 			}
 			i += end + 4
+		case rust && c == 'r' || rust && c == 'b' && i+1 < n && data[i+1] == 'r':
+			if c == 'b' {
+				i++
+			}
+			lit, next, ok := rustRawString(data, i)
+			if !ok {
+				i++
+				break
+			}
+			out = append(out, lit)
+			i = next
+		case rust && c == '\'':
+			if next := rustCharLiteral(data, i); next > 0 {
+				i = next
+			} else {
+				i++ // a lifetime
+			}
 		case (c == '"' || c == '\'') && i+2 < n && data[i+1] == c && data[i+2] == c:
 			// Triple-quoted: Python strings, C# raw string literals.
 			q := string([]byte{c, c, c})

@@ -31,6 +31,19 @@ var sqlWriteRe = regexp.MustCompile(`(?i)^(?:(?:INSERT\s+INTO|DELETE\s+FROM|CREA
 // sqlName is a table name, optionally quoted with backticks, quotes or brackets.
 const sqlName = "[`\"\\[]?([A-Za-z_][A-Za-z0-9_]*)[`\"\\]]?"
 
+// sqlStopwords are words that follow a statement keyword in prose or in a
+// clause ("insert into the", "alter table set") but are never table names. A
+// second line of defence behind reading only string literals that start a
+// statement (arc-wwd).
+var sqlStopwords = map[string]bool{
+	"set": true, "values": true, "select": true, "if": true, "not": true, "exists": true,
+	"in": true, "into": true, "from": true, "that": true, "this": true, "the": true, "a": true,
+	"an": true, "it": true, "is": true, "of": true, "to": true, "on": true, "at": true, "as": true,
+	"or": true, "and": true, "all": true, "any": true, "each": true, "every": true, "no": true,
+	"refused": true, "with": true, "for": true, "by": true, "when": true, "then": true, "else": true,
+	"existing": true, "new": true, "old": true, "row": true, "rows": true, "entry": true, "entries": true,
+}
+
 func (ownershipAnalyzer) Run(in Input) ([]Finding, error) {
 	if in.Reg == nil {
 		return nil, nil
@@ -54,7 +67,7 @@ func (ownershipAnalyzer) Run(in Input) ([]Finding, error) {
 		}
 		for _, tbl := range tbls {
 			tbl = strings.ToLower(tbl)
-			if tbl == "" || tbl == "set" || tbl == "values" {
+			if tbl == "" || sqlStopwords[tbl] {
 				continue
 			}
 			if tableWriters[tbl] == nil {

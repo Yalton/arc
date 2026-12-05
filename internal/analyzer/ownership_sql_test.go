@@ -32,3 +32,58 @@ func TestSQLWrites(t *testing.T) {
 		}
 	}
 }
+
+// TestStringLiteralsRust checks the Rust lexing rules (arc-wwd): lifetimes
+// and char literals do not open strings, raw strings keep quotes and
+// backslashes, block comments nest, and doc comments hold no SQL.
+func TestStringLiteralsRust(t *testing.T) {
+	src := "//! insert into the world, update that\n" +
+		"/// delete from that; insert that in\n" +
+		"/* outer /* insert into nested */ insert into outer2 */\n" +
+		"fn f<'a>(x: &'a str, y: &'static str) -> char { let c = '\"'; let d = '\\''; 'z' }\n" +
+		"const A: &str = r\"C:\\\";\n" +
+		"const B: &str = r#\"INSERT INTO raw_tbl (a) VALUES (\"x\")\"#;\n" +
+		"const C: &[u8] = br##\"DELETE FROM bytes_tbl\"##;\n" +
+		"const D: &str = \"update that in\\nrefused\";\n" +
+		"fn g<'a>(s: &str) { run(\"INSERT INTO lifetime_tbl (a)\"); }\n" +
+		"const E: &str = r\"\\\"; fn h() { run(\"DELETE FROM after_raw\"); }\n" +
+		"let user_r = 1; let bar = \"UPDATE t SET a=1\";\n"
+	var got []string
+	for _, lit := range stringLiterals("src/lib.rs", []byte(src)) {
+		got = append(got, sqlWrites(lit)...)
+	}
+	want := []string{"raw_tbl", "bytes_tbl", "lifetime_tbl", "after_raw", "t"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// TestSQLStopwords checks that prose words are rejected as table names.
+func TestSQLStopwords(t *testing.T) {
+	for _, w := range []string{"in", "refused", "that", "set", "values"} {
+		if !sqlStopwords[w] {
+			t.Errorf("%q should be a stopword", w)
+		}
+	}
+	if sqlStopwords["users"] {
+		t.Error("users is a table name")
+	}
+}
+
+// A Rust repo with no SQL reports no shared tables (arc-wwd: UntitledSim
+// reported 'in', 'refused' and 'that').
+func TestDataOwnershipIgnoresRustProse(t *testing.T) {
+	src := "//! Insert that in the log.\n" +
+		"/// Update that, delete from that; insert into in.\n" +
+		"pub fn run<'a>(s: &'a str) -> Result<(), String> {\n" +
+		"    let c = '\\'';\n" +
+		"    Err(\"insert that in\\nrefused\".into())\n" +
+		"}\n"
+	got := ownershipFindings(t, map[string]string{
+		"src/lobby/lib.rs": src,
+		"src/stats/lib.rs": src,
+	})
+	if len(got) != 0 {
+		t.Errorf("want no findings, got %+v", got)
+	}
+}
