@@ -287,3 +287,13 @@ func TestSystemNameInLinkedWorktree(t *testing.T) {
 		t.Errorf("system name = %q, want myproj", reg.System.Name)
 	}
 }
+
+func TestDefaultIgnoreCoversNestedLockfiles(t *testing.T) {
+	for _, f := range []string{"package-lock.json", "web/package-lock.json", "a/b/pnpm-lock.yaml",
+		"web/yarn.lock", "svc/Cargo.lock", "go.sum", "tools/go.sum", "py/poetry.lock", "py/uv.lock",
+		"static/htmx.min.js", "static/site.min.css"} {
+		if !matchAny(defaultIgnore, f) {
+			t.Errorf("default ignore must cover %s", f)
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Yalton/arc/internal/gitx"
+	"github.com/Yalton/arc/internal/registry"
 	"github.com/Yalton/arc/internal/rules"
 	"github.com/Yalton/arc/internal/symbols"
 )
@@ -32,7 +33,7 @@ func checkStandards(ctx *Context) ([]Finding, error) {
 	filtered := &gitx.ChangeSet{}
 	var addedSource []string
 	for _, fc := range ctx.Changes.Files {
-		if ctx.Reg != nil && ctx.Reg.IsIgnored(fc.Path) {
+		if ctx.Reg != nil && ctx.Reg.IsIgnored(fc.Path) || registry.IsNotSource(fc.Path) {
 			continue
 		}
 		filtered.Files = append(filtered.Files, fc)

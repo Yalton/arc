@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Yalton/arc/internal/gitx"
+	"github.com/Yalton/arc/internal/registry"
 	"github.com/Yalton/arc/internal/symbols"
 )
 
@@ -33,7 +34,7 @@ func checkSize(ctx *Context) ([]Finding, error) {
 	base, _ := LoadBaseline(ctx.Root)
 	var out []Finding
 	for _, fc := range ctx.Changes.Files {
-		if fc.Status == gitx.Deleted || ctx.Reg.IsIgnored(fc.Path) {
+		if fc.Status == gitx.Deleted || ctx.Reg.IsIgnored(fc.Path) || registry.IsNotSource(fc.Path) {
 			continue
 		}
 		if _, ok := ctx.Reg.ModuleOf(fc.Path); ok {

@@ -547,6 +547,14 @@ not make it longer (with an info line), so enrolling a repository with
 oversized legacy files does not fail every commit that touches one
 (arc-puk). A new file, one that crosses the limit and any growth fail;
 ceilings stored in the ratchet baseline file, when present, take precedence.
+`size` and `standards` also skip files that are not source
+(`registry.IsNotSource`), whether or not the registry ignores them: lockfiles
+at any depth (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
+`Cargo.lock`, `go.sum`, `poetry.lock`, `uv.lock` and similar), files under
+`vendor/` or `node_modules/`, minified files (`*.min.js`, `*.min.css`,
+source maps) and asset or editor-written data (`.gltf`, `.tscn`, `.tres`,
+`.import`, `.uid`, `.svg` and similar). The skeleton's default `ignore` list
+covers the same lockfiles with `**/` globs (new repositories only).
 The graph analyzers (`cycles`, `dead-code`, `god-hubs`, `layers`) are judged
 against the comparison commit (`HEAD`, or the merge-base with `--base`):
 the gate also runs them on that commit and drops each finding it already
