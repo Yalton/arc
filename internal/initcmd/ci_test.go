@@ -212,3 +212,50 @@ func TestCIWorkflowApproval(t *testing.T) {
 		}
 	}
 }
+
+// Forgejo and Gitea run workflows only from the first of .forgejo/workflows,
+// .gitea/workflows and .github/workflows that exists, so the gitea workflow
+// goes into the directory the host will read, and an arc-managed workflow
+// left in a directory the host now skips is removed.
+func TestCIGiteaUsesDirectoryTheHostReads(t *testing.T) {
+	pinVersion(t, "v1.2.3")
+	for _, tc := range []struct {
+		name, existing, want string
+	}{
+		{"none", "", ".gitea/workflows/arc.yml"},
+		{"forgejo", ".forgejo/workflows/ci.yml", ".forgejo/workflows/arc.yml"},
+		{"gitea", ".gitea/workflows/ci.yml", ".gitea/workflows/arc.yml"},
+		{"github only", ".github/workflows/ci.yml", ".github/workflows/arc.yml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := newRepo(t, "main.go")
+			if tc.existing != "" {
+				write(t, root, tc.existing, "name: ci\non: push\n")
+			}
+			res, err := Run(root, Options{CI: "gitea"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !contains(res.Created, tc.want) {
+				t.Fatalf("created = %v, want %s", res.Created, tc.want)
+			}
+		})
+	}
+
+	// A repository that gained .forgejo/workflows after arc wrote .gitea/.
+	root := newRepo(t, "main.go")
+	if _, err := Run(root, Options{CI: "gitea"}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, root, ".forgejo/workflows/ci.yml", "name: ci\non: push\n")
+	res, err := Run(root, Options{CI: "gitea"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !contains(res.Created, ".forgejo/workflows/arc.yml") {
+		t.Fatalf("created = %v", res.Created)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".gitea", "workflows", "arc.yml")); !os.IsNotExist(err) {
+		t.Errorf("stale .gitea/workflows/arc.yml kept: %v", err)
+	}
+}

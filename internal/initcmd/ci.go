@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -14,11 +15,53 @@ import (
 // file with it is arc's to refresh; a file without it is never touched.
 const ciMarker = "# Managed by 'arc init --ci"
 
-// ciPaths maps each --ci provider to its workflow file. Forgejo reads
-// .forgejo/workflows and .gitea/workflows, so "gitea" serves both.
+// ciPaths maps each --ci provider to its default workflow file. For gitea,
+// ciPath picks the directory the host actually reads.
 var ciPaths = map[string]string{
 	"github": ".github/workflows/arc.yml",
 	"gitea":  ".gitea/workflows/arc.yml",
+}
+
+// giteaWorkflowDirs are the directories Forgejo reads workflows from, in
+// order. It runs only the first one that exists (Gitea does the same with
+// the last two), so a file in a later directory never runs.
+var giteaWorkflowDirs = []string{".forgejo/workflows", ".gitea/workflows", ".github/workflows"}
+
+// ciPath returns the workflow file for provider in root. For gitea it is
+// arc.yml in the first existing directory of giteaWorkflowDirs, or
+// .gitea/workflows when none exists (read by both Gitea and Forgejo).
+func ciPath(root, provider string) string {
+	if provider == "gitea" {
+		for _, d := range giteaWorkflowDirs {
+			if fi, err := os.Stat(filepath.Join(root, filepath.FromSlash(d))); err == nil && fi.IsDir() {
+				return d + "/arc.yml"
+			}
+		}
+	}
+	return ciPaths[provider]
+}
+
+// removeSkippedCI deletes arc-managed gitea workflows in directories the
+// host skips because rel's directory comes first, so a moved workflow does
+// not linger as dead code. Files without ciMarker are left alone.
+func removeSkippedCI(root, rel string, res *Result) error {
+	for _, d := range giteaWorkflowDirs {
+		old := d + "/arc.yml"
+		if old == rel {
+			continue
+		}
+		full := filepath.Join(root, filepath.FromSlash(old))
+		data, err := os.ReadFile(full)
+		if err != nil || !strings.HasPrefix(string(data), ciMarker+" gitea'") {
+			continue
+		}
+		if err := os.Remove(full); err != nil {
+			return err
+		}
+		_ = os.Remove(filepath.Dir(full)) // only succeeds when now empty
+		res.notice("removed %s: the host reads %s instead", old, path.Dir(rel))
+	}
+	return nil
 }
 
 // checkCI rejects an unknown --ci provider before anything is written.
@@ -92,7 +135,7 @@ jobs:
 // ensureCI writes or refreshes the workflow for provider. An existing file
 // without ciMarker is someone else's and makes init fail without touching it.
 func ensureCI(root, provider string, res *Result) error {
-	rel := ciPaths[provider]
+	rel := ciPath(root, provider)
 	full := filepath.Join(root, filepath.FromSlash(rel))
 	branch, known := defaultBranch(root)
 	pin, release := installVersion()
@@ -125,7 +168,7 @@ func ensureCI(root, provider string, res *Result) error {
 		res.notice("%s installs arc@latest because this arc (%s) is not a release build; rerun init with a released arc to pin it", rel, ArcVersion)
 	}
 	if provider == "gitea" {
-		res.notice("Forgejo also reads .gitea/workflows")
+		return removeSkippedCI(root, rel, res)
 	}
 	return nil
 }
