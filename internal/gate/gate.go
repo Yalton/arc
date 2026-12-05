@@ -4,6 +4,7 @@ package gate
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -68,6 +69,12 @@ type Context struct {
 	AnalyzerOverrides map[string]analyzer.RuleConfig // optional per-analyzer policy overrides (v0.2)
 	ExpectedLikeC4    func() (string, error)         // optional LikeC4 staleness provider (wired by cmd/arc)
 	Now               time.Time
+	// Progress, when set, receives check timing lines (progress.go): a check
+	// still running after SlowCheck, and how long it took. Verbose reports
+	// every check's time. Timeout, when positive, bounds the whole run.
+	Progress io.Writer
+	Verbose  bool
+	Timeout  time.Duration
 
 	index *gitx.IndexReader // staged contents, opened on first staged read; Run closes it
 }
@@ -137,7 +144,9 @@ type Report struct {
 // Run executes the checks named in only (all when empty) and collects
 // their findings. The built-in checks are followed by one "checks.<id>"
 // check per registry check; "checks" selects all of those. An unknown
-// check id is an error.
+// check id is an error. With ctx.Timeout set, Run returns ErrTimeout when
+// the deadline passes; the running check is abandoned, not stopped, so the
+// caller should exit soon after.
 func Run(ctx *Context, only []string) (*Report, error) {
 	defer func() {
 		if ctx.index != nil {
@@ -150,10 +159,15 @@ func Run(ctx *Context, only []string) (*Report, error) {
 		return nil, err
 	}
 	rep := &Report{Findings: []Finding{}}
+	var deadline time.Time
+	if ctx.Timeout > 0 {
+		deadline = time.Now().Add(ctx.Timeout)
+	}
+	p := newProgress(ctx)
 	for _, c := range selected {
-		fs, err := c.Run(ctx)
+		fs, err := p.run(c, deadline)
 		if err != nil {
-			return nil, fmt.Errorf("check %s: %w", c.ID, err)
+			return nil, err
 		}
 		rep.Checks = append(rep.Checks, c.ID)
 		for _, f := range fs {

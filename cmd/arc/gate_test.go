@@ -17,6 +17,8 @@ func TestGateUsageErrors(t *testing.T) {
 		{[]string{"gate", "--staged", "a", "b"}, "unexpected arguments: a b", "at most one"},
 		{[]string{"gate", "--staged", "--all"}, "use at most one of --base <ref>, --staged, --all", "unexpected"},
 		{[]string{"gate", "--base", "main", "--staged"}, "use at most one of", "unexpected"},
+		{[]string{"gate", "--timeout", "-1s"}, "--timeout must not be negative", "unexpected"},
+		{[]string{"gate", "--timeout", "soon"}, "invalid value", "negative"},
 	}
 	for _, c := range cases {
 		code, _, errOut := runArc(c.args...)

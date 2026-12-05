@@ -33,6 +33,8 @@ func runGate(out *output, args []string) int {
 	base := fs.String("base", "", "judge the diff from merge-base(ref, HEAD) to HEAD")
 	staged := fs.Bool("staged", false, "judge the staged changes")
 	all := fs.Bool("all", false, "judge the whole tree")
+	verbose := fs.Bool("verbose", false, "print every check's run time on stderr")
+	timeout := fs.Duration("timeout", 0, "give up after this long (e.g. 2m); 0 means no limit")
 	var only stringList
 	fs.Var(&only, "only", "run only these checks (repeatable)")
 	if err := fs.Parse(args); err != nil {
@@ -47,6 +49,9 @@ func runGate(out *output, args []string) int {
 		if on {
 			modes++
 		}
+	}
+	if *timeout < 0 {
+		return out.fail(exitUsage, "gate: --timeout must not be negative")
 	}
 	if modes > 1 {
 		return out.fail(exitUsage, "gate: use at most one of --base <ref>, --staged, --all")
@@ -64,6 +69,9 @@ func runGate(out *output, args []string) int {
 		Root: r.root, Reg: r.reg, Files: r.files, All: *all, Staged: *staged,
 		Base: *base != "", Approved: os.Getenv(gate.ApprovedEnv) == "1", Now: time.Now().UTC(),
 		AnalyzerOverrides: overrides,
+		Progress:          os.Stderr,
+		Verbose:           *verbose,
+		Timeout:           *timeout,
 		ExpectedLikeC4: func() (string, error) {
 			g, err := audit.BuildGraph(r.root, r.reg, r.files)
 			if err != nil {
