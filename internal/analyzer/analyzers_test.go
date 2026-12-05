@@ -198,3 +198,65 @@ func TestGodHubsIgnoresSize(t *testing.T) {
 		t.Errorf("unexpected finding: %s", f.Message)
 	}
 }
+
+// Standard-library clients (Go net/http, database/sql, .NET System.Net.Http)
+// are not flagged by outside-adapters; third-party clients still are.
+func TestOutsideAdaptersSkipsStdlibClients(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, content string) {
+		t.Helper()
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a/a.go", "package a\n\nimport (\n\t\"database/sql\"\n\t\"net/http\"\n)\n")
+	write("b/b.go", "package b\n\nimport (\n\t\"database/sql\"\n\t\"net/http\"\n)\n")
+	write("c/c.cs", "using System.Net.Http;\nclass C {}\n")
+	write("d/d.cs", "using System.Net.Http;\nclass D {}\n")
+	write("e/e.py", "import requests\n")
+	write("f/f.py", "import requests\n")
+	reg := &registry.Registry{Version: 1, System: registry.System{Name: "s"}}
+	var files []string
+	for _, id := range []string{"a", "b", "c", "d", "e", "f"} {
+		reg.Concepts = append(reg.Concepts, registry.Concept{ID: id, Paths: []string{id + "/**"}})
+	}
+	files = []string{"a/a.go", "b/b.go", "c/c.cs", "d/d.cs", "e/e.py", "f/f.py"}
+	fs, err := Default.Get("outside-adapters").Run(Input{Root: root, Reg: reg, Files: files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || !strings.Contains(fs[0].Message, `"requests"`) {
+		t.Errorf("findings = %+v, want only the requests finding", fs)
+	}
+}
+
+// A runtime link or a kind exempts a concept from the dead-code analyzer.
+func TestDeadCodeHonoursRuntimeLinksAndKinds(t *testing.T) {
+	root := t.TempDir()
+	var files []string
+	reg := &registry.Registry{Version: 1, System: registry.System{Name: "s"}}
+	for _, id := range []string{"web", "api", "mig", "stray"} {
+		p := filepath.Join(root, id, "x.py")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("X = 1\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, id+"/x.py")
+		reg.Concepts = append(reg.Concepts, registry.Concept{ID: id, Paths: []string{id + "/**"}})
+	}
+	reg.Concepts[0].TalksTo = []registry.TalksTo{{To: "api", Via: "HTTP /api/jobs"}}
+	reg.Concepts[2].Kind = registry.KindData
+	fs, err := Default.Get("dead-code").Run(Input{Root: root, Reg: reg, Files: files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Component != "stray" {
+		t.Errorf("findings = %+v, want only stray", fs)
+	}
+}

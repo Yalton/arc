@@ -107,6 +107,7 @@ func (r *Registry) RenderArchitecture() string {
 			if why := oneLine(c.Reason); why != "" {
 				summary += " *Why:* " + why
 			}
+			summary += runtimeNote(c)
 			row(&b, id, codeList(c.Paths), strings.Join(c.Storage, ", "),
 				strings.Join(c.Env, ", "), summary)
 		}
@@ -284,4 +285,21 @@ func (r *Registry) Stale(root string) ([]string, error) {
 func (r *Registry) IsStale(root string) (bool, error) {
 	s, err := r.Stale(root)
 	return len(s) > 0, err
+}
+
+// runtimeNote is the text appended to a concept's summary for its kind and
+// runtime links; empty for a concept that sets neither.
+func runtimeNote(c Concept) string {
+	var b strings.Builder
+	if c.Kind != "" {
+		b.WriteString(" *Kind:* " + c.Kind + ".")
+	}
+	if len(c.TalksTo) > 0 {
+		var parts []string
+		for _, t := range c.TalksTo {
+			parts = append(parts, t.To+" ("+oneLine(t.Via)+")")
+		}
+		b.WriteString(" *Talks to:* " + strings.Join(parts, ", ") + ".")
+	}
+	return b.String()
 }

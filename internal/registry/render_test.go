@@ -170,3 +170,14 @@ func TestRenderNoModulesMatchesGolden(t *testing.T) {
 		t.Fatal("module lines in the snippet without modules")
 	}
 }
+
+func TestRenderShowsKindAndTalksTo(t *testing.T) {
+	r := &Registry{Version: 1, System: System{Name: "s"}, Concepts: []Concept{
+		{ID: "a", Summary: "A.", Kind: KindData, TalksTo: []TalksTo{{To: "b", Via: "HTTP /api/jobs"}}},
+		{ID: "b", Summary: "B."},
+	}}
+	got := r.RenderArchitecture()
+	if !strings.Contains(got, "A. *Kind:* data. *Talks to:* b (HTTP /api/jobs).") || strings.Contains(got, "B. *") {
+		t.Errorf("render:\n%s", got)
+	}
+}

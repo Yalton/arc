@@ -215,3 +215,33 @@ system:
 		t.Fatalf("got:\n%s", strings.Join(got, "\n"))
 	}
 }
+
+func TestKindAndTalksToValidation(t *testing.T) {
+	r, err := Parse([]byte(`version: 1
+system: {name: demo}
+concepts:
+  - {id: a, kind: weird, talks_to: [{to: a, via: x}, {to: ghost, via: x}, {to: b, via: ""}, {to: b, via: y}]}
+  - {id: b, kind: entrypoint}
+  - {id: c, kind: data}
+  - {id: d, kind: deploy, talks_to: [{to: b, via: "HTTP /api/jobs"}]}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range r.Validate(nil) {
+		if strings.Contains(p.Entry, ".kind") || strings.Contains(p.Entry, "talks_to") {
+			got = append(got, p.String())
+		}
+	}
+	want := []string{
+		`concepts[a].kind: unknown kind "weird" (want entrypoint, data or deploy)`,
+		`concepts[a].talks_to[0]: concept "a" cannot talk to itself`,
+		`concepts[a].talks_to[1]: unknown concept "ghost"`,
+		`concepts[a].talks_to[2]: missing via (say how: HTTP, D-Bus, cron)`,
+		`concepts[a].talks_to[3]: duplicate talks_to "b"`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got:\n%s", strings.Join(got, "\n"))
+	}
+}

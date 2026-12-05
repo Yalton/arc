@@ -73,6 +73,40 @@ type Concept struct {
 	Rules   []string `yaml:"rules"`
 	Reason  string   `yaml:"reason"` // why the concept exists
 	Draft   bool     `yaml:"draft"`
+	// Kind marks a concept that is not ordinary import-linked code:
+	// KindEntrypoint, KindData or KindDeploy. AUDIT-DEAD skips such concepts.
+	Kind string `yaml:"kind,omitempty"`
+	// TalksTo declares runtime links to other concepts that imports do not
+	// show (HTTP, D-Bus, cron). They count for AUDIT-DEAD and are drawn in
+	// the LikeC4 map; the other graph audits stay import-based.
+	TalksTo []TalksTo `yaml:"talks_to,omitempty"`
+}
+
+// Concept kinds accepted in Concept.Kind; the empty kind is an ordinary concept.
+const (
+	KindEntrypoint = "entrypoint"
+	KindData       = "data"
+	KindDeploy     = "deploy"
+)
+
+// RuntimeLinked returns the ids at either end of a declared talks_to link.
+func (r *Registry) RuntimeLinked() map[string]bool {
+	m := map[string]bool{}
+	for _, c := range r.Concepts {
+		for _, t := range c.TalksTo {
+			if r.Concept(t.To) != nil && t.To != c.ID {
+				m[c.ID], m[t.To] = true, true
+			}
+		}
+	}
+	return m
+}
+
+// TalksTo is one runtime link from a concept to another: To is a concept id,
+// Via says how they talk ("HTTP /api/jobs", "D-Bus", "cron").
+type TalksTo struct {
+	To  string `yaml:"to"`
+	Via string `yaml:"via"`
 }
 
 type Boundary struct {

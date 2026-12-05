@@ -34,10 +34,11 @@ func (deadCodeAnalyzer) Run(in Input) ([]Finding, error) {
 		return nil, nil
 	}
 	var out []Finding
+	runtime := in.Reg.RuntimeLinked()
 	for _, c := range g.Concepts {
 		// A component with no code arc can parse (assets, data, licenses)
 		// cannot import anything, so it is not judged.
-		if !hasSource(g.CompFiles[c.ID]) || g.FanIn[c.ID] > 0 || g.FanOut[c.ID] > 0 || isEntryPointConcept(c.ID) {
+		if !hasSource(g.CompFiles[c.ID]) || g.FanIn[c.ID] > 0 || g.FanOut[c.ID] > 0 || runtime[c.ID] || c.Kind != "" || isEntryPointConcept(c.ID) {
 			continue
 		}
 		out = append(out, Finding{
