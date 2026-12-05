@@ -70,7 +70,16 @@ func buildCSharpNamespaceIndex(root string) map[string][]string {
 			continue
 		}
 		dir := path.Dir(rel)
-		for _, m := range csNamespace.FindAllStringSubmatch(stripCStyle(string(head)), -1) {
+		// csNamespace cannot cross a newline, so matching only the lines
+		// that mention "namespace" finds the same declarations.
+		for _, text := range strings.Split(stripCStyle(string(head)), "\n") {
+			if !strings.Contains(text, "namespace") {
+				continue
+			}
+			m := csNamespace.FindStringSubmatch(text)
+			if m == nil {
+				continue
+			}
 			ns := m[1]
 			if idx[ns] == nil {
 				idx[ns] = map[string]bool{}
