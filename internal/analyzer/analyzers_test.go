@@ -1,8 +1,10 @@
 package analyzer
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Yalton/arc/internal/registry"
@@ -151,5 +153,48 @@ func TestDeadCodeSkipsComponentsWithoutCode(t *testing.T) {
 	}
 	if len(fs) != 1 || fs[0].Component != "orphan" {
 		t.Errorf("findings = %+v, want only orphan", fs)
+	}
+}
+
+// god-hubs judges dependencies only: a concept that is far larger and more
+// branchy than the rest, but that nothing imports and that imports nothing,
+// is not a hub. File and function size are the size limits' job.
+func TestGodHubsIgnoresSize(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, content string) {
+		t.Helper()
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var big strings.Builder
+	for i := 0; i < 3000; i++ {
+		big.WriteString("if x and y:\n    pass\n")
+	}
+	reg := &registry.Registry{Version: 1}
+	var files []string
+	for _, id := range []string{"a", "b", "c", "d", "e"} {
+		f := "src/" + id + "/m.py"
+		write(f, "x = 1\n")
+		files = append(files, f)
+		reg.Concepts = append(reg.Concepts, registry.Concept{ID: id, Paths: []string{"src/" + id + "/**"}})
+	}
+	for i := 0; i < 20; i++ {
+		f := fmt.Sprintf("src/big/m%d.py", i)
+		write(f, big.String())
+		files = append(files, f)
+	}
+	reg.Concepts = append(reg.Concepts, registry.Concept{ID: "big", Paths: []string{"src/big/**"}})
+
+	fs, err := Default.RunAll(Input{Root: root, Reg: reg, Files: files}, nil, []string{"god-hubs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range fs {
+		t.Errorf("unexpected finding: %s", f.Message)
 	}
 }
