@@ -70,6 +70,15 @@ system:
   name: vapula
   summary: |
     3-5 lines: what the system does and for whom.
+  likec4:                      # optional: how arc sync's map joins the operation map
+    extends: hostId.vapula     # operation-map element to extend (dotted LikeC4 id)
+    deployment:                # optional: environments the system runs in
+      - id: homelab            # LikeC4 id: letters, digits, _
+        title: Homelab
+        nodes:
+          - id: worker         # a role, never a VM host name
+            title: Job worker
+            description: Runs queued jobs in containers.
 
 non_goals:
   - id: no-web-ui
@@ -826,6 +835,14 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   directory validates on its own and hand-written files can use the shared
   kinds, including `deployment` with `environment` and `node`. The operation
   map skips `_spec.c4` (arc-dy8).
+  With `system.likec4.extends`, the system is emitted as a `container`
+  inside `extend <extends> { ... }` and every relation and view refers to it
+  by its full id, so the map hangs off its operation-map node. With
+  `system.likec4.deployment`, a `deployment` block puts an instance of the
+  system in each listed `environment` / `node`, and a deployment view draws
+  it. Nodes name roles, not VM hosts: placement on hosts belongs to the
+  operation map (fidelity decision 2026-11-24, rule 8). Without these fields
+  the output is unchanged (arc-3ky).
   Writes `architecture/likec4.config.json` when missing, with the project
   named after the registry system (never the working directory, which in a
   linked worktree is the worktree folder). Views follow the

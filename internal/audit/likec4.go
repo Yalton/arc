@@ -73,15 +73,18 @@ func c4Quote(s string) string {
 // dedicated nested sub-views so the index view stays readable.
 func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 	sysID := c4Ident(reg.System.Name)
+	pl := placeLikeC4(reg, sysID)
+	ref, in := pl.ref, pl.indent
 	var b strings.Builder
 	b.WriteString(likeC4Begin + "\n")
 	b.WriteString("// Generated deterministically by 'arc sync'. Manual notes outside these markers are preserved.\n")
 	// No specification block: the kinds used here (system, component, uses)
 	// come from the shared base grammar in _spec.c4 (arc-dy8).
 	b.WriteString("model {\n")
-	fmt.Fprintf(&b, "  %s = system %s {\n", sysID, c4Quote(reg.System.Name))
+	b.WriteString(pl.open)
+	fmt.Fprintf(&b, "%s  %s = %s %s {\n", in, sysID, pl.kind, c4Quote(reg.System.Name))
 	if sum := strings.TrimSpace(reg.System.Summary); sum != "" {
-		fmt.Fprintf(&b, "    description %s\n", c4Quote(sum))
+		fmt.Fprintf(&b, "%s    description %s\n", in, c4Quote(sum))
 	}
 	var largeComps []GraphNode
 	for _, n := range g.Nodes {
@@ -90,31 +93,33 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 		if title == "" {
 			title = n.ID
 		}
-		fmt.Fprintf(&b, "    %s = component %s {\n", cid, c4Quote(title))
+		fmt.Fprintf(&b, "%s    %s = component %s {\n", in, cid, c4Quote(title))
 		if n.Summary != "" {
 			if short := boxSummary(n.Summary); short != n.Summary {
-				fmt.Fprintf(&b, "      summary %s\n", c4Quote(short))
+				fmt.Fprintf(&b, "%s      summary %s\n", in, c4Quote(short))
 			}
-			fmt.Fprintf(&b, "      description %s\n", c4Quote(n.Summary))
+			fmt.Fprintf(&b, "%s      description %s\n", in, c4Quote(n.Summary))
 		}
-		fmt.Fprintf(&b, "      technology %s\n", c4Quote(fmt.Sprintf("%d files, %d symbols", n.FileCount, n.SymbolCount)))
-		b.WriteString("    }\n")
+		fmt.Fprintf(&b, "%s      technology %s\n", in, c4Quote(fmt.Sprintf("%d files, %d symbols", n.FileCount, n.SymbolCount)))
+		b.WriteString(in + "    }\n")
 		if n.FileCount > 10 {
 			largeComps = append(largeComps, n)
 		}
 	}
-	b.WriteString("  }\n\n")
+	b.WriteString(in + "  }\n")
+	b.WriteString(pl.close + "\n")
 	// Edges carry no title: LikeC4's auto-layout places edge labels where a
 	// reader cannot tell which line they belong to (arc-c4w). The import
 	// count is in the description, shown when the edge is selected.
 	for _, e := range g.Edges {
 		fmt.Fprintf(&b, "  %s.%s -[uses]-> %s.%s {\n    description %s\n  }\n",
-			sysID, c4Ident(e.From),
-			sysID, c4Ident(e.To),
+			ref, c4Ident(e.From),
+			ref, c4Ident(e.To),
 			c4Quote(fmt.Sprintf("imports (%d)", e.Count)),
 		)
 	}
 	b.WriteString("}\n\n")
+	writeLikeC4Deployment(&b, reg, ref)
 	b.WriteString("views {\n")
 	maxDeg := 0
 	degMap := map[string]int{}
@@ -131,23 +136,24 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 		b.WriteString("  view index {\n")
 		fmt.Fprintf(&b, "    title %s\n", c4Quote(reg.System.Name+" — L4 Components"))
 		fmt.Fprintf(&b, "    description %s\n", c4Quote("Auto-generated L4 component dependency map for "+reg.System.Name))
-		fmt.Fprintf(&b, "    include %s.*\n", sysID)
+		fmt.Fprintf(&b, "    include %s.*\n", ref)
 		b.WriteString("    autoLayout TopBottom\n")
 		b.WriteString("  }\n")
 		for _, lc := range largeComps {
 			cid := c4Ident(lc.ID)
-			fmt.Fprintf(&b, "\n  view %s_%s of %s.%s {\n", sysID, cid, sysID, cid)
+			fmt.Fprintf(&b, "\n  view %s_%s of %s.%s {\n", sysID, cid, ref, cid)
 			fmt.Fprintf(&b, "    title %s\n", c4Quote(lc.Name+" — Component Focus"))
 			fmt.Fprintf(&b, "    description %s\n", c4Quote(fmt.Sprintf("Focused view for %s (%d files, %d symbols)", lc.ID, lc.FileCount, lc.SymbolCount)))
-			fmt.Fprintf(&b, "    include %s.%s\n", sysID, cid)
+			fmt.Fprintf(&b, "    include %s.%s\n", ref, cid)
 			b.WriteString("    autoLayout LeftRight\n")
 			b.WriteString("  }\n")
 		}
 	} else {
 		// Partition >10-node or dense systems by connectivity so every canvas
 		// satisfies ARCH-READABILITY and keeps linked components together.
-		writePartitionedViews(&b, reg.System.Name, sysID, g)
+		writePartitionedViews(&b, reg.System.Name, ref, g)
 	}
+	writeLikeC4DeploymentView(&b, reg, sysID)
 	b.WriteString("}\n")
 	b.WriteString(likeC4End + "\n")
 	return b.String()

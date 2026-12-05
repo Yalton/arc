@@ -52,6 +52,8 @@ type AnalyzerConfig struct {
 type System struct {
 	Name    string `yaml:"name"`
 	Summary string `yaml:"summary"`
+	// LikeC4 places the map arc sync writes into the operation map.
+	LikeC4 *LikeC4 `yaml:"likec4,omitempty"`
 }
 
 type NonGoal struct {

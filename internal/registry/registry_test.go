@@ -182,3 +182,36 @@ func TestUnknownFieldWithNoHomeGetsNoHint(t *testing.T) {
 		t.Fatalf("want a plain unknown-field error, got %v", err)
 	}
 }
+
+// system.likec4 parses, and bad ids are validation problems (arc-3ky).
+func TestLikeC4Field(t *testing.T) {
+	r, err := Parse([]byte(`version: 1
+system:
+  name: demo
+  likec4:
+    extends: "games.chain-shot"
+    deployment:
+      - id: desktop
+        nodes: [{id: pc}, {id: pc}]
+      - id: desktop
+        nodes: []
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range r.Validate(nil) {
+		if strings.HasPrefix(p.Entry, "system.likec4") {
+			got = append(got, p.String())
+		}
+	}
+	want := []string{
+		`system.likec4.extends: "games.chain-shot" is not a dotted LikeC4 id such as host.system`,
+		`system.likec4.deployment[0].nodes[1].id: duplicate node "pc"`,
+		`system.likec4.deployment[1].id: duplicate environment "desktop"`,
+		`system.likec4.deployment[1].nodes: an environment needs at least one node`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got:\n%s", strings.Join(got, "\n"))
+	}
+}
