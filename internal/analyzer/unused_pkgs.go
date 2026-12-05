@@ -53,20 +53,32 @@ func (unusedPkgsAnalyzer) Run(in Input) ([]Finding, error) {
 		return nil, nil
 	}
 
+	css := cssPackages(in.Files, func(f string) ([]byte, bool) { return readFile(in, f) })
 	var names []string
 	for dep := range declared {
 		names = append(names, dep)
 	}
 	sort.Strings(names)
 
+	used := func(dep string) bool {
+		if css[strings.ToLower(dep)] {
+			return true
+		}
+		for _, n := range pyNeedles(dep) {
+			if strings.Contains(haystack, n) {
+				return true
+			}
+		}
+		return false
+	}
+	isUsed := func(dep string) bool { return used(dep) || hostUsed(dep, declared, used) }
+
 	var out []Finding
 	for _, dep := range names {
 		if isNonImportedToolPkg(dep) {
 			continue
 		}
-		needle := strings.ToLower(dep)
-		alt := strings.ReplaceAll(needle, "-", "_")
-		if !strings.Contains(haystack, needle) && !strings.Contains(haystack, alt) {
+		if !isUsed(dep) {
 			out = append(out, Finding{
 				Code:    "AUDIT-UNUSED-PACKAGES",
 				Path:    declared[dep],
@@ -106,18 +118,8 @@ func collectDeclaredDeps(root string) map[string]string {
 
 	// 3. pyproject.toml (dependencies = [...]).
 	if data, err := os.ReadFile(filepath.Join(root, "pyproject.toml")); err == nil {
-		s := string(data)
-		if idx := strings.Index(s, "dependencies"); idx >= 0 {
-			end := idx + 1000
-			if end > len(s) {
-				end = len(s)
-			}
-			block := s[idx:end]
-			if rb := strings.Index(block, "]"); rb > 0 {
-				for _, m := range pyDepRe.FindAllStringSubmatch(block[:rb], -1) {
-					deps[m[1]] = "pyproject.toml"
-				}
-			}
+		for _, name := range pyprojectDeps(string(data)) {
+			deps[name] = "pyproject.toml"
 		}
 	}
 
