@@ -69,7 +69,7 @@ Any item can be turned off or forced: `--claude=false`, `--codex=false`,
 `--opencode=false`, `--scan=false`, `--beads=false`, `--dupl=false`,
 `--jscpd=false`, `--ci none|github|gitea`, `--project-type <type>` (writes a
 canonical `.fleet.json` profile such as `game`, `game-kit`, `agent-tool`,
-`web-service`, `infrastructure`, `library`). `--no-detect` applies only the
+`web-service`, `infrastructure`, `library`, `plugin`). `--no-detect` applies only the
 flags you pass.
 
 ## Everyday commands
