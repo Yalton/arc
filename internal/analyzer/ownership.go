@@ -23,7 +23,13 @@ func (ownershipAnalyzer) Meta() Meta {
 	}
 }
 
-var sqlWriteRe = regexp.MustCompile(`(?i)^(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE)\s+[` + "`" + `"\[]?([A-Za-z_][A-Za-z0-9_]*)[` + "`" + `"\]]?`)
+// sqlWriteRe matches a statement that writes a table; group 1 or 2 is the
+// table. UPDATE counts only with its SET clause, so prose such as "update
+// the cache" inside a message string is not a statement.
+var sqlWriteRe = regexp.MustCompile(`(?i)^(?:(?:INSERT\s+INTO|DELETE\s+FROM|CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE)\s+` + sqlName + `|UPDATE\s+` + sqlName + `\s+SET\b)`)
+
+// sqlName is a table name, optionally quoted with backticks, quotes or brackets.
+const sqlName = "[`\"\\[]?([A-Za-z_][A-Za-z0-9_]*)[`\"\\]]?"
 
 func (ownershipAnalyzer) Run(in Input) ([]Finding, error) {
 	if in.Reg == nil {
@@ -42,7 +48,11 @@ func (ownershipAnalyzer) Run(in Input) ([]Finding, error) {
 		if !ok {
 			continue
 		}
-		for _, tbl := range sqlWrites(data) {
+		var tbls []string
+		for _, lit := range stringLiterals(f, data) {
+			tbls = append(tbls, sqlWrites(lit)...)
+		}
+		for _, tbl := range tbls {
 			tbl = strings.ToLower(tbl)
 			if tbl == "" || tbl == "set" || tbl == "values" {
 				continue
@@ -84,9 +94,10 @@ func (ownershipAnalyzer) Run(in Input) ([]Finding, error) {
 // sqlWriteWords are the first words of the statements sqlWriteRe matches.
 var sqlWriteWords = [][]byte{[]byte("insert"), []byte("update"), []byte("delete"), []byte("create"), []byte("alter")}
 
-// sqlWrites returns the table names of the SQL writes in data, in order.
+// sqlWrites returns the table names of the SQL writes in data (the text of
+// one string literal), in order.
 // Running sqlWriteRe over whole files was the slowest part of a staged
-// gate in large repositories (arc-8fu), so it runs only at word-start
+// gate in large repositories (arc-8fu), so it runs only at statement-start
 // occurrences of a statement's first word, left to right, skipping
 // positions inside an earlier match.
 func sqlWrites(data []byte) []string {
@@ -99,7 +110,7 @@ func sqlWrites(data []byte) []string {
 				break
 			}
 			i += off
-			if i == 0 || !isWordByte(data[i-1]) {
+			if statementStart(data, i) {
 				starts = append(starts, i)
 			}
 			off = i + len(w)
@@ -116,10 +127,31 @@ func sqlWrites(data []byte) []string {
 		if m == nil {
 			continue
 		}
-		out = append(out, string(data[i+m[2]:i+m[3]]))
+		g := 2
+		if m[g] < 0 {
+			g = 4
+		}
+		out = append(out, string(data[i+m[g]:i+m[g+1]]))
 		end = i + m[1]
 	}
 	return out
+}
+
+// statementStart reports whether a statement can begin at i: only blanks
+// lie between it and the start of the literal, a line start, a ';' or a
+// '('. SQL sent to a database starts its string; a message such as "Update
+// the cache and delete from memory" names the same words mid-sentence.
+func statementStart(data []byte, i int) bool {
+	for j := i - 1; j >= 0; j-- {
+		switch data[j] {
+		case ' ', '\t', '\r':
+			continue
+		case '\n', ';', '(':
+			return true
+		}
+		return false
+	}
+	return true
 }
 
 // asciiLower lower-cases ASCII letters only, so offsets match data.
