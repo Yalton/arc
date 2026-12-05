@@ -57,20 +57,20 @@ type SizeItem struct {
 // Report is the drift report. Lists are empty, not nil, so --json always
 // has every field.
 type Report struct {
-	Since              string           `json:"since"`
-	From               string           `json:"from"` // window start (UTC)
-	To                 string           `json:"to"`   // now (UTC)
-	Base               string           `json:"base"` // newest commit before From; "" when history starts later
-	Concepts           []ConceptLOC     `json:"concepts"`
-	History            History          `json:"history"`
-	Hotspots           []Hotspot        `json:"hotspots"`
-	Unowned            []string         `json:"unowned_files"`
-	Drafts             []string         `json:"draft_concepts"`
-	NoReason           []string         `json:"concepts_without_reason"` // non-draft only
-	MultiStorage       []ConceptStorage `json:"multi_storage_concepts"`
-	ExpiredFlags       []FlagItem       `json:"expired_flags"`
-	OverdueRemovals    []RemovalItem    `json:"overdue_removals"`
-	ClosedBeadRemovals []RemovalItem    `json:"closed_bead_removals"`
+	Since                string             `json:"since"`
+	From                 string             `json:"from"` // window start (UTC)
+	To                   string             `json:"to"`   // now (UTC)
+	Base                 string             `json:"base"` // newest commit before From; "" when history starts later
+	Concepts             []ConceptLOC       `json:"concepts"`
+	History              History            `json:"history"`
+	Hotspots             []Hotspot          `json:"hotspots"`
+	Unowned              []string           `json:"unowned_files"`
+	Drafts               []string           `json:"draft_concepts"`
+	NoReason             []string           `json:"concepts_without_reason"` // non-draft only
+	MultiStorage         []ConceptStorage   `json:"multi_storage_concepts"`
+	ExpiredFlags         []FlagItem         `json:"expired_flags"`
+	OverdueRemovals      []RemovalItem      `json:"overdue_removals"`
+	ClosedBeadRemovals   []RemovalItem      `json:"closed_bead_removals"`
 	Checks               []CheckResult      `json:"checks"`
 	ArchitectureFindings []analyzer.Finding `json:"architecture_findings"`
 	OversizedFiles       []SizeItem         `json:"oversized_files"`

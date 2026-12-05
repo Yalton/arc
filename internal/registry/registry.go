@@ -24,15 +24,15 @@ const Path = ".arch/registry.yaml"
 const DateLayout = "2006-01-02"
 
 type Registry struct {
-	Version    int        `yaml:"version"`
-	System     System     `yaml:"system"`
-	NonGoals   []NonGoal  `yaml:"non_goals"`
-	Ignore     []string   `yaml:"ignore"`
-	Concepts   []Concept  `yaml:"concepts"`
-	Boundaries []Boundary `yaml:"boundaries"`
-	Flags      []Flag     `yaml:"flags"`
-	Removals   []Removal  `yaml:"removals"`
-	Modules    []Module   `yaml:"modules"`
+	Version    int                       `yaml:"version"`
+	System     System                    `yaml:"system"`
+	NonGoals   []NonGoal                 `yaml:"non_goals"`
+	Ignore     []string                  `yaml:"ignore"`
+	Concepts   []Concept                 `yaml:"concepts"`
+	Boundaries []Boundary                `yaml:"boundaries"`
+	Flags      []Flag                    `yaml:"flags"`
+	Removals   []Removal                 `yaml:"removals"`
+	Modules    []Module                  `yaml:"modules"`
 	Limits     Limits                    `yaml:"limits"`
 	Checks     []Check                   `yaml:"checks"`
 	Analyzers  map[string]AnalyzerConfig `yaml:"analyzers,omitempty"`
