@@ -17,7 +17,7 @@ model {
     }
     gate = component 'Gate' {
       description 'Deterministic checks over a change set for pre-commit and CI, one file per check.'
-      technology '22 files, 49 symbols'
+      technology '22 files, 50 symbols'
     }
     imports = component 'Import extraction' {
       description 'Imports of Go, Python, TS/JS, C# and GDScript files resolved to repository paths, for the boundaries check and graph audits.'
