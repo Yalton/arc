@@ -68,6 +68,8 @@ type Context struct {
 	AnalyzerOverrides map[string]analyzer.RuleConfig // optional per-analyzer policy overrides (v0.2)
 	ExpectedLikeC4    func() (string, error)         // optional LikeC4 staleness provider (wired by cmd/arc)
 	Now               time.Time
+
+	index *gitx.IndexReader // staged contents, opened on first staged read; Run closes it
 }
 
 // ReadFile returns the content checks should judge for a changed file: the
@@ -76,7 +78,12 @@ type Context struct {
 // or no longer exists.
 func (ctx *Context) ReadFile(path string) (data []byte, ok bool, err error) {
 	if ctx.Staged {
-		return gitx.StagedFile(ctx.Root, path)
+		// Analyzers read every owned file; one shared reader keeps that to
+		// two git processes instead of two per file (arc-tv8).
+		if ctx.index == nil {
+			ctx.index = gitx.NewIndexReader(ctx.Root)
+		}
+		return ctx.index.File(path)
 	}
 	return readRegular(filepath.Join(ctx.Root, filepath.FromSlash(path)))
 }
@@ -132,6 +139,12 @@ type Report struct {
 // check per registry check; "checks" selects all of those. An unknown
 // check id is an error.
 func Run(ctx *Context, only []string) (*Report, error) {
+	defer func() {
+		if ctx.index != nil {
+			_ = ctx.index.Close()
+			ctx.index = nil
+		}
+	}()
 	selected, err := selectChecks(append(Checks[:len(Checks):len(Checks)], externalChecks(ctx.Reg)...), only)
 	if err != nil {
 		return nil, err

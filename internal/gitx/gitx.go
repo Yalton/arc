@@ -95,21 +95,6 @@ func sortedUnique(in []string, exclude map[string]bool) []string {
 	return out
 }
 
-// StagedFile returns the index (staged) content of a regular file, and
-// false for anything else (symlink, submodule, not in the index).
-func StagedFile(root, path string) ([]byte, bool, error) {
-	out, err := run(root, nil, "ls-files", "-s", "-z", "--", path)
-	if err != nil {
-		return nil, false, err
-	}
-	// "<mode> <object> <stage>\t<path>\x00"
-	if !bytes.HasPrefix(out, []byte("100644 ")) && !bytes.HasPrefix(out, []byte("100755 ")) {
-		return nil, false, nil
-	}
-	data, err := run(root, nil, "show", ":"+path)
-	return data, err == nil, err
-}
-
 // FileAt returns path's content at rev, and false when rev does not exist
 // or has no such file.
 func FileAt(root, rev, path string) ([]byte, bool, error) {

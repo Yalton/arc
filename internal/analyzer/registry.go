@@ -73,6 +73,10 @@ type Input struct {
 	Thresholds   map[string]float64 // effective thresholds (defaults merged with overrides)
 	AllowedIn    []string           // optional adapter exemption globs
 	ReadFile     ReadFunc
+
+	// graph memoizes the component graph across the analyzers of one RunAll;
+	// nil outside RunAll, where each call builds its own.
+	graph *graphMemo
 }
 
 // Threshold returns the effective numeric threshold for key, falling back to def.
@@ -180,6 +184,9 @@ func (r *Registry) RunAll(base Input, overrides map[string]RuleConfig, only []st
 	want := map[string]bool{}
 	for _, id := range only {
 		want[id] = true
+	}
+	if base.graph == nil {
+		base.graph = &graphMemo{}
 	}
 	var all []Finding
 	for _, a := range r.All() {

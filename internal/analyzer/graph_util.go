@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/bmatcuk/doublestar/v4"
 
@@ -32,7 +33,27 @@ type compGraph struct {
 	FanOut      map[string]int
 }
 
+// graphMemo holds one component graph, built on first use. The graph
+// depends only on Root, Reg, Files and ReadFile, which RunAll shares across
+// analyzers, and analyzers treat it as read-only.
+type graphMemo struct {
+	once sync.Once
+	g    *compGraph
+	err  error
+}
+
+// buildComponentGraph returns the component graph for in, built once per
+// RunAll: parsing every owned file's imports dominates analyzer cost in
+// large repositories.
 func buildComponentGraph(in Input) (*compGraph, error) {
+	if in.graph == nil {
+		return computeComponentGraph(in)
+	}
+	in.graph.once.Do(func() { in.graph.g, in.graph.err = computeComponentGraph(in) })
+	return in.graph.g, in.graph.err
+}
+
+func computeComponentGraph(in Input) (*compGraph, error) {
 	g := &compGraph{
 		FileOwner: map[string]string{},
 		CompFiles: map[string][]string{},
