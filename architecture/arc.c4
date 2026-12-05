@@ -54,7 +54,7 @@ model {
     }
     audit = component 'Audit' {
       description 'arc audit — deterministic drift report, LikeC4 architecture sync, and graph audits (cycles, hubs, layers, dead modules).'
-      technology '10 files, 37 symbols'
+      technology '11 files, 46 symbols'
     }
     server = component 'Server daemon' {
       description 'arc serve — single-binary local/remote HTTP server, SQLite store, embedded Web UI, and offline rule-bundle cache client.'
@@ -94,7 +94,7 @@ model {
     description 'imports (1)'
   }
   arc.audit -[uses]-> arc.registry {
-    description 'imports (6)'
+    description 'imports (7)'
   }
   arc.audit -[uses]-> arc.symbols {
     description 'imports (2)'
@@ -248,71 +248,71 @@ model {
 views {
   view index {
     title 'arc — L4 Components (1/10)'
-    description 'CLI, Registry, Gate, Git access, Beads integration and their direct dependencies'
-    include arc.cli, arc.registry, arc.gate, arc.gitx, arc.beads
+    description 'CLI, Registry, Gate, Audit, Init and their direct dependencies'
+    include arc.cli, arc.registry, arc.gate, arc.audit, arc.initcmd
     autoLayout TopBottom
   }
 
   view slice_2 {
     title 'arc — L4 Components (2/10)'
-    description 'Audit, Analyzer engine, Import extraction, Server daemon, Symbols, Brief and place and their direct dependencies'
-    include arc.audit, arc.analyzer, arc.imports, arc.server, arc.symbols, arc.brief, arc.registry
+    description 'Git access, Declarative rules, Server daemon, Analyzer engine, Import extraction, Harness hooks and their direct dependencies'
+    include arc.gitx, arc.rules, arc.server, arc.analyzer, arc.imports, arc.hook, arc.audit
     autoLayout TopBottom
   }
 
   view slice_3 {
     title 'arc — L4 Components (3/10)'
-    description 'Harness hooks, Init and their direct dependencies'
-    include arc.hook, arc.initcmd, arc.registry, arc.cli, arc.brief
+    description 'Symbols, Brief and place, Beads integration and their direct dependencies'
+    include arc.symbols, arc.brief, arc.beads, arc.cli, arc.analyzer
     autoLayout TopBottom
   }
 
   view slice_4 {
     title 'arc — L4 Components (4/10)'
-    description 'Declarative rules and their direct dependencies'
-    include arc.rules, arc.gitx, arc.cli, arc.imports, arc.server
+    description 'MCP server and their direct dependencies'
+    include arc.mcp, arc.cli, arc.registry, arc.server
     autoLayout TopBottom
   }
 
   view slice_5 {
     title 'arc — L4 Components (5/10)'
-    description 'MCP server and their direct dependencies'
-    include arc.mcp, arc.cli, arc.registry, arc.server
+    description 'Import links not drawn on the other views'
+    include arc.analyzer, arc.registry, arc.audit, arc.beads, arc.brief
     autoLayout TopBottom
   }
 
   view slice_6 {
     title 'arc — L4 Components (6/10)'
     description 'Import links not drawn on the other views'
-    include arc.audit, arc.beads, arc.gate, arc.gitx, arc.brief
+    include arc.audit, arc.symbols, arc.cli, arc.gitx, arc.hook, arc.rules
     autoLayout TopBottom
   }
 
   view slice_7 {
     title 'arc — L4 Components (7/10)'
     description 'Import links not drawn on the other views'
-    include arc.beads, arc.symbols, arc.cli, arc.analyzer, arc.audit
+    include arc.gate, arc.analyzer, arc.beads, arc.brief, arc.gitx, arc.imports, arc.rules
     autoLayout TopBottom
   }
 
   view slice_8 {
     title 'arc — L4 Components (8/10)'
     description 'Import links not drawn on the other views'
-    include arc.gate, arc.analyzer, arc.imports, arc.rules, arc.server, arc.symbols
+    include arc.gate, arc.server, arc.symbols, arc.hook, arc.beads
     autoLayout TopBottom
   }
 
   view slice_9 {
     title 'arc — L4 Components (9/10)'
     description 'Import links not drawn on the other views'
-    include arc.hook, arc.beads, arc.gitx, arc.server, arc.symbols
+    include arc.hook, arc.brief, arc.registry, arc.initcmd, arc.gitx, arc.rules
     autoLayout TopBottom
   }
 
   view slice_10 {
     title 'arc — L4 Components (10/10)'
     description 'Import links not drawn on the other views'
-    include arc.initcmd, arc.gate, arc.gitx, arc.rules, arc.registry
+    include arc.symbols, arc.registry
     autoLayout TopBottom
   }
 }
