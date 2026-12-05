@@ -93,7 +93,7 @@ func TestRenderLikeC4RuntimeRelation(t *testing.T) {
 		t.Errorf("want both import and runtime relation:\n%s", got)
 	}
 	reg.System.LikeC4 = &registry.LikeC4{Extends: "ops.voice"}
-	if x := RenderLikeC4(reg, g); !strings.Contains(x, "ops.voice.voice.daemon -[uses]-> ops.voice.voice.extension {\n    description 'runtime: D-Bus'") {
+	if x := RenderLikeC4(reg, g); !strings.Contains(x, "ops.voice.voice.daemon -[uses]-> ops.voice.voice.extension {\n    title 'D-Bus'\n    description 'runtime: D-Bus'") {
 		t.Errorf("extends prefix missing on runtime relation:\n%s", x)
 	}
 }

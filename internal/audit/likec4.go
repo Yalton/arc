@@ -119,9 +119,12 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 		)
 	}
 	for _, e := range g.Runtime {
-		fmt.Fprintf(&b, "  %s.%s -[uses]-> %s.%s {\n    description %s\n    metadata {\n      runtime 'yes'\n    }\n  }\n",
+		// Runtime links are few, so they carry a short title and a solid line
+		// to tell them from the untitled dashed import edges.
+		fmt.Fprintf(&b, "  %s.%s -[uses]-> %s.%s {\n    title %s\n    description %s\n    style {\n      line solid\n    }\n    metadata {\n      runtime 'yes'\n    }\n  }\n",
 			ref, c4Ident(e.From),
 			ref, c4Ident(e.To),
+			c4Quote(e.Via),
 			c4Quote("runtime: "+e.Via),
 		)
 	}

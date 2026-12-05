@@ -894,7 +894,7 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   kinds, including `deployment` with `environment` and `node`. The operation
   map skips `_spec.c4` (arc-dy8).
   Each `talks_to` link is drawn as its own relation
-  `<from> -[uses]-> <to>` with description `runtime: <via>` and
+  `<from> -[uses]-> <to>` with title `<via>`, description `runtime: <via>`, a solid line (imports stay untitled and dashed) and
   `metadata { runtime 'yes' }`, next to the import relation between the same
   pair when there is one. Views count runtime links as edges for grouping and
   the readability limits. Without `talks_to` the output is unchanged.

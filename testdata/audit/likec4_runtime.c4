@@ -14,13 +14,21 @@ model {
     description 'imports (3)'
   }
   voice.daemon -[uses]-> voice.extension {
+    title 'D-Bus'
     description 'runtime: D-Bus'
+    style {
+      line solid
+    }
     metadata {
       runtime 'yes'
     }
   }
   voice.extension -[uses]-> voice.daemon {
+    title 'HTTP /api/it\'s'
     description 'runtime: HTTP /api/it\'s'
+    style {
+      line solid
+    }
     metadata {
       runtime 'yes'
     }
