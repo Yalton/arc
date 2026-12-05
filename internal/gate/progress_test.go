@@ -3,6 +3,7 @@ package gate
 import (
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -22,13 +23,54 @@ func sleepCheck(id string, d time.Duration) Check {
 	}}
 }
 
+// signalBuffer is a goroutine-safe progress sink that closes seen once
+// the written text contains marker.
+type signalBuffer struct {
+	mu     sync.Mutex
+	b      strings.Builder
+	marker string
+	seen   chan struct{}
+	done   bool
+}
+
+func newSignalBuffer(marker string) *signalBuffer {
+	return &signalBuffer{marker: marker, seen: make(chan struct{})}
+}
+
+func (s *signalBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, err := s.b.Write(p)
+	if !s.done && strings.Contains(s.b.String(), s.marker) {
+		s.done = true
+		close(s.seen)
+	}
+	return n, err
+}
+
+func (s *signalBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// The slow check blocks until the progress line has been written, so the
+// test does not depend on scheduler timing (arc-14k).
 func TestRunReportsSlowCheck(t *testing.T) {
 	old := SlowCheck
 	SlowCheck = 20 * time.Millisecond
 	t.Cleanup(func() { SlowCheck = old })
-	withChecks(t, sleepCheck("fast", 0), sleepCheck("slow", 80*time.Millisecond))
-	var buf strings.Builder
-	rep, err := Run(&Context{Progress: &buf}, nil)
+	buf := newSignalBuffer("slow: still running after 20ms")
+	slow := Check{"slow", func(*Context) ([]Finding, error) {
+		select {
+		case <-buf.seen:
+		case <-time.After(30 * time.Second):
+			return nil, errors.New("progress line never written")
+		}
+		return []Finding{{Severity: Warning, Message: "slow done"}}, nil
+	}}
+	withChecks(t, sleepCheck("fast", 0), slow)
+	rep, err := Run(&Context{Progress: buf}, nil)
 	if err != nil || rep.Warnings != 2 {
 		t.Fatalf("rep %+v err %v", rep, err)
 	}
