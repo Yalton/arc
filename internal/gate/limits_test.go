@@ -182,3 +182,27 @@ func TestSizeStagedUsesIndexAndSkipsSymlinks(t *testing.T) {
 		t.Fatalf("--all must skip symlink:\n%s", findings(rep))
 	}
 }
+
+// A renamed legacy oversized file is judged against its old path, so the
+// move (even with an edit) is not treated as a new oversized file (arc-50s).
+func TestSizeRenamedLegacyFileJudgedByGrowth(t *testing.T) {
+	r := newRepo(t, datedRegistry) // file_lines: 10
+	legacy := strings.Repeat("x\n", 12)
+	r.write("internal/sched/legacy.txt", legacy)
+	r.commitAll("init")
+
+	r.git("mv", "internal/sched/legacy.txt", "internal/sched/moved.txt")
+	r.write("internal/sched/moved.txt", "y\n"+legacy[2:])
+	r.git("add", "-A")
+	rep := r.gate("staged", "size")
+	if rep.Errors != 0 || !strings.Contains(findings(rep), "moved.txt: 12 lines, over the limit of 10 before this change too; it passes because it did not grow (was 12)") {
+		t.Fatalf("renamed legacy file must pass with a note:\n%s", findings(rep))
+	}
+
+	r.write("internal/sched/moved.txt", legacy+"z\n")
+	r.git("add", "-A")
+	rep = r.gate("staged", "size")
+	if rep.Errors != 1 || !strings.Contains(findings(rep), "moved.txt: grew from 12 to 13 lines") {
+		t.Fatalf("growth while renaming must fail:\n%s", findings(rep))
+	}
+}

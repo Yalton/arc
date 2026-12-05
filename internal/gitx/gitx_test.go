@@ -393,3 +393,27 @@ func TestGitlinksScopedToDirs(t *testing.T) {
 		t.Fatalf("all %v scoped %v err %v", all, one, err)
 	}
 }
+
+func TestChangeSetRenameKeepsOldPath(t *testing.T) {
+	r := newRepo(t)
+	body := "a\nb\nc\nd\ne\nf\ng\nh\n"
+	write(t, r, "old.txt", body)
+	write(t, r, "other.txt", "o\n")
+	commitAll(t, r, "init")
+	git(t, r, "mv", "old.txt", "new.txt")
+	write(t, r, "new.txt", "A\n"+body[2:])
+	git(t, r, "add", "-A")
+	cs, err := StagedChangeSet(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fc := cs.File("new.txt"); fc == nil || fc.Status != Added || fc.OldPath != "old.txt" {
+		t.Fatalf("new.txt: %+v", fc)
+	}
+	if fc := cs.File("old.txt"); fc == nil || fc.Status != Deleted || fc.OldPath != "" {
+		t.Fatalf("old.txt: %+v", fc)
+	}
+	if len(cs.Files) != 2 {
+		t.Fatalf("files: %+v", cs.Files)
+	}
+}

@@ -44,6 +44,9 @@ type FileChange struct {
 	Path   string // repo-relative, slash-separated; new path for renames
 	Status Status
 	Added  []Line // added lines (empty for Deleted and binary files)
+	// OldPath is where an Added file was renamed from (git rename
+	// detection); empty otherwise. The old path also appears as Deleted.
+	OldPath string
 }
 
 // ChangeSet is the set of files changed by a diff.
@@ -183,9 +186,16 @@ func changeSet(root string, revs ...string) (*ChangeSet, error) {
 	if err != nil {
 		return nil, err
 	}
+	renames, err := renameOrigins(root, revs...)
+	if err != nil {
+		return nil, err
+	}
 	cs := &ChangeSet{Files: make([]FileChange, 0, len(files))}
 	for path, st := range files {
 		fc := FileChange{Path: path, Status: st}
+		if st == Added {
+			fc.OldPath = renames[path]
+		}
 		if st != Deleted {
 			fc.Added = added[path]
 		}

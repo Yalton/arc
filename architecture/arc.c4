@@ -13,7 +13,7 @@ model {
     }
     gitx = component 'Git access' {
       description 'Repository root, file lists and change sets, by shelling out to git.'
-      technology '6 files, 42 symbols'
+      technology '7 files, 42 symbols'
     }
     gate = component 'Gate' {
       description 'Deterministic checks over a change set for pre-commit and CI, one file per check.'
