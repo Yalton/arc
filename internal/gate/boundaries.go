@@ -11,7 +11,8 @@ import (
 
 // checkBoundaries fails imports in changed files that cross a boundary: the
 // file matches the boundary's from globs and the import resolves to a path
-// matching its deny globs. Only imports on added lines count, so crossings
+// matching its deny globs. Only imports on added lines count (for a narrowed
+// C# using, added lines that reference the denied types), so crossings
 // that already existed in a touched file pass; with --all every line is
 // added and the whole tree is judged.
 func checkBoundaries(ctx *Context) ([]Finding, error) {
@@ -40,7 +41,8 @@ func checkBoundaries(ctx *Context) ([]Finding, error) {
 			added[ln.Num] = true
 		}
 		for _, imp := range imps[f] {
-			if imp.Path == "" || !added[imp.Line] {
+			line := addedLine(imp, added)
+			if imp.Path == "" || line == 0 {
 				continue
 			}
 			for _, b := range fromBoundaries(ctx.Reg, f) {
@@ -49,7 +51,7 @@ func checkBoundaries(ctx *Context) ([]Finding, error) {
 				}
 				out = append(out, Finding{
 					Path:  f,
-					Line:  imp.Line,
+					Line:  line,
 					Entry: fmt.Sprintf("boundaries[%s]", b.ID),
 					Message: fmt.Sprintf("imports %s (%s), crossing boundary %s: %s. Route it through the allowed layer or change the registry with a reason.",
 						imp.Raw, imp.Path, b.ID, strings.TrimRight(strings.TrimSpace(b.Reason), ".")),
@@ -58,6 +60,22 @@ func checkBoundaries(ctx *Context) ([]Finding, error) {
 		}
 	}
 	return out, nil
+}
+
+// addedLine returns the first added line where imp is used: its own line, or
+// for an import narrowed by referenced names (imports.Import.Lines) the first
+// added reference, so a new use under an old C# using is still judged. It is
+// 0 when no such line was added.
+func addedLine(imp imports.Import, added map[int]bool) int {
+	if added[imp.Line] {
+		return imp.Line
+	}
+	for _, l := range imp.Lines {
+		if added[l] {
+			return l
+		}
+	}
+	return 0
 }
 
 // fromBoundaries returns the boundaries whose from globs match path.

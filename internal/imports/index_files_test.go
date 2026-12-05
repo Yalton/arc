@@ -50,7 +50,7 @@ func TestIndexesSkipGitignoredCopies(t *testing.T) {
 	})
 
 	cs := buildCSharpNamespaceIndex(root)
-	if got := cs["Sundering.Core"]; len(got) != 1 || got[0] != "src/Core" {
+	if got := cs.dirs["Sundering.Core"]; len(got) != 1 || got[0] != "src/Core" {
 		t.Errorf("Sundering.Core dirs = %v, want [src/Core]", got)
 	}
 	classes, godotRoot := buildGDIndex(root)
@@ -82,11 +82,11 @@ func TestIndexesSkipNestedCheckoutsOutsideGit(t *testing.T) {
 		"node_modules/x/Other.cs":  "namespace Other;\n",
 	})
 	cs := buildCSharpNamespaceIndex(root)
-	if got := cs["Sundering.Core"]; len(got) != 1 || got[0] != "src/Core" {
+	if got := cs.dirs["Sundering.Core"]; len(got) != 1 || got[0] != "src/Core" {
 		t.Errorf("Sundering.Core dirs = %v, want [src/Core]", got)
 	}
-	if _, ok := cs["Other"]; ok {
-		t.Errorf("node_modules indexed: %v", cs["Other"])
+	if _, ok := cs.dirs["Other"]; ok {
+		t.Errorf("node_modules indexed: %v", cs.dirs["Other"])
 	}
 	classes, _ := buildGDIndex(root)
 	if got := classes["UnitBase"]; got != "scripts/unit.gd" {
