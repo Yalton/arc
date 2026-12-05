@@ -84,12 +84,70 @@ func TestSizeLongGoFunctionTouchedVsUntouched(t *testing.T) {
 		t.Fatalf("--all must flag it:\n%s", findings(rep))
 	}
 
-	// Touched: edit a line inside Long.
+	// Touched without growing: it was already over the limit, so it passes
+	// (arc-puk).
 	r.write("internal/sched/f.go", strings.Replace(goFile(6), "_ = 1", "_ = 100", 1))
 	r.git("add", "-A")
+	if rep := r.gate("staged", "size"); rep.Errors != 0 {
+		t.Fatalf("touched legacy long func that did not grow must pass:\n%s", findings(rep))
+	}
+
+	// Touched and grown: fails, naming the old length.
+	r.write("internal/sched/f.go", goFile(7))
+	r.git("add", "-A")
 	rep := r.gate("staged", "size")
-	if rep.Errors != 1 || !strings.Contains(findings(rep), "internal/sched/f.go:3: func Long is 6 lines, over the limit of 5") {
-		t.Fatalf("touched long func must fail:\n%s", findings(rep))
+	if rep.Errors != 1 || !strings.Contains(findings(rep), "internal/sched/f.go:3: func Long grew from 6 to 7 lines; it was already over the limit of 5") {
+		t.Fatalf("grown long func must fail:\n%s", findings(rep))
+	}
+}
+
+// A function that crosses the limit in this change fails as before.
+func TestSizeGoFunctionCrossingLimitFails(t *testing.T) {
+	r := newRepo(t, datedRegistry)
+	r.write("internal/sched/f.go", goFile(5))
+	r.commitAll("init")
+	r.write("internal/sched/f.go", goFile(6))
+	r.git("add", "-A")
+	rep := r.gate("staged", "size")
+	if rep.Errors != 1 || !strings.Contains(findings(rep), "func Long is 6 lines, over the limit of 5") {
+		t.Fatalf("got:\n%s", findings(rep))
+	}
+}
+
+// TestSizeLegacyFileJudgedByGrowth guards arc-puk: enrolling a repository
+// with files already over limits.file_lines must not fail every commit that
+// touches one. A one-line edit passes, growth fails, a new oversized file
+// fails, and --all still reports the legacy file.
+func TestSizeLegacyFileJudgedByGrowth(t *testing.T) {
+	r := newRepo(t, datedRegistry) // file_lines: 10
+	legacy := strings.Repeat("x\n", 12)
+	r.write("internal/sched/legacy.txt", legacy)
+	r.commitAll("init")
+	r.git("checkout", "-q", "-b", "feature")
+
+	r.write("internal/sched/legacy.txt", "y\n"+legacy[2:])
+	r.git("add", "-A")
+	rep := r.gate("staged", "size")
+	if rep.Errors != 0 || !strings.Contains(findings(rep), "over the limit of 10 before this change too; it passes because it did not grow (was 12)") {
+		t.Fatalf("one-line edit of a legacy file must pass with a note:\n%s", findings(rep))
+	}
+	r.commitAll("edit")
+	if rep := r.gate("main", "size"); rep.Errors != 0 {
+		t.Fatalf("--base: legacy edit must pass:\n%s", findings(rep))
+	}
+
+	r.write("internal/sched/legacy.txt", legacy+"z\n")
+	r.write("internal/sched/new.txt", strings.Repeat("n\n", 11))
+	r.git("add", "-A")
+	rep = r.gate("staged", "size")
+	got := findings(rep)
+	if rep.Errors != 2 || !strings.Contains(got, "legacy.txt: grew from 12 to 13 lines; it was already over the limit of 10") ||
+		!strings.Contains(got, "new.txt: 11 lines, over the limit of 10") {
+		t.Fatalf("growth and new oversized files must fail:\n%s", got)
+	}
+
+	if rep := r.gate("all", "size"); !strings.Contains(findings(rep), "legacy.txt: 13 lines, over the limit of 10") {
+		t.Fatalf("--all must still judge the legacy file in full:\n%s", findings(rep))
 	}
 }
 
