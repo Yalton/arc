@@ -9,7 +9,7 @@ model {
     }
     registry = component 'Registry' {
       description 'Schema, load, validation, glob ownership and rendering of .arch/registry.yaml.'
-      technology '8 files, 50 symbols'
+      technology '8 files, 55 symbols'
     }
     gitx = component 'Git access' {
       description 'Repository root, file lists and change sets, by shelling out to git.'
@@ -54,7 +54,7 @@ model {
     }
     audit = component 'Audit' {
       description 'arc audit — deterministic drift report, LikeC4 architecture sync, and graph audits (cycles, hubs, layers, dead modules).'
-      technology '11 files, 46 symbols'
+      technology '12 files, 47 symbols'
     }
     server = component 'Server daemon' {
       description 'arc serve — single-binary local/remote HTTP server, SQLite store, embedded Web UI, and offline rule-bundle cache client.'
@@ -94,7 +94,7 @@ model {
     description 'imports (1)'
   }
   arc.audit -[uses]-> arc.registry {
-    description 'imports (7)'
+    description 'imports (8)'
   }
   arc.audit -[uses]-> arc.symbols {
     description 'imports (2)'
