@@ -246,7 +246,7 @@ func remoteHost(u string) string {
 // foreignCI reports the workflow path for provider when it exists without
 // arc's marker, so a detected (not requested) provider can be skipped.
 func foreignCI(root, provider string) (string, bool) {
-	rel := ciPaths[provider]
+	rel := ciPath(root, provider)
 	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 	if err != nil {
 		return rel, false

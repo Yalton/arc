@@ -310,8 +310,12 @@ detection off so only the given flags apply. When the
 CI provider was detected rather than requested, an existing workflow file
 without arc's marker is left alone with a notice instead of failing init.
 
-`--ci github|gitea` writes `.github/workflows/arc.yml` or
-`.gitea/workflows/arc.yml` (Forgejo reads `.gitea/` too): `arc gate --base
+`--ci github|gitea` writes `.github/workflows/arc.yml`, or for `gitea`
+`arc.yml` in the first existing directory of `.forgejo/workflows`,
+`.gitea/workflows` and `.github/workflows` (Forgejo, and Gitea for the last
+two, runs only the first that exists), else `.gitea/workflows/arc.yml`. An
+arc-managed `gitea` workflow left in a directory the host now skips is
+removed: `arc gate --base
 origin/<target>` on pull requests (with `ARC_APPROVED` from the
 `arch-approved` label, rerun on label changes; see `approval`) and `arc gate
 --all` on pushes to the default branch (`origin/HEAD`, else `main`), checking out with full history.
