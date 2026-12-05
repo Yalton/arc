@@ -221,7 +221,7 @@ source`); `--json` omits empty fields.
     are not ignored. Here
     "ignored" means all of: git-ignored; arc's built-in ignores
     (`.arch/**`, `ARCHITECTURE.md`, `AGENTS.md`, `CLAUDE.md`, `.claude/**`,
-    `.codex/**`, `.opencode/**`, `.gitmodules`); the registry's `ignore`
+    `.codex/**`, `.opencode/**`, `.agents/**`, `.gitmodules`); the registry's `ignore`
     globs; module paths; `*.md` files; files named `go.mod`, `go.sum`,
     `go.work` or `go.work.sum` (in any directory: they name installed
     modules, not uses of them); binary files (a NUL byte in the first
@@ -334,8 +334,8 @@ closest concepts (by shared path prefix, then alias match on path segments).
 Ignored paths report `ignored`. Besides the registry's `ignore` list, arc
 always ignores the files it manages or installs: `.arch/**`,
 `ARCHITECTURE.md`, the root `AGENTS.md` and `CLAUDE.md`, the harness
-adapter directories `.claude/**`, `.codex/**` and `.opencode/**`, and
-`.gitmodules`. A path under a module (checked first) reports status
+adapter directories `.claude/**`, `.codex/**` and `.opencode/**`, the
+shared agent-skill directory `.agents/**`, and `.gitmodules`. A path under a module (checked first) reports status
 `module` with the module id, as `<path>: module <id> (installed; use, never
 edit)`, exit 0 (`brief.Place` returns `StatusModule`).
 
