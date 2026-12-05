@@ -66,7 +66,7 @@ func checkSize(ctx *Context) ([]Finding, error) {
 			}
 		}
 
-		prev := ctx.previousVersion(fc.Path)
+		prev := ctx.previousVersion(fc.Path, fc.OldPath)
 		if lim.FileLines > 0 && fileLines > lim.FileLines {
 			out = append(out, fileSizeFinding(fc.Path, fileLines, lim.FileLines, prev))
 		}
@@ -97,10 +97,14 @@ func (p *previous) get() ([]byte, bool) {
 }
 
 // previousVersion returns the file at the comparison commit; it reads as
-// absent under --all and when there is no such commit.
-func (ctx *Context) previousVersion(path string) *previous {
+// absent under --all and when there is no such commit. A renamed file is
+// read from oldPath (empty when the file was not renamed).
+func (ctx *Context) previousVersion(path, oldPath string) *previous {
 	if ctx.All || ctx.BaseRev == "" {
 		return &previous{}
+	}
+	if oldPath != "" {
+		path = oldPath
 	}
 	return &previous{read: func() ([]byte, bool) {
 		data, ok, err := gitx.FileAt(ctx.Root, ctx.BaseRev, path)
