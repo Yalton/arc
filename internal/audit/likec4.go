@@ -118,12 +118,20 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 			c4Quote(fmt.Sprintf("imports (%d)", e.Count)),
 		)
 	}
+	for _, e := range g.Runtime {
+		fmt.Fprintf(&b, "  %s.%s -[uses]-> %s.%s {\n    description %s\n    metadata {\n      runtime 'yes'\n    }\n  }\n",
+			ref, c4Ident(e.From),
+			ref, c4Ident(e.To),
+			c4Quote("runtime: "+e.Via),
+		)
+	}
 	b.WriteString("}\n\n")
 	writeLikeC4Deployment(&b, reg, ref)
 	b.WriteString("views {\n")
 	maxDeg := 0
 	degMap := map[string]int{}
-	for _, e := range g.Edges {
+	viewEdges := withRuntimeForViews(g.Edges, g.Runtime)
+	for _, e := range viewEdges {
 		degMap[e.From]++
 		degMap[e.To]++
 	}
@@ -132,7 +140,7 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 			maxDeg = d
 		}
 	}
-	if len(g.Nodes) <= 10 && len(g.Edges) <= 16 && maxDeg <= 6 {
+	if len(g.Nodes) <= 10 && len(viewEdges) <= 16 && maxDeg <= 6 {
 		b.WriteString("  view index {\n")
 		fmt.Fprintf(&b, "    title %s\n", c4Quote(reg.System.Name+" — L4 Components"))
 		fmt.Fprintf(&b, "    description %s\n", c4Quote("Auto-generated L4 component dependency map for "+reg.System.Name))
@@ -151,7 +159,7 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 	} else {
 		// Partition >10-node or dense systems by connectivity so every canvas
 		// satisfies ARCH-READABILITY and keeps linked components together.
-		writePartitionedViews(&b, reg.System.Name, ref, g)
+		writePartitionedViews(&b, reg.System.Name, ref, g.Nodes, viewEdges)
 	}
 	writeLikeC4DeploymentView(&b, reg, sysID)
 	b.WriteString("}\n")
@@ -161,15 +169,15 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 
 // writePartitionedViews writes one view per connectivity part; the first is
 // "index", the rest "slice_<n>".
-func writePartitionedViews(b *strings.Builder, system, sysID string, g *GraphReport) {
+func writePartitionedViews(b *strings.Builder, system, sysID string, nodes []GraphNode, edges []GraphEdge) {
 	names := map[string]string{}
-	for _, n := range g.Nodes {
+	for _, n := range nodes {
 		names[n.ID] = n.Name
 		if n.Name == "" {
 			names[n.ID] = n.ID
 		}
 	}
-	parts := partitionViews(g.Nodes, g.Edges)
+	parts := partitionViews(nodes, edges)
 	for i, p := range parts {
 		vName := "index"
 		if i > 0 {
@@ -187,7 +195,7 @@ func writePartitionedViews(b *strings.Builder, system, sysID string, g *GraphRep
 		switch {
 		case p.links:
 			desc = "Import links not drawn on the other views"
-		case len(p.context) == 0 && isolatedPart(p, g.Edges):
+		case len(p.context) == 0 && isolatedPart(p, edges):
 			desc = "Components with no import links to other components"
 		}
 		fmt.Fprintf(b, "  view %s {\n", vName)

@@ -1,0 +1,38 @@
+// arc:likec4:begin
+// Generated deterministically by 'arc sync'. Manual notes outside these markers are preserved.
+model {
+  voice = system 'voice' {
+    daemon = component 'Daemon' {
+      technology '0 files, 0 symbols'
+    }
+    extension = component 'Extension' {
+      technology '0 files, 0 symbols'
+    }
+  }
+
+  voice.daemon -[uses]-> voice.extension {
+    description 'imports (3)'
+  }
+  voice.daemon -[uses]-> voice.extension {
+    description 'runtime: D-Bus'
+    metadata {
+      runtime 'yes'
+    }
+  }
+  voice.extension -[uses]-> voice.daemon {
+    description 'runtime: HTTP /api/it\'s'
+    metadata {
+      runtime 'yes'
+    }
+  }
+}
+
+views {
+  view index {
+    title 'voice — L4 Components'
+    description 'Auto-generated L4 component dependency map for voice'
+    include voice.*
+    autoLayout TopBottom
+  }
+}
+// arc:likec4:end

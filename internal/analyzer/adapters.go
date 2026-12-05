@@ -21,11 +21,14 @@ func (adaptersAnalyzer) Meta() Meta {
 	}
 }
 
+// externalClientLibs lists third-party clients and ORMs only. Standard-library
+// packages (Go net/http and database/sql, .NET System.Net.Http) are not here:
+// handlers and servers use them by design, so flagging them fires in nearly
+// every service.
 var externalClientLibs = []string{
-	"net/http", "database/sql",
 	"requests", "httpx", "aiohttp", "urllib3", "psycopg", "psycopg2", "sqlalchemy", "pymongo", "redis",
 	"axios", "got", "node-fetch", "pg", "mysql2", "mongoose", "ioredis",
-	"System.Net.Http", "Npgsql", "Microsoft.Data.SqlClient", "Dapper",
+	"Npgsql", "Microsoft.Data.SqlClient", "Dapper",
 	"reqwest", "sqlx", "diesel",
 }
 

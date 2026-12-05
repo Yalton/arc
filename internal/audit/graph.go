@@ -42,9 +42,12 @@ type GraphFinding struct {
 
 // GraphReport is the deterministic L4 architecture graph + audit summary.
 type GraphReport struct {
-	System      string         `json:"system"`
-	Nodes       []GraphNode    `json:"nodes"`
-	Edges       []GraphEdge    `json:"edges"`
+	System string      `json:"system"`
+	Nodes  []GraphNode `json:"nodes"`
+	Edges  []GraphEdge `json:"edges"`
+	// Runtime holds the declared talks_to links. They feed AUDIT-DEAD and the
+	// LikeC4 map only; cycles, layers and hubs stay import-based.
+	Runtime     []RuntimeEdge  `json:"runtime_edges,omitempty"`
 	Findings    []GraphFinding `json:"findings"`
 	HealthScore int            `json:"health_score"`
 }
@@ -134,13 +137,15 @@ func BuildGraph(root string, reg *registry.Registry, files []string) (*GraphRepo
 		return edges[i].To < edges[j].To
 	})
 
-	findings := runGraphAudits(reg, nodes, edges)
+	runtime := runtimeEdges(reg)
+	findings := runGraphAudits(reg, nodes, edges, reg.RuntimeLinked())
 	score := computeHealthScore(findings)
 
 	return &GraphReport{
 		System:      reg.System.Name,
 		Nodes:       nodes,
 		Edges:       edges,
+		Runtime:     runtime,
 		Findings:    findings,
 		HealthScore: score,
 	}, nil
@@ -158,7 +163,7 @@ func resolveConceptForImport(reg *registry.Registry, impPath string) string {
 	return ""
 }
 
-func runGraphAudits(reg *registry.Registry, nodes []GraphNode, edges []GraphEdge) []GraphFinding {
+func runGraphAudits(reg *registry.Registry, nodes []GraphNode, edges []GraphEdge, runtime map[string]bool) []GraphFinding {
 	findings := []GraphFinding{}
 
 	// 1. AUDIT-CYCLES: find strongly connected components with >=2 nodes (or self-loop).
@@ -221,19 +226,20 @@ func runGraphAudits(reg *registry.Registry, nodes []GraphNode, edges []GraphEdge
 	}
 
 	// 4. AUDIT-DEAD: concepts with code files that have 0 incoming and 0 outgoing
-	// concept edges (excluding common entry-point concept ids).
+	// concept edges (excluding entry concepts, concepts of a kind, and concepts with a declared
+	// runtime link at either end).
 	if len(nodes) >= 2 {
 		for _, n := range nodes {
 			// Components without code (assets, data, licenses) cannot import
 			// anything, so they are not judged dead.
-			if n.sourceFiles == 0 || n.FanIn > 0 || n.FanOut > 0 || isEntryConcept(n.ID) {
+			if n.sourceFiles == 0 || n.FanIn > 0 || n.FanOut > 0 || exemptFromDead(reg, n.ID, runtime) {
 				continue
 			}
 			findings = append(findings, GraphFinding{
 				Code:     "AUDIT-DEAD",
 				Severity: "warning",
 				Path:     n.ID,
-				Message:  fmt.Sprintf("%q (%s) neither imports nor is imported by any other component. Remove it if unused, or map it as data or assets", n.ID, plural(n.FileCount, "file")),
+				Message:  fmt.Sprintf("%q (%s) neither imports nor is imported by any other component. Remove it if unused, map it as data or assets, or declare how it is reached (kind or talks_to in the registry)", n.ID, plural(n.FileCount, "file")),
 			})
 		}
 	}

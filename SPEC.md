@@ -103,6 +103,9 @@ concepts:
     rules:                                # short, agent-facing
       - Goals are work_nodes with kind=goal; no separate goals table.
     draft: false                          # true = proposed by arc init --scan
+    kind: entrypoint                      # optional: entrypoint | data | deploy
+    talks_to:                             # optional runtime links (not imports)
+      - {to: scheduler, via: "HTTP /api/jobs"}   # to: concept id; via: how
 
   - id: shared
     name: Shared utilities
@@ -169,6 +172,9 @@ Validation rules (`arc validate`, also run by `gate`):
   paths (see "Modules"), so a concept and a module never overlap, and two
   concepts that meet only inside a module path do not either;
 - `expires` / `remove_by` are valid dates;
+- `concepts[].kind`, when set, is `entrypoint`, `data` or `deploy`; each
+  `talks_to` entry has a `to` naming another existing concept (not the
+  concept itself, no `to` twice in one concept) and a non-empty `via`;
 - `beads`, when present, is a boolean (default `false`);
 - `modules`: unknown keys in an entry are errors, like everywhere else; `id`
   is required, unique among modules and matches `[A-Za-z0-9][A-Za-z0-9._-]*`
@@ -853,7 +859,7 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   - `AUDIT-CYCLES` (error): strongly connected components with >= 2 concepts.
   - `AUDIT-LAYERS` (error): edges violating `boundaries` (`from` -> `deny`).
   - `AUDIT-HUBS` (warning): concepts with fan-in > 3x median (and >= 3).
-  - `AUDIT-DEAD` (warning): non-entry concepts with source files arc reads imports from and 0 incoming/outgoing concept edges. Concepts holding only assets, data or docs are not judged.
+  - `AUDIT-DEAD` (warning): non-entry concepts with source files arc reads imports from and 0 incoming/outgoing concept edges. Concepts holding only assets, data or docs are not judged. Not judged either: concepts with a `kind` (`entrypoint`, `data`, `deploy`), concepts with a conventional entry id (`cli`, `cmd`, `main`, `app`, `entry`, `entrypoint`, `bin`), and concepts at either end of a `talks_to` link (HTTP, D-Bus, cron: links imports do not show). `talks_to` feeds only AUDIT-DEAD and the LikeC4 map; `AUDIT-CYCLES`, `AUDIT-LAYERS`, `AUDIT-HUBS` and `boundaries` stay import-based.
 - Emits marker-delimited LikeC4 (`// arc:likec4:begin` … `// arc:likec4:end`)
   to `architecture/<system>.c4` (preserving manual notes outside the markers).
   An existing file with content but no markers is a hand-written map: sync
@@ -887,6 +893,11 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   directory validates on its own and hand-written files can use the shared
   kinds, including `deployment` with `environment` and `node`. The operation
   map skips `_spec.c4` (arc-dy8).
+  Each `talks_to` link is drawn as its own relation
+  `<from> -[uses]-> <to>` with description `runtime: <via>` and
+  `metadata { runtime 'yes' }`, next to the import relation between the same
+  pair when there is one. Views count runtime links as edges for grouping and
+  the readability limits. Without `talks_to` the output is unchanged.
   With `system.likec4.extends`, the system is emitted as a `container`
   inside `extend <extends> { ... }` and every relation and view refers to it
   by its full id, so the map hangs off its operation-map node. With

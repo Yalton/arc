@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
 )
@@ -29,6 +30,7 @@ func (r *Registry) Validate(files []string) []Problem {
 	v.overlap()
 	v.dates()
 	v.misc()
+	v.runtimeLinks()
 	v.likeC4()
 	return v.problems
 }
@@ -266,5 +268,35 @@ func (v *validator) modules() {
 			msg += fmt.Sprintf(" (%d files)", n)
 		}
 		v.add("modules["+p.a+"].paths", "%s; narrow one so each file has one module", msg)
+	}
+}
+
+// runtimeLinks checks each concept's kind and talks_to entries.
+func (v *validator) runtimeLinks() {
+	for _, c := range v.r.Concepts {
+		entry := "concepts[" + c.ID + "]"
+		switch c.Kind {
+		case "", KindEntrypoint, KindData, KindDeploy:
+		default:
+			v.add(entry+".kind", "unknown kind %q (want %s, %s or %s)", c.Kind, KindEntrypoint, KindData, KindDeploy)
+		}
+		seen := map[string]bool{}
+		for i, t := range c.TalksTo {
+			e := fmt.Sprintf("%s.talks_to[%d]", entry, i)
+			switch {
+			case t.To == "":
+				v.add(e, "missing to")
+			case t.To == c.ID:
+				v.add(e, "concept %q cannot talk to itself", c.ID)
+			case v.r.Concept(t.To) == nil:
+				v.add(e, "unknown concept %q", t.To)
+			case seen[t.To]:
+				v.add(e, "duplicate talks_to %q", t.To)
+			}
+			seen[t.To] = true
+			if strings.TrimSpace(t.Via) == "" {
+				v.add(e, "missing via (say how: HTTP, D-Bus, cron)")
+			}
+		}
 	}
 }
