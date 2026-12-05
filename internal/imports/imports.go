@@ -15,6 +15,11 @@ type Import struct {
 	Path string // repo-relative file or package dir it resolves to, slash-separated; "" if external
 	Raw  string // the import as written
 	Line int    // 1-based line of the import (of its specifier, for multi-line statements)
+	// Lines lists every line that uses the import, when the import was
+	// narrowed to Path by the names the file references (a C# namespace
+	// declared in several directories); Line is then the first of them.
+	// Nil for imports charged at their declaration.
+	Lines []int
 }
 
 // ReadFunc returns the content of a repo-relative file; ok is false when it
@@ -45,7 +50,7 @@ func ImportsWith(root string, files []string, read ReadFunc) (map[string][]Impor
 	out := map[string][]Import{}
 	var (
 		goFiles   []string
-		csIndex   map[string][]string
+		csIndex   *csharpIndex
 		gdClasses map[string]string
 		gdRoot    string
 		gdIndexed bool

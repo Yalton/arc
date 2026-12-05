@@ -12,34 +12,61 @@ import (
 var csUsing = regexp.MustCompile(`(?m)^[ \t]*(?:global[ \t]+)?using[ \t]+(?:static[ \t]+)?(?:[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*)?([A-Za-z_][A-Za-z0-9_.]*)[ \t]*;`)
 
 // csNamespace matches block-scoped and file-scoped namespace declarations.
-var csNamespace = regexp.MustCompile(`(?m)^[ \t]*namespace[ \t]+([A-Za-z_][A-Za-z0-9_.]*)[ \t]*[;{]`)
+var csNamespace = regexp.MustCompile(`(?m)^[ \t]*namespace[ \t]+([A-Za-z_][A-Za-z0-9_.]*)[ \t\r]*(?:[;{]|$)`)
 
 // csharpImports extracts `using` directives from a C# source file and resolves
-// them to repository directories using nsIndex (namespace -> dirs) with a
-// directory-path fallback.
-func csharpImports(root, file string, data []byte, nsIndex map[string][]string) []Import {
+// them to repository directories using the namespace index, with a
+// directory-path fallback. A namespace declared in one directory is charged
+// at the using line. A namespace declared in several directories is charged
+// only to the directories whose types the file names (see narrowCSharpUsing),
+// so a namespace shared by runtime and test code does not tie every user to
+// the tests.
+func csharpImports(root, file string, data []byte, idx *csharpIndex) []Import {
 	stripped := stripCStyle(string(data))
 	fileDir := path.Dir(file)
+	lines := strings.Split(stripped, "\n")
 	out := []Import{}
 	seen := map[string]bool{}
+	type using struct {
+		ns   string
+		line int
+	}
+	var usings []using
+	usingLines := map[int]bool{}
 	// csUsing is anchored at a line start and cannot cross a newline, so
 	// matching line by line, only on lines that mention "using", finds the
 	// same directives without running the regexp over whole large files.
-	for i, text := range strings.Split(stripped, "\n") {
+	for i, text := range lines {
 		if !strings.Contains(text, "using") {
 			continue
 		}
-		m := csUsing.FindStringSubmatch(text)
-		if m == nil {
-			continue
+		if m := csUsing.FindStringSubmatch(text); m != nil {
+			usings = append(usings, using{m[1], i + 1})
+			usingLines[i+1] = true
 		}
-		ns, line := m[1], i+1
-		dirs := resolveCSharpNamespace(root, ns, nsIndex)
+	}
+	var refs map[string][]int // identifier -> lines, built on first need
+	for _, u := range usings {
+		ns, line := u.ns, u.line
+		dirs, declNS, typeName := resolveCSharpNamespace(root, ns, idx.dirs)
 		if len(dirs) == 0 {
 			key := ns + "\x00"
 			if !seen[key] {
 				seen[key] = true
 				out = append(out, Import{Raw: ns, Line: line})
+			}
+			continue
+		}
+		if len(dirs) > 1 {
+			if refs == nil {
+				refs = csharpIdentifierLines(lines, usingLines)
+			}
+			for _, imp := range narrowCSharpUsing(idx, ns, declNS, typeName, line, fileDir, dirs, refs) {
+				key := ns + "\x00" + imp.Path
+				if !seen[key] {
+					seen[key] = true
+					out = append(out, imp)
+				}
 			}
 			continue
 		}
@@ -60,9 +87,11 @@ func csharpImports(root, file string, data []byte, nsIndex map[string][]string) 
 
 // buildCSharpNamespaceIndex maps every C# namespace declared in the
 // repository's files (indexFiles) to the sorted list of repo-relative
-// directories containing files in that namespace.
-func buildCSharpNamespaceIndex(root string) map[string][]string {
+// directories containing files in that namespace, and remembers which files
+// declare it in each directory for the type lookups of narrowCSharpUsing.
+func buildCSharpNamespaceIndex(root string) *csharpIndex {
 	idx := map[string]map[string]bool{}
+	files := map[string]map[string][]string{}
 	for _, rel := range indexFiles(root, ".cs") {
 		// Namespace declarations sit near the top of the file.
 		head := readHead(root, rel, 8192)
@@ -83,8 +112,12 @@ func buildCSharpNamespaceIndex(root string) map[string][]string {
 			ns := m[1]
 			if idx[ns] == nil {
 				idx[ns] = map[string]bool{}
+				files[ns] = map[string][]string{}
 			}
 			idx[ns][dir] = true
+			if fs := files[ns][dir]; len(fs) == 0 || fs[len(fs)-1] != rel {
+				files[ns][dir] = append(fs, rel)
+			}
 		}
 	}
 	out := make(map[string][]string, len(idx))
@@ -96,17 +129,21 @@ func buildCSharpNamespaceIndex(root string) map[string][]string {
 		sort.Strings(list)
 		out[ns] = list
 	}
-	return out
+	return &csharpIndex{root: root, dirs: out, files: files}
 }
 
-func resolveCSharpNamespace(root, ns string, nsIndex map[string][]string) []string {
+// resolveCSharpNamespace returns the directories a using of ns refers to.
+// declNS is the namespace found in the index and typeName the type segment
+// stripped to find it (`using static Ns.Type;`, `using A = Ns.Type;`); both
+// are empty when the directories come from the path fallback.
+func resolveCSharpNamespace(root, ns string, nsIndex map[string][]string) (dirs []string, declNS, typeName string) {
 	if dirs := nsIndex[ns]; len(dirs) > 0 {
-		return dirs
+		return dirs, ns, ""
 	}
 	// For `using static Namespace.TypeName;`, try stripping the final type segment.
 	if i := strings.LastIndex(ns, "."); i > 0 {
 		if dirs := nsIndex[ns[:i]]; len(dirs) > 0 {
-			return dirs
+			return dirs, ns[:i], ns[i+1:]
 		}
 	}
 	// Fallback: check directory paths matching namespace segments.
@@ -125,14 +162,14 @@ func resolveCSharpNamespace(root, ns string, nsIndex map[string][]string) []stri
 	for _, c := range candidates {
 		if clean, ok := inRepo(c); ok {
 			if isDir(root, clean) {
-				return []string{clean}
+				return []string{clean}, "", ""
 			}
 			if isFile(root, clean+".cs") {
-				return []string{clean + ".cs"}
+				return []string{clean + ".cs"}, "", ""
 			}
 		}
 	}
-	return nil
+	return nil, "", ""
 }
 
 // stripCStyle blanks C-style comments (// and /* */) and string literals while
