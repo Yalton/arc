@@ -164,7 +164,8 @@ func readFile(in Input, rel string) ([]byte, bool) {
 func isTestFile(p string) bool {
 	base := path.Base(p)
 	lower := strings.ToLower(p)
-	return strings.HasSuffix(base, "_test.go") ||
+	return registry.IsTest(p) ||
+		strings.HasSuffix(base, "_test.go") ||
 		strings.HasPrefix(base, "test_") ||
 		strings.HasSuffix(base, "_test.py") ||
 		strings.HasSuffix(base, "_test.gd") ||

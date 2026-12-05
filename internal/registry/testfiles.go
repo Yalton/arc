@@ -28,7 +28,7 @@ func IsTest(p string) bool {
 	case ".py", ".gd":
 		return strings.HasPrefix(stem, "test_") || strings.HasSuffix(stem, "_test")
 	case ".rs":
-		return strings.HasSuffix(stem, "_test") || strings.HasSuffix(stem, "_tests") || stem == "tests"
+		return strings.HasSuffix(stem, "_test") || strings.HasSuffix(stem, "_tests") || stem == "tests" || stem == "test"
 	case ".cs":
 		return strings.HasSuffix(stem, "Test") || strings.HasSuffix(stem, "Tests")
 	case ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts":
