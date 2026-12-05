@@ -151,6 +151,7 @@ func TestBuiltinIgnore(t *testing.T) {
 	for _, p := range []string{
 		".arch/registry.yaml", "ARCHITECTURE.md", "AGENTS.md", "CLAUDE.md",
 		".claude/settings.json", ".codex/hooks.json", ".opencode/plugins/arc.js",
+		".agents/skills/x/SKILL.md",
 	} {
 		if !r.IsIgnored(p) {
 			t.Errorf("%s not ignored", p)

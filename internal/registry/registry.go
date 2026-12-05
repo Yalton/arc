@@ -252,7 +252,7 @@ func (r *Registry) Owner(path string) *Concept {
 // registries written before an adapter existed still pass placement.
 var BuiltinIgnore = []string{
 	".arch/**", ArchitectureFile, "AGENTS.md", "CLAUDE.md",
-	".claude/**", ".codex/**", ".opencode/**", ".gitmodules",
+	".claude/**", ".codex/**", ".opencode/**", ".agents/**", ".gitmodules",
 }
 
 // IsIgnored reports whether path is exempt from placement checks.

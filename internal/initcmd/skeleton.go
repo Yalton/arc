@@ -44,6 +44,7 @@ var defaultIgnore = []string{
 	".claude/**",
 	".codex/**",
 	".opencode/**",
+	".agents/**",
 	".gemini/**",
 	".serena/**",
 	".github/**",
