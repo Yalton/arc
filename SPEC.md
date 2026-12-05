@@ -635,19 +635,19 @@ to check that the check is configured right.
 
 ### `arc baseline --builtin`
 
-Records the legacy findings of the built-in `size`, `standards` and
-`analyzers` checks over the whole tree in `.arch/baseline.json`, so a
+Records the legacy findings of the built-in `size`, `standards`,
+`boundaries` and `analyzers` checks over the whole tree in `.arch/baseline.json`, so a
 repository enrolled with old debt can run `gate --all` on its default branch
 and fail only what gets worse (arc-0d9). Per file it stores the line count
-and longest function when over the limits, and the number of `standards`
-errors; per analyzer finding of error or warning severity, its key (analyzer,
+and longest function when over the limits, and the numbers of `standards`
+and `boundaries` errors; per analyzer finding of error or warning severity, its key (analyzer,
 code, component, path and message with numbers removed) and metric.
 Component entries already in the file are kept.
 
 Under `gate --all`, a baselined file passes while it stays at or below its
 line and function ceilings (a metric not recorded is held to the clean
-limit); its `standards` errors are reported as info while their count stays
-at or below the recorded one, and all of them fail once it is exceeded,
+limit); its `standards` and `boundaries` errors are reported as info while
+each check's count stays at or below the recorded one, and all of them fail once it is exceeded,
 since `--all` cannot tell which is new. Each recorded analyzer entry turns
 one finding with the same key and a metric no higher into info. Diff-scoped
 runs (`--base`, `--staged`) judge the change as before.

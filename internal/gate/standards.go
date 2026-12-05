@@ -71,7 +71,7 @@ func checkStandards(ctx *Context) ([]Finding, error) {
 		out = append(out, checkDuplicateInterfaces(ctx, addedSource)...)
 	}
 	if ctx.All && !ctx.rawFindings {
-		out = applyStandardsBaseline(ctx, out)
+		out = applyFileCountBaseline(ctx, out, func(fb FileBaseline) int { return fb.Violations })
 	}
 	return out, nil
 }

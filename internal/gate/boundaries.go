@@ -59,6 +59,9 @@ func checkBoundaries(ctx *Context) ([]Finding, error) {
 			}
 		}
 	}
+	if ctx.All && !ctx.rawFindings {
+		out = applyFileCountBaseline(ctx, out, func(fb FileBaseline) int { return fb.Boundaries })
+	}
 	return out, nil
 }
 

@@ -17,7 +17,8 @@ type FileBaseline struct {
 	Lines        int `json:"lines,omitempty"`
 	MaxFuncLines int `json:"max_func_lines,omitempty"`
 	FanOut       int `json:"fan_out,omitempty"`
-	Violations   int `json:"violations,omitempty"`
+	Violations   int `json:"violations,omitempty"` // standards errors
+	Boundaries   int `json:"boundaries,omitempty"` // boundaries errors
 }
 
 // ComponentBaseline records the frozen ceiling for a legacy component.

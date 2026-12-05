@@ -21,9 +21,9 @@ type BuiltinBaselineResult struct {
 }
 
 // RecordBuiltinBaseline records the whole tree's legacy findings of the
-// size, standards and analyzers checks in .arch/baseline.json: per file, the
-// line count and longest function when over the limits and the number of
-// standards errors; per analyzer finding (error or warning), its key and
+// size, standards, boundaries and analyzers checks in .arch/baseline.json:
+// per file, the line count and longest function when over the limits and the
+// numbers of standards and boundaries errors; per analyzer finding (error or warning), its key and
 // metric. gate --all then reports those as info and fails only what grows
 // past them. Entries that would be added or raised need ctx.Approved;
 // lowering a ceiling or dropping a fixed entry never does. ctx must be an
@@ -62,9 +62,20 @@ func RecordBuiltinBaseline(ctx *Context) (*BuiltinBaselineResult, error) {
 		return nil, err
 	}
 	for _, f := range std {
-		if f.Severity == Error && f.Path != "" {
+		if isError(f) && f.Path != "" {
 			fb := next.Files[f.Path]
 			fb.Violations++
+			next.Files[f.Path] = fb
+		}
+	}
+	bnd, err := checkBoundaries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range bnd {
+		if isError(f) && f.Path != "" {
+			fb := next.Files[f.Path]
+			fb.Boundaries++
 			next.Files[f.Path] = fb
 		}
 	}
@@ -139,6 +150,7 @@ func compareBaselines(old, next Baseline) (raised, lowered []string) {
 		metric("lines", o.Lines, n.Lines, p)
 		metric("max function lines", o.MaxFuncLines, n.MaxFuncLines, p)
 		metric("standards errors", o.Violations, n.Violations, p)
+		metric("boundaries errors", o.Boundaries, n.Boundaries, p)
 	}
 	oldPool := newMetricPool(old.Analyzers)
 	for _, a := range next.Analyzers {
@@ -155,24 +167,30 @@ func compareBaselines(old, next Baseline) (raised, lowered []string) {
 	return raised, lowered
 }
 
-// applyStandardsBaseline turns a baselined file's standards errors into
-// info while the file has no more of them than its recorded count; a file
-// over its count keeps them all as errors, since --all cannot tell which
-// line is new.
-func applyStandardsBaseline(ctx *Context, fs []Finding) []Finding {
+// isError reports whether f fails the gate; Run treats an unset severity
+// as an error.
+func isError(f Finding) bool {
+	return f.Severity == Error || f.Severity == ""
+}
+
+// applyFileCountBaseline turns a baselined file's errors of one check
+// (standards or boundaries; recorded picks the count) into info while the
+// file has no more of them than its recorded count; a file over its count
+// keeps them all as errors, since --all cannot tell which line is new.
+func applyFileCountBaseline(ctx *Context, fs []Finding, recorded func(FileBaseline) int) []Finding {
 	base, err := LoadBaseline(ctx.Root)
 	if err != nil || base == nil || len(base.Files) == 0 {
 		return fs
 	}
 	count := map[string]int{}
 	for _, f := range fs {
-		if f.Severity == Error {
+		if isError(f) {
 			count[f.Path]++
 		}
 	}
 	for i, f := range fs {
-		ceiling := base.Files[f.Path].Violations
-		if f.Severity == Error && ceiling > 0 && count[f.Path] <= ceiling {
+		ceiling := recorded(base.Files[f.Path])
+		if isError(f) && ceiling > 0 && count[f.Path] <= ceiling {
 			fs[i].Severity = Info
 			fs[i].Message = fmt.Sprintf("baselined (%d of %d in this file): %s", count[f.Path], ceiling, f.Message)
 		}
