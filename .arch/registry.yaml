@@ -19,6 +19,8 @@ ignore:
   - "**/*_test.go"
   - "testdata/**"
   - "*.md"
+  - "LICENSE"
+  - "LICENSE"
   - ".arch/**"
   - ".beads/**"
   - ".beads.*/**"
