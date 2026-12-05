@@ -1,7 +1,7 @@
 // Package symbols extracts what each file already provides (its exported
 // API) and searches it, so agents find existing code before writing new
 // code (SPEC.md, "arc brief" and "arc find"). Go is read with go/parser;
-// Python and TS/JS are scanned line by line.
+// Python, TS/JS, C#, GDScript and Rust are scanned line by line.
 package symbols
 
 import (
@@ -146,6 +146,11 @@ func extractor(file string) func(file string, data []byte) []Symbol {
 			return nil
 		}
 		return csharpSymbols
+	case ".rs":
+		if registry.IsTest(file) {
+			return nil
+		}
+		return rustSymbols
 	case ".gd":
 		if strings.HasPrefix(base, "test_") || strings.HasSuffix(base, "_test.gd") {
 			return nil
