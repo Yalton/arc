@@ -215,6 +215,7 @@ func TestSizeSkipsNotSourceFiles(t *testing.T) {
 	for _, p := range []string{
 		"web/package-lock.json", "internal/web/static/htmx.min.js",
 		"game/ship.gltf", "game/level.tres", "game/Main.tscn", "svc/Cargo.lock",
+		"fixtures/oracle.csv", "model/audit.jsonl",
 	} {
 		r.write("internal/sched/"+p, long)
 	}

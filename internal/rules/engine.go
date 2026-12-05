@@ -5,6 +5,7 @@ package rules
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Yalton/arc/internal/gitx"
 	"github.com/Yalton/arc/internal/imports"
+	"github.com/Yalton/arc/internal/registry"
 )
 
 // RuleKind enumerates the declarative rule building blocks supported without
@@ -136,8 +138,9 @@ func evalForbiddenPattern(r Rule, sev string, opts EvalOptions) []Violation {
 		if !matchGlobOrAll(r.FileGlob, fc.Path) || matchAnyGlob(r.AllowedIn, fc.Path) {
 			continue
 		}
+		testLines := rustTestCode(fc.Path, opts)
 		for _, ln := range fc.Added {
-			if isCommentLine(ln.Text) {
+			if isCommentLine(ln.Text) || testLines[ln.Num] {
 				continue
 			}
 			if strings.Contains(ln.Text, "arc:allow") && opts.Approved {
@@ -277,16 +280,21 @@ func isCommentLine(line string) bool {
 
 func isTestFile(p string) bool {
 	lower := strings.ToLower(filepath.ToSlash(p))
-	base := filepath.Base(lower)
-	return strings.HasSuffix(base, "_test.go") ||
-		strings.HasPrefix(base, "test_") ||
-		strings.HasSuffix(base, "_test.py") ||
-		strings.HasSuffix(base, "_test.gd") ||
-		strings.Contains(lower, ".test.") ||
-		strings.Contains(lower, ".spec.") ||
-		strings.HasSuffix(base, "test.cs") ||
-		strings.HasSuffix(base, "tests.cs") ||
-		strings.Contains("/"+lower, "/tests/") ||
-		strings.Contains("/"+lower, "/__tests__/") ||
-		strings.Contains("/"+lower, "/testdata/")
+	return registry.IsTest(filepath.ToSlash(p)) ||
+		strings.HasPrefix(path.Base(lower), "test_") ||
+		strings.Contains(lower, ".test.") || strings.Contains(lower, ".spec.")
+}
+
+// rustTestCode returns the test-code lines (#[cfg(test)] modules and #[test]
+// functions) of a Rust file as it is in the change, or nil for other
+// languages or when the file cannot be read.
+func rustTestCode(p string, opts EvalOptions) map[int]bool {
+	if path.Ext(p) != ".rs" || opts.ReadFile == nil {
+		return nil
+	}
+	data, ok, err := opts.ReadFile(p)
+	if err != nil || !ok {
+		return nil
+	}
+	return rustTestLines(data)
 }
