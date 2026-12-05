@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -25,6 +26,7 @@ var CanonicalProjectTypes = map[string]bool{
 	"knowledge":      true,
 	"orchestrator":   true,
 	"library":        true,
+	"plugin":         true,
 }
 
 // ReadFleetTypes reads the canonical project types from .fleet.json at root.
@@ -69,6 +71,9 @@ func DetectProjectTypes(root string) []string {
 	if matches, _ := filepath.Glob(filepath.Join(root, "addons", "*", "plugin.cfg")); len(matches) > 0 {
 		return []string{"game-kit"}
 	}
+	if isHostPlugin(root) {
+		return []string{"plugin"}
+	}
 	if exists("Dockerfile") || exists("docker-compose.yml") || exists("compose.yaml") {
 		return []string{"web-service"}
 	}
@@ -81,6 +86,44 @@ func DetectProjectTypes(root string) []string {
 	return nil
 }
 
+// isHostPlugin reports whether root, or a directory one level below it, holds
+// a host application's plugin manifest: a Blender add-on manifest or a GNOME
+// Shell extension metadata.json (identified by its "shell-version" key).
+func isHostPlugin(root string) bool {
+	for _, pattern := range []string{"blender_manifest.toml", "*/blender_manifest.toml"} {
+		if matches, _ := filepath.Glob(filepath.Join(root, pattern)); len(matches) > 0 {
+			return true
+		}
+	}
+	for _, pattern := range []string{"metadata.json", "*/metadata.json"} {
+		matches, _ := filepath.Glob(filepath.Join(root, pattern))
+		for _, m := range matches {
+			data, err := os.ReadFile(m)
+			if err != nil {
+				continue
+			}
+			var meta map[string]json.RawMessage
+			if json.Unmarshal(data, &meta) != nil {
+				continue
+			}
+			if _, ok := meta["shell-version"]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// canonicalTypeNames returns the canonical project types in sorted order.
+func canonicalTypeNames() []string {
+	names := make([]string, 0, len(CanonicalProjectTypes))
+	for name := range CanonicalProjectTypes {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
 // ensureFleetProfile validates opts.ProjectType and writes .fleet.json if it
 // does not already exist. Existing .fleet.json files are never overwritten.
 func ensureFleetProfile(root, projectType string, res *Result) error {
@@ -89,7 +132,7 @@ func ensureFleetProfile(root, projectType string, res *Result) error {
 		return nil
 	}
 	if !CanonicalProjectTypes[projectType] {
-		return fmt.Errorf("unknown project type %q (valid: game, game-kit, agent-tool, agent-pipeline, web-service, infrastructure, knowledge, orchestrator, library)", projectType)
+		return fmt.Errorf("unknown project type %q (valid: %s)", projectType, strings.Join(canonicalTypeNames(), ", "))
 	}
 	p := filepath.Join(root, ".fleet.json")
 	if _, err := os.Stat(p); err == nil {

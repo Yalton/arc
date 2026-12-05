@@ -883,7 +883,7 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   `ARC_BEAD_ID` to pin a single bead in parallel sessions.
 - **`standards`:** reads canonical project types from `.fleet.json` (`game`,
   `game-kit`, `agent-tool`, `agent-pipeline`, `web-service`, `infrastructure`,
-  `knowledge`, `orchestrator`, `library`; scaffolded via `arc init --project-type`).
+  `knowledge`, `orchestrator`, `library`, `plugin`; scaffolded via `arc init --project-type`).
   Blocks hardcoded private RFC1918 IPs, personal host paths, and LLM model
   strings on added code lines (skipped for `infrastructure`/`knowledge` repos,
   test files, and lines marked `arc:allow`), and blocks newly added files that
