@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -136,5 +137,27 @@ func TestBoxSummary(t *testing.T) {
 	sentences := "First sentence is short. " + strings.Repeat("word ", 50)
 	if got := boxSummary(sentences); got != "First sentence is short." {
 		t.Errorf("first sentence: %q", got)
+	}
+}
+
+func TestWriteLikeC4LeavesHandWrittenFileAlone(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "x.c4")
+	hand := "model {\n  component hand\n}\n"
+	if err := os.WriteFile(p, []byte(hand), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteLikeC4(p, "// arc:likec4:begin\n// arc:likec4:end\n", "x"); !errors.Is(err, ErrHandWritten) {
+		t.Fatalf("err = %v, want ErrHandWritten", err)
+	}
+	if got, _ := os.ReadFile(p); string(got) != hand {
+		t.Fatalf("rewritten:\n%s", got)
+	}
+	// An empty file is not a map anyone wrote: arc fills it.
+	if err := os.WriteFile(p, []byte("\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteLikeC4(p, "// arc:likec4:begin\n// arc:likec4:end\n", "x"); err != nil {
+		t.Fatalf("empty file: %v", err)
 	}
 }

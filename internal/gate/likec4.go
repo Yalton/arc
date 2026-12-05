@@ -13,7 +13,8 @@ const (
 )
 
 // checkLikeC4 verifies in CI (--base) that architecture/<system>.c4 (when
-// tracked in the repository) is up-to-date with the code's import graph.
+// tracked in the repository) is up-to-date with the code's import graph. A
+// hand-written file without arc's markers is not arc's to judge.
 func checkLikeC4(ctx *Context) ([]Finding, error) {
 	if !ctx.Base || ctx.Reg == nil || ctx.ExpectedLikeC4 == nil || strings.TrimSpace(ctx.Reg.System.Name) == "" {
 		return nil, nil
@@ -32,6 +33,9 @@ func checkLikeC4(ctx *Context) ([]Finding, error) {
 		return nil, err
 	}
 	got := extractC4Block(string(existing))
+	if got == "" && strings.TrimSpace(string(existing)) != "" {
+		return nil, nil // hand-written map without arc markers: arc never manages it (arc-t6d)
+	}
 	if got != want {
 		return []Finding{{
 			Severity: Error,

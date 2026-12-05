@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -50,6 +51,7 @@ func runSync(out *output, args []string) int {
 	}
 	c4 := audit.RenderLikeC4(reg, graph)
 	var rendered []string
+	handWritten := false
 
 	target := *outPath
 	if target == "" {
@@ -64,10 +66,16 @@ func runSync(out *output, args []string) int {
 		if !filepath.IsAbs(absTarget) {
 			absTarget = filepath.Join(root, filepath.FromSlash(target))
 		}
-		if err := audit.WriteLikeC4(absTarget, c4, reg.System.Name); err != nil {
+		err := audit.WriteLikeC4(absTarget, c4, reg.System.Name)
+		switch {
+		case errors.Is(err, audit.ErrHandWritten):
+			// Never fail the pre-commit hook over the owner's own map (arc-t6d).
+			handWritten = true
+			fmt.Fprintf(out.stderr, "sync: %s: %v\n", filepath.ToSlash(target), err)
+		case err != nil:
 			return out.fail(exitUsage, "sync: write LikeC4: "+err.Error())
 		}
-		if *stage {
+		if *stage && !handWritten {
 			cmd := exec.Command("git", "-C", root, "add", filepath.ToSlash(target))
 			_ = cmd.Run()
 		}
@@ -130,7 +138,7 @@ func runSync(out *output, args []string) int {
 	var text strings.Builder
 	fmt.Fprintf(&text, "sync %s: %d concepts, %d edges, %d audit findings, health %d/100\n",
 		reg.System.Name, len(graph.Nodes), len(graph.Edges), len(graph.Findings), graph.HealthScore)
-	if *writeFile {
+	if *writeFile && !handWritten {
 		fmt.Fprintf(&text, "wrote %s\n", filepath.ToSlash(target))
 	}
 	if len(rendered) > 0 {
@@ -147,7 +155,8 @@ func runSync(out *output, args []string) int {
 		"system":        reg.System.Name,
 		"project_type":  projectType,
 		"likec4_path":   filepath.ToSlash(target),
-		"written":       *writeFile,
+		"written":       *writeFile && !handWritten,
+		"hand_written":  handWritten,
 		"rendered":      nonNil(rendered),
 		"pushed":        pushed,
 		"bundle_synced": bundleSynced,
