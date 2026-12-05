@@ -28,6 +28,8 @@ var minifiedSuffixes = []string{".min.js", ".min.mjs", ".min.css", ".js.map", ".
 var dataExts = map[string]bool{
 	".gltf": true, ".tscn": true, ".tres": true, ".scn": true, ".res": true,
 	".import": true, ".uid": true, ".svg": true, ".obj": true, ".mtl": true,
+	// logs, fixtures and oracle tables
+	".jsonl": true, ".ndjson": true, ".csv": true, ".tsv": true,
 }
 
 // IsNotSource reports whether a repo-relative path is a lockfile, vendored

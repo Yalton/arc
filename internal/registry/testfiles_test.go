@@ -17,6 +17,15 @@ func TestIsTest(t *testing.T) {
 		"src/__tests__/a.js":         true,
 		"internal/testing/helper.go": false,
 		"latest/x.go":                false,
+		"src/foo_tests.rs":           true,
+		"src/foo_test.rs":            true,
+		"src/tests.rs":               true,
+		"src/lib.rs":                 false,
+		"Game/CombatTests.cs":        true,
+		"Game/Combat.cs":             false,
+		"scripts/test_player.gd":     true,
+		"scripts/player_test.gd":     true,
+		"Game/Tests/a.cs":            true,
 	} {
 		if got := IsTest(p); got != want {
 			t.Errorf("IsTest(%q) = %v", p, got)

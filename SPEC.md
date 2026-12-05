@@ -553,8 +553,13 @@ at any depth (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
 `Cargo.lock`, `go.sum`, `poetry.lock`, `uv.lock` and similar), files under
 `vendor/` or `node_modules/`, minified files (`*.min.js`, `*.min.css`,
 source maps) and asset or editor-written data (`.gltf`, `.tscn`, `.tres`,
-`.import`, `.uid`, `.svg` and similar). The skeleton's default `ignore` list
+`.import`, `.uid`, `.svg` and similar) and log or fixture data (`.jsonl`, `.ndjson`, `.csv`, `.tsv`). The skeleton's default `ignore` list
 covers the same lockfiles with `**/` globs (new repositories only).
+Built-in pattern rules (`base:hardcoded-*`, `bevy-rs:no-prod-unwrap`) skip
+test code: files `registry.IsTest` recognises (Go, Python, JS/TS, GDScript,
+C#, and Rust `*_test.rs`, `*_tests.rs`, `tests.rs`, `tests/` directories) and,
+in Rust files, `#[cfg(test)]` items and `#[test]`/`#[tokio::test]` functions
+(found by a lexical brace scan of the file as staged, best effort).
 The graph analyzers (`cycles`, `dead-code`, `god-hubs`, `layers`) are judged
 against the comparison commit (`HEAD`, or the merge-base with `--base`):
 the gate also runs them on that commit and drops each finding it already

@@ -124,6 +124,7 @@ func TestCheckStandards_SkipsNotSourceFiles(t *testing.T) {
 		Changes: &gitx.ChangeSet{Files: []gitx.FileChange{
 			{Path: "internal/web/static/htmx.min.js", Status: gitx.Modified, Added: hit},
 			{Path: "web/package-lock.json", Status: gitx.Modified, Added: hit},
+			{Path: "model/estimate-audit.jsonl", Status: gitx.Modified, Added: []gitx.Line{{Num: 1, Text: `{"model":"claude-3-5-sonnet-20241022"}`}}},
 			{Path: "src/client.go", Status: gitx.Modified, Added: hit},
 		}},
 	}
@@ -133,5 +134,40 @@ func TestCheckStandards_SkipsNotSourceFiles(t *testing.T) {
 	}
 	if rep.Errors != 1 || rep.Findings[0].Path != "src/client.go" {
 		t.Fatalf("only src/client.go may be flagged, got %+v", rep.Findings)
+	}
+}
+
+// Rust test files and #[cfg(test)] blocks are test code, so the unwrap rule
+// does not fire there (arc-dil).
+func TestCheckStandards_SkipsRustTestCode(t *testing.T) {
+	root := t.TempDir()
+	src := "fn prod(x: Option<u8>) -> u8 {\n    x.unwrap()\n}\n\n#[cfg(test)]\nmod tests {\n    fn t() { Some(1).unwrap(); }\n}\n"
+	for rel, body := range map[string]string{"src/lib.rs": src, "src/lib_tests.rs": "fn t() { Some(1).unwrap(); }\n"} {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "Cargo.toml"), []byte("[dependencies]\nbevy = \"0.14\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unwrap := func(n int) []gitx.Line { return []gitx.Line{{Num: n, Text: "x.unwrap();"}} }
+	ctx := &Context{
+		Root: root,
+		Reg:  &registry.Registry{},
+		Changes: &gitx.ChangeSet{Files: []gitx.FileChange{
+			{Path: "src/lib.rs", Status: gitx.Modified, Added: append(unwrap(2), unwrap(7)...)},
+			{Path: "src/lib_tests.rs", Status: gitx.Modified, Added: unwrap(1)},
+		}},
+	}
+	rep, err := Run(ctx, []string{"standards"})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if rep.Errors != 1 || rep.Findings[0].Path != "src/lib.rs" || rep.Findings[0].Line != 2 {
+		t.Fatalf("only the production unwrap may fire, got %+v", rep.Findings)
 	}
 }
