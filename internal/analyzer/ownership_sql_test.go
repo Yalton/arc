@@ -2,33 +2,33 @@ package analyzer
 
 import (
 	"reflect"
-	"regexp"
-	"strings"
 	"testing"
 )
 
-// TestSQLWritesMatchesWholeFileRegexp checks that sqlWrites finds what
-// running the unanchored regexp over the whole text finds.
-func TestSQLWritesMatchesWholeFileRegexp(t *testing.T) {
-	whole := regexp.MustCompile(`(?i)\b` + strings.TrimPrefix(sqlWriteRe.String(), `(?i)^`))
-	cases := []string{
-		"INSERT INTO users (id) VALUES (1);",
-		"db.Exec(`update  \"orders\" SET x = 1`)\ndelete from [Items] where 1",
-		"CREATE TABLE IF NOT EXISTS t1 (a int); ALTER TABLE t1 ADD b",
-		"create\ttable\nlogs(x)",
-		"void Update() { UpdateAll(); preupdate t; _update x; }",
-		"insertion into x; INSERT INTO; insert into update",
-		"CREATE TABLE update SET; UPDATE values SET a=1",
-		"",
-		"no sql here at all",
+// TestSQLWrites checks which tables sqlWrites finds in the text of one
+// string literal: statements start the literal, a line, or follow ';' or
+// '('; UPDATE needs its SET clause.
+func TestSQLWrites(t *testing.T) {
+	cases := []struct {
+		text string
+		want []string
+	}{
+		{"INSERT INTO users (id) VALUES (1);", []string{"users"}},
+		{"update  \"orders\" SET x = 1;\ndelete from [Items] where 1", []string{"orders", "Items"}},
+		{"CREATE TABLE IF NOT EXISTS t1 (a int); ALTER TABLE t1 ADD b", []string{"t1", "t1"}},
+		{"create\ttable\nlogs(x)", []string{"logs"}},
+		{"  \n    DELETE FROM sessions\n", []string{"sessions"}},
+		{"SELECT * FROM (INSERT INTO audit VALUES (1))", []string{"audit"}},
+		{"CREATE TABLE update SET; UPDATE values SET a=1", []string{"update", "values"}},
+		{"Update the cache and delete from memory", nil},
+		{"update all peers", nil},
+		{"insertion into x; INSERT INTO; insert into update", []string{"update"}},
+		{"", nil},
+		{"no sql here at all", nil},
 	}
 	for _, c := range cases {
-		var want []string
-		for _, m := range whole.FindAllStringSubmatch(c, -1) {
-			want = append(want, m[1])
-		}
-		if got := sqlWrites([]byte(c)); !reflect.DeepEqual(got, want) {
-			t.Errorf("%q: got %q, want %q", c, got, want)
+		if got := sqlWrites([]byte(c.text)); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%q: got %q, want %q", c.text, got, c.want)
 		}
 	}
 }
