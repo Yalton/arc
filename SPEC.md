@@ -422,13 +422,21 @@ paths have no concept, so their symbols are never listed. `--json` adds
 "module"` and `"note": "use this; do not reimplement"`. Exit 0 with results
 (a module hit alone counts), 1 when nothing matches, 2 with no words.
 
-### `arc gate [--base <ref> | --staged | --all] [--only <check>...]`
+### `arc gate [--base <ref> | --staged | --all] [--only <check>...] [--verbose] [--timeout <duration>]`
 
 Runs deterministic checks against the change set (diff vs base, or staged).
 With no mode flag it judges uncommitted work against `HEAD`: staged and
 unstaged changes plus untracked, non-ignored files. The pre-commit hook uses
 `--staged`; CI uses `--base`. Gate takes no path arguments (exit 2 names
 them and points to `place`/`brief`); giving two mode flags is also exit 2.
+
+A check still running after 5 s prints `arc gate: <check>: still running
+after 5s` on stderr, and its run time when it ends, so a slow gate does not
+look like a hang; `--verbose` prints every check's run time. `--timeout
+<duration>` (Go syntax, e.g. `2m`; default no limit) stops the gate with
+exit 2 and `gate: timed out after <duration>, in check <check>` when the
+deadline passes. Progress lines never go to stdout, so `--json` output is
+unchanged.
 
 | Check | Fails when |
 |---|---|
