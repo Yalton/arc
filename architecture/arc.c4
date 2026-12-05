@@ -46,7 +46,7 @@ model {
     }
     rules = component 'Declarative rules' {
       description 'Polyglot <0.2s rule runner (ast_grep, linter_cmd, forbidden_pattern, forbidden_import, required_pattern), curated starter packs, and deterministic stack detection (arc detect).'
-      technology '6 files, 16 symbols'
+      technology '7 files, 16 symbols'
     }
     analyzer = component 'Analyzer engine' {
       description 'Uniform pluggable Analyzer registry and built-in architectural flaw analyzers shared by arc gate and arc audit.'

@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Yalton/arc/internal/gitx"
@@ -59,7 +60,15 @@ func rustChange(path string, lines ...int) *gitx.ChangeSet {
 }
 
 func TestEvaluateSkipsRustTestCode(t *testing.T) {
-	read := func(string) ([]byte, bool, error) { return []byte(rustSrc), true, nil }
+	read := func(p string) ([]byte, bool, error) {
+		if p == "Cargo.toml" {
+			return []byte("[dependencies]\nbevy = \"0.14\"\n"), true, nil
+		}
+		if strings.HasSuffix(p, "/Cargo.toml") {
+			return nil, false, nil
+		}
+		return []byte(rustSrc), true, nil
+	}
 	opts := func(path string, lines ...int) EvalOptions {
 		return EvalOptions{Root: t.TempDir(), Changes: rustChange(path, lines...),
 			ActiveTags: []string{"lang:rust", "fw:bevy"}, ReadFile: read}

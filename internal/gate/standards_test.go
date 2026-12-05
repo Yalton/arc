@@ -171,3 +171,40 @@ func TestCheckStandards_SkipsRustTestCode(t *testing.T) {
 		t.Fatalf("only the production unwrap may fire, got %+v", rep.Findings)
 	}
 }
+
+// The Bevy unwrap rule applies only to crates whose own Cargo.toml depends on
+// bevy, so a plain crate in the same workspace is not judged by it (arc-bxj).
+func TestCheckStandards_BevyUnwrapOnlyInBevyCrates(t *testing.T) {
+	root := t.TempDir()
+	for rel, body := range map[string]string{
+		"Cargo.toml":              "[workspace]\nmembers = [\"crates/*\"]\n[workspace.dependencies]\nbevy = \"0.14\"\n",
+		"crates/game/Cargo.toml":  "[package]\nname = \"game\"\n[dependencies]\nbevy = { workspace = true }\n",
+		"crates/game/src/main.rs": "fn main() {\n    x.unwrap();\n}\n",
+		"crates/layer/Cargo.toml": "[package]\nname = \"layer\"\n[dependencies]\nash = \"0.37\"\n",
+		"crates/layer/src/lib.rs": "fn f() {\n    x.unwrap();\n}\n",
+	} {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	line := []gitx.Line{{Num: 2, Text: "    x.unwrap();"}}
+	ctx := &Context{
+		Root: root,
+		Reg:  &registry.Registry{},
+		Changes: &gitx.ChangeSet{Files: []gitx.FileChange{
+			{Path: "crates/game/src/main.rs", Status: gitx.Added, Added: line},
+			{Path: "crates/layer/src/lib.rs", Status: gitx.Added, Added: line},
+		}},
+	}
+	rep, err := Run(ctx, []string{"standards"})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if rep.Errors != 1 || rep.Findings[0].Path != "crates/game/src/main.rs" {
+		t.Fatalf("only the bevy crate's unwrap may fire, got %+v", rep.Findings)
+	}
+}

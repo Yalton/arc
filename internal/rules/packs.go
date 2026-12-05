@@ -106,14 +106,15 @@ func BuiltInPacks() []Rule {
 
 		// --- [lang:rust] + [fw:bevy] ---
 		{
-			ID:       "bevy-rs:no-prod-unwrap",
-			Title:    "Ban .unwrap() in production Bevy systems",
-			Tags:     []string{"lang:rust", "fw:bevy"},
-			Kind:     KindForbiddenPattern,
-			Mode:     "block",
-			FileGlob: "**/*.rs",
-			Pattern:  `\.unwrap\(\)`,
-			Message:  "avoid .unwrap() in production Bevy code; propagate Result or handle Option safely",
+			ID:        "bevy-rs:no-prod-unwrap",
+			Title:     "Ban .unwrap() in production Bevy systems",
+			Tags:      []string{"lang:rust", "fw:bevy"},
+			Kind:      KindForbiddenPattern,
+			Mode:      "block",
+			FileGlob:  "**/*.rs",
+			CrateDeps: []string{"bevy"},
+			Pattern:   `\.unwrap\(\)`,
+			Message:   "avoid .unwrap() in production Bevy code; propagate Result or handle Option safely",
 		},
 	}
 }
