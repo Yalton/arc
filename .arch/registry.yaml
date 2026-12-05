@@ -107,7 +107,7 @@ concepts:
 
   - id: symbols
     name: Symbols
-    summary: Exported symbols per file and concept (Go via go/parser, Python, TS/JS, C# and GDScript by line scanning), shown as what a concept provides, and arc find's ranked search over them and the registry.
+    summary: Exported symbols per file and concept (Go via go/parser, Python, TS/JS, C#, GDScript and Rust by line scanning), shown as what a concept provides, and arc find's ranked search over them and the registry.
     paths: ["internal/symbols/**"]
     aliases: [symbol, provides, exported, api, find, search, csharp, gdscript]
     reason: Agents rebuild code mostly because they do not know it exists; one extractor feeds brief, hook, find and triage.

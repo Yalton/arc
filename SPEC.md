@@ -368,7 +368,10 @@ Prints the agent-facing context for the given scope, sized to stay small
   provides: the exported symbols of its non-ignored, non-test files (Go
   exported funcs, types, consts, vars and methods as `Type.Method`; Python
   top-level `def`/`class` not starting with `_`; TS/JS `export`ed
-  function, class, const/let/var, interface, type and enum), with the first
+  function, class, const/let/var, interface, type and enum; Rust `pub` and
+  `pub(crate)` fn, struct, enum, union, type, trait, const and static items
+  at module level (inline modules included, `#[cfg(test)]` items skipped)
+  and `pub` methods and consts of inherent impls as `Type.name`), with the first
   sentence of each doc comment or docstring. Text lists up to 25 names per
   concept grouped by file, methods cut first, then `+N more`; `--json` has
   every symbol with kind, doc, file and line;
@@ -1009,7 +1012,7 @@ internal/gitx/      diff, staged set, history stats
 internal/gate/      one file per check (incl. tile, standards, rules)
 internal/imports/   import extraction: go, python, ts/js, c#, gdscript
 internal/brief/     brief and place
-internal/symbols/   exported symbol extraction (go, python, ts/js, c#, gdscript) and find
+internal/symbols/   exported symbol extraction (go, python, ts/js, c#, gdscript, rust) and find
 internal/initcmd/   arc init: scaffold, --scan, hooks, adapters, .fleet.json profiles
 internal/hook/      harness payload adapters (claude, codex, opencode)
 internal/beads/     bd CLI wrapper, triage, and active bead tile contracts
