@@ -2,7 +2,9 @@ package gate
 
 import (
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/Yalton/arc/internal/analyzer"
 	"github.com/Yalton/arc/internal/gitx"
@@ -20,83 +22,28 @@ type BuiltinBaselineResult struct {
 	Lowered   []string `json:"lowered,omitempty"`
 }
 
+// BuiltinBaselineChecks are the checks arc baseline --builtin records.
+var BuiltinBaselineChecks = []string{"size", "standards", "boundaries", "analyzers"}
+
 // RecordBuiltinBaseline records the whole tree's legacy findings of the
 // size, standards, boundaries and analyzers checks in .arch/baseline.json:
 // per file, the line count and longest function when over the limits and the
-// numbers of standards and boundaries errors; per analyzer finding (error or warning), its key and
-// metric. gate --all then reports those as info and fails only what grows
-// past them. Entries that would be added or raised need ctx.Approved;
-// lowering a ceiling or dropping a fixed entry never does. ctx must be an
-// --all context (Changes from WholeTree).
-func RecordBuiltinBaseline(ctx *Context) (*BuiltinBaselineResult, error) {
-	ctx.rawFindings = true
-	defer func() { ctx.rawFindings, ctx.rawAnalyzers = false, nil }()
-	next := Baseline{Version: 1, Files: map[string]FileBaseline{}}
-
-	lim := ctx.Reg.Limits
-	for _, fc := range ctx.Changes.Files {
-		if fc.Status == gitx.Deleted || ctx.Reg.IsIgnored(fc.Path) || registry.IsNotSource(fc.Path) {
-			continue
+// numbers of standards and boundaries errors; per analyzer finding (error or
+// warning), its key and metric. gate --all then reports those as info and
+// fails only what grows past them. only, when not empty, limits recording to
+// those checks; entries of the others are kept as they are. Entries that
+// would be added or raised need ctx.Approved; lowering a ceiling or dropping
+// a fixed entry never does. ctx must be an --all context (Changes from
+// WholeTree).
+func RecordBuiltinBaseline(ctx *Context, only []string) (*BuiltinBaselineResult, error) {
+	want := map[string]bool{}
+	for _, id := range only {
+		if !slices.Contains(BuiltinBaselineChecks, id) {
+			return nil, fmt.Errorf("unknown check %q for --builtin (known: %s)", id, strings.Join(BuiltinBaselineChecks, ", "))
 		}
-		lines, spans, ok, err := sizeMetrics(ctx, fc.Path)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			continue
-		}
-		fb := next.Files[fc.Path]
-		if lim.FileLines > 0 && lines > lim.FileLines {
-			fb.Lines = lines
-		}
-		if m := maxSpanLines(spans); lim.FunctionLines > 0 && m > lim.FunctionLines {
-			fb.MaxFuncLines = m
-		}
-		if fb != (FileBaseline{}) {
-			next.Files[fc.Path] = fb
-		}
+		want[id] = true
 	}
-
-	std, err := checkStandards(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range std {
-		if isError(f) && f.Path != "" {
-			fb := next.Files[f.Path]
-			fb.Violations++
-			next.Files[f.Path] = fb
-		}
-	}
-	bnd, err := checkBoundaries(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range bnd {
-		if isError(f) && f.Path != "" {
-			fb := next.Files[f.Path]
-			fb.Boundaries++
-			next.Files[f.Path] = fb
-		}
-	}
-
-	var raw []analyzer.Finding
-	ctx.rawAnalyzers = &raw
-	if _, err := checkAnalyzers(ctx); err != nil {
-		return nil, err
-	}
-	for _, f := range raw {
-		if f.Severity == "error" || f.Severity == "warning" {
-			next.Analyzers = append(next.Analyzers, AnalyzerBaseline{Key: findingKey(f), Metric: f.Metric})
-		}
-	}
-	sort.Slice(next.Analyzers, func(i, j int) bool {
-		a, b := next.Analyzers[i], next.Analyzers[j]
-		if a.Key != b.Key {
-			return a.Key < b.Key
-		}
-		return a.Metric < b.Metric
-	})
+	records := func(id string) bool { return len(want) == 0 || want[id] }
 
 	old, err := LoadBaseline(ctx.Root)
 	if err != nil {
@@ -105,7 +52,79 @@ func RecordBuiltinBaseline(ctx *Context) (*BuiltinBaselineResult, error) {
 	if old == nil {
 		old = &Baseline{}
 	}
-	next.Components = old.Components // not recorded by --builtin; kept as is
+	ctx.rawFindings = true
+	defer func() { ctx.rawFindings, ctx.rawAnalyzers = false, nil }()
+
+	// Start from the old entries of the checks not being recorded.
+	next := Baseline{Version: 1, Files: map[string]FileBaseline{}, Components: old.Components}
+	for p, o := range old.Files {
+		var fb FileBaseline
+		if !records("size") {
+			fb.Lines, fb.MaxFuncLines = o.Lines, o.MaxFuncLines
+		}
+		if !records("standards") {
+			fb.Violations = o.Violations
+		}
+		if !records("boundaries") {
+			fb.Boundaries = o.Boundaries
+		}
+		fb.FanOut = o.FanOut // not recorded by --builtin; kept as is
+		if fb != (FileBaseline{}) {
+			next.Files[p] = fb
+		}
+	}
+	if !records("analyzers") {
+		next.Analyzers = old.Analyzers
+	}
+
+	if records("size") {
+		if err := recordSize(ctx, next.Files); err != nil {
+			return nil, err
+		}
+	}
+	count := func(check func(*Context) ([]Finding, error), field func(*FileBaseline) *int) error {
+		fs, err := check(ctx)
+		if err != nil {
+			return err
+		}
+		for _, f := range fs {
+			if isError(f) && f.Path != "" {
+				fb := next.Files[f.Path]
+				*field(&fb)++
+				next.Files[f.Path] = fb
+			}
+		}
+		return nil
+	}
+	if records("standards") {
+		if err := count(checkStandards, func(fb *FileBaseline) *int { return &fb.Violations }); err != nil {
+			return nil, err
+		}
+	}
+	if records("boundaries") {
+		if err := count(checkBoundaries, func(fb *FileBaseline) *int { return &fb.Boundaries }); err != nil {
+			return nil, err
+		}
+	}
+	if records("analyzers") {
+		var raw []analyzer.Finding
+		ctx.rawAnalyzers = &raw
+		if _, err := checkAnalyzers(ctx); err != nil {
+			return nil, err
+		}
+		for _, f := range raw {
+			if f.Severity == "error" || f.Severity == "warning" {
+				next.Analyzers = append(next.Analyzers, AnalyzerBaseline{Key: findingKey(f), Metric: f.Metric})
+			}
+		}
+		sort.Slice(next.Analyzers, func(i, j int) bool {
+			a, b := next.Analyzers[i], next.Analyzers[j]
+			if a.Key != b.Key {
+				return a.Key < b.Key
+			}
+			return a.Metric < b.Metric
+		})
+	}
 
 	res := &BuiltinBaselineResult{Path: BaselineRelPath, Files: len(next.Files), Analyzers: len(next.Analyzers)}
 	res.Raised, res.Lowered = compareBaselines(*old, next)
@@ -120,6 +139,35 @@ func RecordBuiltinBaseline(ctx *Context) (*BuiltinBaselineResult, error) {
 	}
 	res.Written = true
 	return res, nil
+}
+
+// recordSize sets the line and function ceilings of every file over the
+// size limits.
+func recordSize(ctx *Context, files map[string]FileBaseline) error {
+	lim := ctx.Reg.Limits
+	for _, fc := range ctx.Changes.Files {
+		if fc.Status == gitx.Deleted || ctx.Reg.IsIgnored(fc.Path) || registry.IsNotSource(fc.Path) {
+			continue
+		}
+		lines, spans, ok, err := sizeMetrics(ctx, fc.Path)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		fb := files[fc.Path]
+		if lim.FileLines > 0 && lines > lim.FileLines {
+			fb.Lines = lines
+		}
+		if m := maxSpanLines(spans); lim.FunctionLines > 0 && m > lim.FunctionLines {
+			fb.MaxFuncLines = m
+		}
+		if fb != (FileBaseline{}) {
+			files[fc.Path] = fb
+		}
+	}
+	return nil
 }
 
 // compareBaselines lists, as readable lines, the entries next adds or raises

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -12,11 +14,11 @@ import (
 // runBaseline records an external check's current findings as accepted
 // (SPEC.md, "arc baseline").
 func runBaseline(out *output, args []string) int {
-	if len(args) == 1 && args[0] == "--builtin" {
-		return runBuiltinBaseline(out)
+	if len(args) > 0 && args[0] == "--builtin" {
+		return runBuiltinBaseline(out, args[1:])
 	}
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		return out.fail(exitUsage, "baseline: usage: arc baseline <check-id> | arc baseline --builtin")
+		return out.fail(exitUsage, "baseline: usage: arc baseline <check-id> | arc baseline --builtin [--only <checks>]")
 	}
 	r, err := openRepo()
 	if err != nil {
@@ -58,7 +60,17 @@ func runBaseline(out *output, args []string) int {
 // runBuiltinBaseline records the legacy findings of the built-in size,
 // standards and analyzers checks so gate --all fails only what grows past
 // them (SPEC.md, "arc baseline").
-func runBuiltinBaseline(out *output) int {
+func runBuiltinBaseline(out *output, args []string) int {
+	fs := flag.NewFlagSet("baseline --builtin", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var only stringList
+	fs.Var(&only, "only", "record only these checks: "+strings.Join(gate.BuiltinBaselineChecks, ", ")+" (repeatable)")
+	if err := fs.Parse(args); err != nil {
+		return out.fail(exitUsage, "baseline: "+err.Error())
+	}
+	if fs.NArg() > 0 {
+		return out.fail(exitUsage, "baseline: unexpected arguments: "+strings.Join(fs.Args(), " "))
+	}
 	r, err := openRepo()
 	if err != nil {
 		return out.fail(exitUsage, err.Error())
@@ -76,7 +88,7 @@ func runBuiltinBaseline(out *output) int {
 	if ctx.Changes, err = gate.WholeTree(r.root, r.files); err != nil {
 		return out.fail(exitUsage, "baseline: "+err.Error())
 	}
-	res, err := gate.RecordBuiltinBaseline(ctx)
+	res, err := gate.RecordBuiltinBaseline(ctx, only)
 	if err != nil {
 		return out.fail(exitUsage, "baseline: "+err.Error())
 	}

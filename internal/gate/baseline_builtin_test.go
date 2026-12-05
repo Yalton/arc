@@ -8,7 +8,7 @@ import (
 )
 
 // recordBuiltin runs arc baseline --builtin on the working tree.
-func (r *testRepo) recordBuiltin() *BuiltinBaselineResult {
+func (r *testRepo) recordBuiltin(only ...string) *BuiltinBaselineResult {
 	r.t.Helper()
 	reg, err := registry.Load(r.root)
 	if err != nil {
@@ -22,7 +22,7 @@ func (r *testRepo) recordBuiltin() *BuiltinBaselineResult {
 	if ctx.Changes, err = WholeTree(r.root, files); err != nil {
 		r.t.Fatal(err)
 	}
-	res, err := RecordBuiltinBaseline(ctx)
+	res, err := RecordBuiltinBaseline(ctx, only)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -153,5 +153,40 @@ func TestBuiltinBaselineBoundaries(t *testing.T) {
 	}
 	if res := r.recordBuiltin(); res.Written || len(res.Raised) != 1 || !strings.Contains(res.Raised[0], "boundaries errors 2 (was 1)") {
 		t.Fatalf("raising needs approval: %+v", res)
+	}
+}
+
+// --only records just the named checks and keeps the other entries as they
+// are (arc-742).
+func TestBuiltinBaselineOnly(t *testing.T) {
+	r := newRepo(t, legacyRegistry)
+	r.write("app/big.py", lines(8, "x = 1"))
+	r.write("app/net.py", "a = '192.168.1.10'\n")
+	r.commitAll("legacy")
+	r.approved = true
+	if res := r.recordBuiltin("standards"); !res.Written || res.Files != 1 {
+		t.Fatalf("--only standards: %+v", res)
+	}
+	base, _ := LoadBaseline(r.root)
+	if _, ok := base.Files["app/big.py"]; ok || base.Files["app/net.py"].Violations != 1 {
+		t.Fatalf("--only standards recorded %+v", base.Files)
+	}
+	if res := r.recordBuiltin("size"); !res.Written || res.Files != 2 {
+		t.Fatalf("--only size: %+v", res)
+	}
+	// The big file grows and the IP is fixed; recording only size raises the
+	// ceiling and keeps the stale standards count.
+	r.write("app/big.py", lines(9, "x = 1"))
+	r.write("app/net.py", "a = 1\n")
+	if res := r.recordBuiltin("size"); !res.Written || len(res.Lowered) != 0 || len(res.Raised) != 1 {
+		t.Fatalf("--only size after growth: %+v", res)
+	}
+	base, _ = LoadBaseline(r.root)
+	if base.Files["app/big.py"].Lines != 9 || base.Files["app/net.py"].Violations != 1 {
+		t.Fatalf("after --only size: %+v", base.Files)
+	}
+	ctx := &Context{Root: r.root, Reg: &registry.Registry{}, All: true}
+	if _, err := RecordBuiltinBaseline(ctx, []string{"nope"}); err == nil || !strings.Contains(err.Error(), `unknown check "nope"`) {
+		t.Fatalf("unknown check: %v", err)
 	}
 }
