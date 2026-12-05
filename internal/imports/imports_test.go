@@ -219,3 +219,29 @@ func TestResolveJSEscapingRootIsExternal(t *testing.T) {
 		t.Fatalf("got %q", p)
 	}
 }
+
+func TestJSWorkspaceAndTSConfigImports(t *testing.T) {
+	root := fixture(t, "jsworkspace")
+	got, err := Imports(root, []string{"packages/server/src/api.ts", "apps/web/src/main.ts", "apps/other/src/x.ts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, got, "packages/server/src/api.ts",
+		"1 @acme/core -> packages/core",
+		"2 @acme/core/util/hash -> packages/core/src/util/hash.ts",
+		"3 @acme/legacy -> ",      // excluded by "!packages/legacy"
+		"4 @acme/web -> apps/web", // from package.json workspaces
+		"5 @shared -> ",           // no tsconfig above packages/server
+		"6 react -> ",
+		"7 @acme/core/missing -> packages/core")
+	check(t, got, "apps/web/src/main.ts",
+		"1 @lib/format -> apps/web/src/lib/format.ts",
+		"2 @shared -> ", // the child's paths replace the parent's, as in tsc
+		"3 @shared/index -> ",
+		"4 @acme/core -> packages/core",
+		"5 @lib/nothing -> ")
+	// paths and baseUrl are inherited through a relative extends.
+	check(t, got, "apps/other/src/x.ts",
+		"1 @shared/index -> libs/shared/index.ts",
+		"2 libs/shared -> libs/shared/index.ts")
+}

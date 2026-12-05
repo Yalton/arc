@@ -1,0 +1,7 @@
+{
+  // comment
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": { "@shared": ["libs/shared"], "@shared/*": ["libs/shared/*"], },
+  },
+}
