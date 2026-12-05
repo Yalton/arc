@@ -1,10 +1,7 @@
 package imports
 
 import (
-	"io/fs"
-	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -25,9 +22,18 @@ func csharpImports(root, file string, data []byte, nsIndex map[string][]string) 
 	fileDir := path.Dir(file)
 	out := []Import{}
 	seen := map[string]bool{}
-	for _, m := range csUsing.FindAllStringSubmatchIndex(stripped, -1) {
-		ns := stripped[m[2]:m[3]]
-		line := lineAt(stripped, m[2])
+	// csUsing is anchored at a line start and cannot cross a newline, so
+	// matching line by line, only on lines that mention "using", finds the
+	// same directives without running the regexp over whole large files.
+	for i, text := range strings.Split(stripped, "\n") {
+		if !strings.Contains(text, "using") {
+			continue
+		}
+		m := csUsing.FindStringSubmatch(text)
+		if m == nil {
+			continue
+		}
+		ns, line := m[1], i+1
 		dirs := resolveCSharpNamespace(root, ns, nsIndex)
 		if len(dirs) == 0 {
 			key := ns + "\x00"
@@ -52,52 +58,26 @@ func csharpImports(root, file string, data []byte, nsIndex map[string][]string) 
 	return out
 }
 
-// buildCSharpNamespaceIndex walks root once and maps every declared C#
-// namespace to the sorted list of repo-relative directories containing files
-// in that namespace.
+// buildCSharpNamespaceIndex maps every C# namespace declared in the
+// repository's files (indexFiles) to the sorted list of repo-relative
+// directories containing files in that namespace.
 func buildCSharpNamespaceIndex(root string) map[string][]string {
 	idx := map[string]map[string]bool{}
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
+	for _, rel := range indexFiles(root, ".cs") {
+		// Namespace declarations sit near the top of the file.
+		head := readHead(root, rel, 8192)
+		if len(head) == 0 {
+			continue
 		}
-		if d.IsDir() {
-			name := d.Name()
-			if name == ".git" || name == ".godot" || name == "bin" || name == "obj" || name == "node_modules" || name == ".beads" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.EqualFold(filepath.Ext(d.Name()), ".cs") {
-			return nil
-		}
-		rel, err := filepath.Rel(root, p)
-		if err != nil {
-			return nil
-		}
-		rel = filepath.ToSlash(rel)
-		// Read first 8 KiB — namespace declarations sit near the top of the file.
-		f, err := os.Open(p)
-		if err != nil {
-			return nil
-		}
-		buf := make([]byte, 8192)
-		n, _ := f.Read(buf)
-		_ = f.Close()
-		if n == 0 {
-			return nil
-		}
-		src := stripCStyle(string(buf[:n]))
 		dir := path.Dir(rel)
-		for _, m := range csNamespace.FindAllStringSubmatch(src, -1) {
+		for _, m := range csNamespace.FindAllStringSubmatch(stripCStyle(string(head)), -1) {
 			ns := m[1]
 			if idx[ns] == nil {
 				idx[ns] = map[string]bool{}
 			}
 			idx[ns][dir] = true
 		}
-		return nil
-	})
+	}
 	out := make(map[string][]string, len(idx))
 	for ns, dirs := range idx {
 		list := make([]string, 0, len(dirs))

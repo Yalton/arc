@@ -107,3 +107,20 @@ const Hitbox = preload("res://scripts/combat/hitbox.gd")
 		t.Errorf("commented preload should be ignored, got %+v", imps)
 	}
 }
+
+// Directives keep their 1-based line numbers, including ones indented inside
+// a namespace block, and text that merely mentions "using" is not a directive.
+func TestCSharpImportsLines(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"src/Core/A.cs": "namespace Game.Core;\n",
+		"src/Ui/B.cs": "// header\r\nusing System;\r\n\r\nnamespace Game.Ui {\r\n" +
+			"    using static Game.Core.Tools;\r\n" +
+			"    class B { void F() { using (var x = Open()) {} var s = \"using Fake;\"; } }\r\n}\r\n",
+	})
+	got, err := Imports(root, []string{"src/Ui/B.cs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, got, "src/Ui/B.cs", "2 System -> ", "5 Game.Core.Tools -> src/Core")
+}

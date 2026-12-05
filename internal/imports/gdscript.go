@@ -1,10 +1,7 @@
 package imports
 
 import (
-	"io/fs"
-	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -55,57 +52,41 @@ func gdscriptImports(root, file string, data []byte, classIndex map[string]strin
 	return out
 }
 
-// buildGDIndex walks root once to map GDScript `class_name` declarations to
-// repo-relative file paths and detect the Godot project root (directory
-// containing project.godot, if any).
+// buildGDIndex maps GDScript `class_name` declarations in the repository's
+// files (indexFiles) to repo-relative file paths, and finds the Godot project
+// root: the shallowest directory containing project.godot, "" for root.
 func buildGDIndex(root string) (classIndex map[string]string, godotRoot string) {
 	classIndex = map[string]string{}
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			name := d.Name()
-			if name == ".git" || name == ".godot" || name == "bin" || name == "obj" || name == "node_modules" || name == ".beads" {
-				return filepath.SkipDir
+	godotDepth := -1
+	for _, rel := range indexFiles(root, ".gd", ".godot") {
+		if path.Base(rel) == "project.godot" {
+			dir := path.Dir(rel)
+			depth := 0
+			if dir != "." {
+				depth = strings.Count(dir, "/") + 1
 			}
-			return nil
-		}
-		if d.Name() == "project.godot" && godotRoot == "" {
-			if rel, err := filepath.Rel(root, filepath.Dir(p)); err == nil {
-				rel = filepath.ToSlash(rel)
-				if rel != "." {
-					godotRoot = rel
+			if godotDepth < 0 || depth < godotDepth {
+				godotDepth = depth
+				godotRoot = dir
+				if dir == "." {
+					godotRoot = ""
 				}
 			}
-			return nil
+			continue
 		}
-		if !strings.EqualFold(filepath.Ext(d.Name()), ".gd") {
-			return nil
+		if !strings.EqualFold(path.Ext(rel), ".gd") {
+			continue
 		}
-		rel, err := filepath.Rel(root, p)
-		if err != nil {
-			return nil
+		head := readHead(root, rel, 4096)
+		if len(head) == 0 {
+			continue
 		}
-		rel = filepath.ToSlash(rel)
-		f, err := os.Open(p)
-		if err != nil {
-			return nil
-		}
-		buf := make([]byte, 4096)
-		n, _ := f.Read(buf)
-		_ = f.Close()
-		if n == 0 {
-			return nil
-		}
-		src := stripGDComments(string(buf[:n]))
-		if m := gdClassName.FindStringSubmatch(src); m != nil {
+		if m := gdClassName.FindStringSubmatch(stripGDComments(string(head))); m != nil {
 			if _, exists := classIndex[m[1]]; !exists {
 				classIndex[m[1]] = rel
 			}
 		}
-		return nil
-	})
+	}
 	return classIndex, godotRoot
 }
 
