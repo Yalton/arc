@@ -9,7 +9,7 @@ import (
 // `from . import x` statements, including parenthesised and
 // backslash-continued ones. Each import's Line is the line its module or
 // name token is on, not the statement's first line.
-func pythonImports(root, file string, data []byte) []Import {
+func pythonImports(root, file string, data []byte, ix *pyIndex) []Import {
 	out := []Import{}
 	for _, st := range pythonStatements(string(data)) {
 		var seg []pyTok
@@ -18,7 +18,7 @@ func pythonImports(root, file string, data []byte) []Import {
 				seg = append(seg, t)
 				continue
 			}
-			out = append(out, pythonStatement(root, file, seg)...)
+			out = append(out, pythonStatement(root, file, seg, ix)...)
 			seg = nil
 		}
 	}
@@ -152,7 +152,7 @@ func pyStringEnd(s, q string) int {
 }
 
 // pythonStatement resolves one import or from statement.
-func pythonStatement(root, file string, toks []pyTok) []Import {
+func pythonStatement(root, file string, toks []pyTok, ix *pyIndex) []Import {
 	if len(toks) == 0 {
 		return nil
 	}
@@ -168,7 +168,7 @@ func pythonStatement(root, file string, toks []pyTok) []Import {
 	switch toks[0].text {
 	case "import":
 		for _, part := range pySplit(toks[1:]) {
-			add(part[0].text, resolvePython(root, file, part[0].text), part[0].line)
+			add(part[0].text, resolvePython(root, file, ix, part[0].text), part[0].line)
 		}
 	case "from":
 		var mod string
@@ -193,14 +193,14 @@ func pythonStatement(root, file string, toks []pyTok) []Import {
 			if strings.HasSuffix(mod, ".") {
 				sub = mod + name.text
 			}
-			if p := resolvePython(root, file, sub); p != "" && pythonExists(root, p) {
+			if p := resolvePython(root, file, ix, sub); p != "" && pythonExists(root, p) {
 				add(sub, p, name.line)
 			} else {
-				add(mod, resolvePython(root, file, mod), modLine)
+				add(mod, resolvePython(root, file, ix, mod), modLine)
 			}
 		}
 		if len(out) == 0 {
-			add(mod, resolvePython(root, file, mod), modLine)
+			add(mod, resolvePython(root, file, ix, mod), modLine)
 		}
 	}
 	return out
@@ -226,10 +226,10 @@ func pySplit(toks []pyTok) [][]pyTok {
 }
 
 // resolvePython resolves a dotted module name. Absolute names are tried
-// against the repository root and a src/ layout and are external when not
-// found. Relative names resolve against the importing file's package; when
+// against the repository root, a src/ layout, then the roots in ix (see
+// pyIndex), and are external when not found. Relative names resolve against the importing file's package; when
 // the target does not exist the computed path is still returned.
-func resolvePython(root, file, mod string) string {
+func resolvePython(root, file string, ix *pyIndex, mod string) string {
 	dots := len(mod) - len(strings.TrimLeft(mod, "."))
 	rest := strings.ReplaceAll(mod[dots:], ".", "/")
 	if dots == 0 {
@@ -238,7 +238,7 @@ func resolvePython(root, file, mod string) string {
 				return p
 			}
 		}
-		return ""
+		return ix.resolve(file, rest)
 	}
 	base := path.Dir(file)
 	for i := 1; i < dots; i++ {

@@ -245,3 +245,44 @@ func TestJSWorkspaceAndTSConfigImports(t *testing.T) {
 		"1 @shared/index -> libs/shared/index.ts",
 		"2 libs/shared -> libs/shared/index.ts")
 }
+
+func TestPythonPackageRoots(t *testing.T) {
+	root := fixture(t, "pyroots")
+	got, err := Imports(root, []string{
+		"controller/vapula/agents.py", "controller/tests/test_a.py",
+		"svc/other/use.py", "svc/code/svcpkg/mod.py", "lib/main.py"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// controller/ holds top-level packages and is not a package itself.
+	check(t, got, "controller/vapula/agents.py",
+		"1 fleet.settings -> controller/fleet/settings.py",
+		"2 fleet -> controller/fleet",
+		"3 fleet.settings -> controller/fleet/settings.py",
+		"4 helpers -> controller/helpers.py",
+		"5 json -> ", // a directory without __init__.py is not a top-level package
+		"6 requests -> ",
+		"7 vapula.agents -> controller/vapula/agents.py")
+	check(t, got, "controller/tests/test_a.py",
+		"1 fleet.settings -> controller/fleet/settings.py",
+		"2 vapula.agents -> controller/vapula/agents.py")
+	// explicit roots: poetry `from` applies under svc/, setuptools `where` repo-wide.
+	check(t, got, "svc/other/use.py",
+		"1 svcpkg -> svc/code/svcpkg",
+		"2 mylib -> lib/mylib")
+	check(t, got, "svc/code/svcpkg/mod.py", "1 svcpkg -> svc/code/svcpkg")
+	check(t, got, "lib/main.py", "1 mylib -> lib/mylib")
+}
+
+func TestPyprojectAndSetupCfgRoots(t *testing.T) {
+	got := pyprojectRoots("[tool.setuptools]\npackage-dir = {\"\" = \"src\", \"x\" = \"libs/x\"}\n" +
+		"[tool.setuptools.packages.find]\nwhere = [\n  \"a\",  # c\n  'b',\n]\n" +
+		"[tool.pytest.ini_options]\npythonpath = [\".\", \"tests\"]\n[tool.other]\nwhere = [\"nope\"]\n")
+	if want := "src libs a b . tests"; strings.Join(got, " ") != want {
+		t.Errorf("pyproject roots = %v, want %s", got, want)
+	}
+	got = setupCfgRoots("[options]\npackage_dir =\n    =src\n[options.packages.find]\nwhere = lib\n")
+	if want := "src lib"; strings.Join(got, " ") != want {
+		t.Errorf("setup.cfg roots = %v, want %s", got, want)
+	}
+}
