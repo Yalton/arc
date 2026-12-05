@@ -3,6 +3,7 @@ package audit
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -206,27 +207,37 @@ func isolatedPart(p viewPart, edges []GraphEdge) bool {
 	return true
 }
 
+// ErrHandWritten is returned by WriteLikeC4 when the target file exists with
+// content but without arc's markers: it is a hand-written map, and arc never
+// overwrites one.
+var ErrHandWritten = errors.New("file has no arc markers (" + likeC4Begin + " … " + likeC4End + "), so it is a hand-written map; arc left it alone. Add the two marker lines where arc's generated block should go, or pass --out to write it elsewhere")
+
 // WriteLikeC4 writes rendered LikeC4 content to outPath, preserving any manual
 // text outside the arc:likec4:begin / arc:likec4:end markers if the file exists,
 // and ensures a likec4.config.json named projectName and the base grammar
-// (_spec.c4) sit alongside it, so the directory validates on its own.
+// (_spec.c4) sit alongside it, so the directory validates on its own. A file
+// that exists with content but without the markers is left untouched and
+// ErrHandWritten returned.
 func WriteLikeC4(outPath, rendered, projectName string) error {
 	dir := filepath.Dir(outPath)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
 	existing, err := os.ReadFile(outPath)
 	if err == nil {
 		s := string(existing)
 		bi := strings.Index(s, likeC4Begin)
 		ei := strings.Index(s, likeC4End)
-		if bi >= 0 && ei > bi {
+		switch {
+		case bi >= 0 && ei > bi:
 			end := ei + len(likeC4End)
 			if end < len(s) && s[end] == '\n' {
 				end++
 			}
 			rendered = s[:bi] + rendered + s[end:]
+		case strings.TrimSpace(s) != "":
+			return ErrHandWritten
 		}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
 	}
 	if err := os.WriteFile(outPath, []byte(rendered), 0o644); err != nil {
 		return err

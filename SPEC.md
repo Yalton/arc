@@ -808,6 +808,10 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   - `AUDIT-DEAD` (warning): non-entry concepts with source files arc reads imports from and 0 incoming/outgoing concept edges. Concepts holding only assets, data or docs are not judged.
 - Emits marker-delimited LikeC4 (`// arc:likec4:begin` … `// arc:likec4:end`)
   to `architecture/<system>.c4` (preserving manual notes outside the markers).
+  An existing file with content but no markers is a hand-written map: sync
+  leaves it byte-identical and unstaged, prints a notice and still exits 0,
+  and the CI staleness check skips it. Adding the two marker lines opts the
+  file in (arc-t6d).
   The generated block has no `specification`: repo maps must not define their
   own, so it uses only kinds from the operation map's base grammar
   (`system`, `component`, `uses`). arc writes that grammar to
