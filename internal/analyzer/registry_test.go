@@ -7,8 +7,8 @@ type fakeAnalyzer struct {
 	fn   func(Input) ([]Finding, error)
 }
 
-func (f fakeAnalyzer) Meta() Meta                         { return f.meta }
-func (f fakeAnalyzer) Run(in Input) ([]Finding, error)    { return f.fn(in) }
+func (f fakeAnalyzer) Meta() Meta                      { return f.meta }
+func (f fakeAnalyzer) Run(in Input) ([]Finding, error) { return f.fn(in) }
 
 func TestRegistry_ModesAndThresholds(t *testing.T) {
 	reg := NewRegistry()

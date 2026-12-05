@@ -22,15 +22,15 @@ type compEdge struct {
 }
 
 type compGraph struct {
-	Concepts    []registry.Concept
-	FileOwner   map[string]string
-	OwnedFiles  []string
-	CompFiles   map[string][]string
-	Imports     map[string][]imports.Import
-	Edges       []compEdge
-	Adj         map[string][]string
-	FanIn       map[string]int
-	FanOut      map[string]int
+	Concepts   []registry.Concept
+	FileOwner  map[string]string
+	OwnedFiles []string
+	CompFiles  map[string][]string
+	Imports    map[string][]imports.Import
+	Edges      []compEdge
+	Adj        map[string][]string
+	FanIn      map[string]int
+	FanOut     map[string]int
 }
 
 // graphMemo holds one component graph, built on first use. The graph
