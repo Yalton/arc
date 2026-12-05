@@ -633,6 +633,31 @@ exit non-zero with findings, so the command reports added/removed counts and
 prints up to 5 newly accepted lines (`added_sample` in `--json`) for a human
 to check that the check is configured right.
 
+### `arc baseline --builtin`
+
+Records the legacy findings of the built-in `size`, `standards` and
+`analyzers` checks over the whole tree in `.arch/baseline.json`, so a
+repository enrolled with old debt can run `gate --all` on its default branch
+and fail only what gets worse (arc-0d9). Per file it stores the line count
+and longest function when over the limits, and the number of `standards`
+errors; per analyzer finding of error or warning severity, its key (analyzer,
+code, component, path and message with numbers removed) and metric.
+Component entries already in the file are kept.
+
+Under `gate --all`, a baselined file passes while it stays at or below its
+line and function ceilings (a metric not recorded is held to the clean
+limit); its `standards` errors are reported as info while their count stays
+at or below the recorded one, and all of them fail once it is exceeded,
+since `--all` cannot tell which is new. Each recorded analyzer entry turns
+one finding with the same key and a metric no higher into info. Diff-scoped
+runs (`--base`, `--staged`) judge the change as before.
+
+Adding or raising an entry needs `ARC_APPROVED=1`; without it nothing is
+written, the entries are listed and the command exits 1. Lowering a ceiling
+or dropping a fixed entry never needs approval, so rerunning the command
+after paying down debt tightens the baseline. An unchanged tree leaves the
+file untouched.
+
 ### `arc render`
 
 Rewrites the rendered block in `ARCHITECTURE.md` and the snippet in

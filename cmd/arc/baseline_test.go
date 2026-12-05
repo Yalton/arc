@@ -74,3 +74,47 @@ func TestBaselineWritesFile(t *testing.T) {
 		}
 	}
 }
+
+// arc baseline --builtin needs approval to record new legacy findings and
+// then lets gate --all pass (arc-0d9).
+func TestBaselineBuiltin(t *testing.T) {
+	root := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	reg := "version: 1\nsystem: {name: x, summary: x}\nignore: [\".arch/**\"]\nlimits: {file_lines: 3}\n" +
+		"concepts:\n  - {id: app, name: App, summary: App., paths: [\"app/**\"]}\n"
+	for path, data := range map[string]string{
+		".arch/registry.yaml": reg,
+		"app/big.py":          strings.Repeat("x = 1\n", 6),
+	} {
+		p := filepath.Join(root, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(root)
+
+	t.Setenv("ARC_APPROVED", "")
+	if code, out, _ := runArc("baseline", "--builtin"); code != exitViolations || !strings.Contains(out, "app/big.py: lines 6 (was 0)") {
+		t.Fatalf("unapproved: code %d out %q", code, out)
+	}
+	if code, _, _ := runArc("gate", "--all", "--only", "size"); code != exitViolations {
+		t.Fatalf("gate --all before the baseline: code %d", code)
+	}
+	t.Setenv("ARC_APPROVED", "1")
+	code, out, _ := runArc("--json", "baseline", "--builtin")
+	var res struct {
+		Written bool `json:"written"`
+		Files   int  `json:"files"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil || code != exitOK || !res.Written || res.Files != 1 {
+		t.Fatalf("approved: code %d out %q", code, out)
+	}
+	if code, out, _ := runArc("gate", "--all", "--only", "size"); code != exitOK {
+		t.Fatalf("gate --all after the baseline: code %d out %q", code, out)
+	}
+}

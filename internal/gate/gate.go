@@ -77,6 +77,13 @@ type Context struct {
 	Timeout  time.Duration
 
 	index *gitx.IndexReader // staged contents, opened on first staged read; Run closes it
+
+	// rawFindings makes --all ignore .arch/baseline.json, so arc baseline
+	// --builtin sees every finding it is about to record.
+	rawFindings bool
+	// rawAnalyzers, when set, receives the analyzer findings with their
+	// metrics (arc baseline --builtin records them).
+	rawAnalyzers *[]analyzer.Finding
 }
 
 // ReadFile returns the content checks should judge for a changed file: the

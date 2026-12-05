@@ -57,6 +57,15 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
+	if ctx.rawAnalyzers != nil {
+		*ctx.rawAnalyzers = fs
+	}
+	// accepted marks the findings the baseline covers (--all only, which
+	// has no base to compare with); they are reported as info.
+	var accepted map[int]bool
+	if ctx.All && !ctx.rawFindings {
+		accepted = baselinedAnalyzerFindings(ctx.Root, fs)
+	}
 	// judged marks analyzers whose remaining findings were compared with the
 	// base: each is new or worse because of this change, so it is reported
 	// even when the component it names is not in the change set (a new
@@ -67,7 +76,7 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 	}
 
 	var out []Finding
-	for _, f := range fs {
+	for i, f := range fs {
 		// During diff-scoped gate runs, only report findings affecting changed files/components.
 		if !ctx.All && !judged[f.AnalyzerID] {
 			if f.Path != "" && !changedSet[f.Path] && !changedComps[f.Component] && !changedComps[f.Path] {
@@ -80,12 +89,16 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 		} else if f.Severity == "info" {
 			sev = Info
 		}
+		msg := f.Code + ": " + f.Message
+		if accepted[i] {
+			sev, msg = Info, "baselined: "+msg
+		}
 		out = append(out, Finding{
 			Severity: sev,
 			Path:     f.Path,
 			Line:     f.Line,
 			Entry:    f.Code,
-			Message:  f.Code + ": " + f.Message,
+			Message:  msg,
 		})
 	}
 	return out, nil
@@ -143,7 +156,7 @@ var digits = regexp.MustCompile(`[0-9.]+`)
 // component, path and the message with its numbers removed (so "fan-in 6"
 // and "fan-in 5" match, but fan-in and fan-out do not).
 func findingKey(f analyzer.Finding) string {
-	return f.AnalyzerID + "\x00" + f.Code + "\x00" + f.Component + "\x00" + f.Path + "\x00" + digits.ReplaceAllString(f.Message, "#")
+	return f.AnalyzerID + " | " + f.Code + " | " + f.Component + " | " + f.Path + " | " + digits.ReplaceAllString(f.Message, "#")
 }
 
 // baseInput is the analyzer input as of ctx.BaseRev: the current file list

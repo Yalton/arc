@@ -70,7 +70,9 @@ func checkStandards(ctx *Context) ([]Finding, error) {
 	if len(addedSource) > 0 && len(ctx.Files) > 0 {
 		out = append(out, checkDuplicateInterfaces(ctx, addedSource)...)
 	}
-
+	if ctx.All && !ctx.rawFindings {
+		out = applyStandardsBaseline(ctx, out)
+	}
 	return out, nil
 }
 

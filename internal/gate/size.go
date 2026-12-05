@@ -37,28 +37,17 @@ func checkSize(ctx *Context) ([]Finding, error) {
 		if fc.Status == gitx.Deleted || ctx.Reg.IsIgnored(fc.Path) || registry.IsNotSource(fc.Path) {
 			continue
 		}
-		if _, ok := ctx.Reg.ModuleOf(fc.Path); ok {
-			continue
-		}
-		data, ok, err := ctx.ReadFile(fc.Path)
+		fileLines, spans, ok, err := sizeMetrics(ctx, fc.Path)
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
 			continue
 		}
-		if bytes.IndexByte(data, 0) >= 0 {
-			continue // binary
-		}
-		fileLines := countLines(data)
-		var spans []funcSpan
-		if lim.FunctionLines > 0 {
-			spans = functionSpans(fc.Path, data)
-		}
 
 		// If the file is baselined in .arch/baseline.json, enforce one-way ratchet.
-		if base != nil && base.Files != nil {
-			if fb, isBaselined := base.Files[fc.Path]; isBaselined {
+		if base != nil && base.Files != nil && !ctx.rawFindings {
+			if fb, isBaselined := base.Files[fc.Path]; isBaselined && (fb.Lines > 0 || fb.MaxFuncLines > 0) {
 				out = append(out, EvalFileRatchet(fc.Path, fb, FileBaseline{
 					Lines:        fileLines,
 					MaxFuncLines: maxSpanLines(spans),
@@ -76,6 +65,22 @@ func checkSize(ctx *Context) ([]Finding, error) {
 		}
 	}
 	return out, nil
+}
+
+// sizeMetrics reads a file the size check judges and returns its line count
+// and function spans; ok is false for modules, binaries and missing files.
+func sizeMetrics(ctx *Context, path string) (lines int, spans []funcSpan, ok bool, err error) {
+	if _, inModule := ctx.Reg.ModuleOf(path); inModule {
+		return 0, nil, false, nil
+	}
+	data, ok, err := ctx.ReadFile(path)
+	if err != nil || !ok || bytes.IndexByte(data, 0) >= 0 {
+		return 0, nil, false, err
+	}
+	if ctx.Reg.Limits.FunctionLines > 0 {
+		spans = functionSpans(path, data)
+	}
+	return countLines(data), spans, true, nil
 }
 
 // previous is a file as of the comparison commit, read on first use.

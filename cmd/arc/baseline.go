@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/Yalton/arc/internal/gate"
 )
@@ -10,8 +12,11 @@ import (
 // runBaseline records an external check's current findings as accepted
 // (SPEC.md, "arc baseline").
 func runBaseline(out *output, args []string) int {
+	if len(args) == 1 && args[0] == "--builtin" {
+		return runBuiltinBaseline(out)
+	}
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		return out.fail(exitUsage, "baseline: usage: arc baseline <check-id>")
+		return out.fail(exitUsage, "baseline: usage: arc baseline <check-id> | arc baseline --builtin")
 	}
 	r, err := openRepo()
 	if err != nil {
@@ -47,5 +52,61 @@ func runBaseline(out *output, args []string) int {
 		text += ":\n  " + strings.Join(res.AddedSample, "\n  ")
 	}
 	out.result(text, res)
+	return exitOK
+}
+
+// runBuiltinBaseline records the legacy findings of the built-in size,
+// standards and analyzers checks so gate --all fails only what grows past
+// them (SPEC.md, "arc baseline").
+func runBuiltinBaseline(out *output) int {
+	r, err := openRepo()
+	if err != nil {
+		return out.fail(exitUsage, err.Error())
+	}
+	overrides, err := loadPolicyOverrides(r.root, r.reg)
+	if err != nil {
+		return out.fail(exitUsage, "baseline: "+err.Error())
+	}
+	ctx := &gate.Context{
+		Root: r.root, Reg: r.reg, Files: r.files, All: true,
+		Approved:          os.Getenv(gate.ApprovedEnv) == "1",
+		AnalyzerOverrides: overrides,
+		Now:               time.Now().UTC(),
+	}
+	if ctx.Changes, err = gate.WholeTree(r.root, r.files); err != nil {
+		return out.fail(exitUsage, "baseline: "+err.Error())
+	}
+	res, err := gate.RecordBuiltinBaseline(ctx)
+	if err != nil {
+		return out.fail(exitUsage, "baseline: "+err.Error())
+	}
+	var b strings.Builder
+	list := func(title string, items []string) {
+		if len(items) == 0 {
+			return
+		}
+		fmt.Fprintf(&b, "\n%s (%d):", title, len(items))
+		for i, it := range items {
+			if i == 20 {
+				fmt.Fprintf(&b, "\n  ... %d more (--json lists all)", len(items)-i)
+				break
+			}
+			b.WriteString("\n  " + it)
+		}
+	}
+	switch {
+	case res.Written:
+		fmt.Fprintf(&b, "built-in baseline written to %s: %d file(s), %d analyzer finding(s)", res.Path, res.Files, res.Analyzers)
+	case len(res.Raised) > 0:
+		fmt.Fprintf(&b, "baseline: not written; adding or raising entries needs approval (%s=1)", gate.ApprovedEnv)
+	default:
+		fmt.Fprintf(&b, "built-in baseline in %s is up to date", res.Path)
+	}
+	list("added or raised", res.Raised)
+	list("lowered or dropped", res.Lowered)
+	out.result(b.String(), res)
+	if !res.Written && len(res.Raised) > 0 {
+		return exitViolations
+	}
 	return exitOK
 }
