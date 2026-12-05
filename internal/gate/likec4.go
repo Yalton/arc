@@ -12,23 +12,24 @@ const (
 	c4MarkerEnd   = "// arc:likec4:end"
 )
 
-// checkLikeC4 verifies in CI (--base) that architecture/<system>.c4 (when
-// tracked in the repository) is up-to-date with the code's import graph. A
-// hand-written file without arc's markers is not arc's to judge.
+// checkLikeC4 verifies in CI (--base) that the system's LikeC4 map (the file
+// 'arc sync' resolves, normally architecture/<system>.c4; when tracked in
+// the repository) is up-to-date with the code's import graph. A hand-written
+// file without arc's markers is not arc's to judge, and neither is an
+// ambiguous choice between several files (arc-p71).
 func checkLikeC4(ctx *Context) ([]Finding, error) {
 	if !ctx.Base || ctx.Reg == nil || ctx.ExpectedLikeC4 == nil || strings.TrimSpace(ctx.Reg.System.Name) == "" {
 		return nil, nil
 	}
-	rel := filepath.ToSlash(filepath.Join("architecture", strings.TrimSpace(ctx.Reg.System.Name)+".c4"))
+	rel, want, err := ctx.ExpectedLikeC4()
+	if err != nil || rel == "" {
+		return nil, err
+	}
 	abs := filepath.Join(ctx.Root, filepath.FromSlash(rel))
 	existing, err := os.ReadFile(abs)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	want, err := ctx.ExpectedLikeC4()
 	if err != nil {
 		return nil, err
 	}
