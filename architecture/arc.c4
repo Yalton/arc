@@ -50,7 +50,7 @@ model {
     }
     analyzer = component 'Analyzer engine' {
       description 'Uniform pluggable Analyzer registry and built-in architectural flaw analyzers shared by arc gate and arc audit.'
-      technology '16 files, 22 symbols'
+      technology '17 files, 22 symbols'
     }
     audit = component 'Audit' {
       description 'arc audit — deterministic drift report, LikeC4 architecture sync, and graph audits (cycles, hubs, layers, dead modules).'

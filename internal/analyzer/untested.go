@@ -27,43 +27,37 @@ func (untestedAnalyzer) Run(in Input) ([]Finding, error) {
 	}
 	hasCode := map[string]bool{}
 	hasTest := map[string]bool{}
+	stems := map[string][]string{}
 	var testFiles []string
 
+	// Test files count whatever the registry ignores: init's default ignore
+	// globs hide them from placement, not from this audit.
 	for _, f := range in.Files {
 		if isTestFile(f) {
 			testFiles = append(testFiles, f)
-			if c := in.Reg.Owner(f); c != nil {
-				hasTest[c.ID] = true
-			}
-			// Also check by directory match against concept paths (e.g. *_test.go is in registry ignore).
-			dir := path.Dir(f)
-			if c := in.Reg.Owner(dir + "/_code.go"); c != nil {
-				hasTest[c.ID] = true
-			}
 			continue
 		}
 		if in.Reg.IsIgnored(f) || !isCodeFile(f) {
 			continue
 		}
-		if c := in.Reg.Owner(f); c != nil {
-			hasCode[c.ID] = true
+		c := in.Reg.Owner(f)
+		if c == nil {
+			continue
+		}
+		hasCode[c.ID] = true
+		stem := strings.ToLower(strings.TrimSuffix(path.Base(f), path.Ext(f)))
+		stems[stem] = append(stems[stem], c.ID)
+		if strings.HasSuffix(f, ".rs") {
+			if data, ok := readFile(in, f); ok && hasInlineRustTests(data) {
+				hasTest[c.ID] = true
+			}
 		}
 	}
 
-	// Also mark any component whose ID or directory is referenced by a test file.
+	tt := newTestTargets(in, stems)
 	for _, tf := range testFiles {
-		data, ok := readFile(in, tf)
-		if !ok {
-			continue
-		}
-		txt := string(data)
-		for _, c := range in.Reg.Concepts {
-			if hasTest[c.ID] || !hasCode[c.ID] {
-				continue
-			}
-			if strings.Contains(txt, "/"+c.ID) || strings.Contains(txt, "."+c.ID) {
-				hasTest[c.ID] = true
-			}
+		for _, id := range tt.covered(tf) {
+			hasTest[id] = true
 		}
 	}
 
