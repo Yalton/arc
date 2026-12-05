@@ -17,7 +17,7 @@ model {
     }
     gate = component 'Gate' {
       description 'Deterministic checks over a change set for pre-commit and CI, one file per check.'
-      technology '21 files, 46 symbols'
+      technology '22 files, 49 symbols'
     }
     imports = component 'Import extraction' {
       description 'Imports of Go, Python, TS/JS, C# and GDScript files resolved to repository paths, for the boundaries check and graph audits.'
@@ -154,7 +154,7 @@ model {
     description 'imports (2)'
   }
   arc.gate -[uses]-> arc.analyzer {
-    description 'imports (2)'
+    description 'imports (3)'
   }
   arc.gate -[uses]-> arc.beads {
     description 'imports (2)'
@@ -163,13 +163,13 @@ model {
     description 'imports (1)'
   }
   arc.gate -[uses]-> arc.gitx {
-    description 'imports (7)'
+    description 'imports (8)'
   }
   arc.gate -[uses]-> arc.imports {
     description 'imports (1)'
   }
   arc.gate -[uses]-> arc.registry {
-    description 'imports (13)'
+    description 'imports (14)'
   }
   arc.gate -[uses]-> arc.rules {
     description 'imports (2)'

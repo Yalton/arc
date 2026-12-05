@@ -1,0 +1,130 @@
+package gate
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/Yalton/arc/internal/registry"
+)
+
+// recordBuiltin runs arc baseline --builtin on the working tree.
+func (r *testRepo) recordBuiltin() *BuiltinBaselineResult {
+	r.t.Helper()
+	reg, err := registry.Load(r.root)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	files, err := registry.RepoFiles(r.root)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	ctx := &Context{Root: r.root, Reg: reg, Files: files, All: true, Approved: r.approved}
+	if ctx.Changes, err = WholeTree(r.root, files); err != nil {
+		r.t.Fatal(err)
+	}
+	res, err := RecordBuiltinBaseline(ctx)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return res
+}
+
+// failing lists the findings of rep that are not info.
+func failing(rep *Report) string {
+	var s []string
+	for _, f := range rep.Findings {
+		if f.Severity != Info {
+			s = append(s, f.String())
+		}
+	}
+	return strings.Join(s, "\n")
+}
+
+const legacyRegistry = `version: 1
+system: {name: demo, summary: Demo.}
+ignore: ["*.md", ".arch/**"]
+limits: {file_lines: 5, function_lines: 100}
+concepts:
+  - {id: app, name: App, summary: App., paths: ["app/**"]}
+`
+
+func lines(n int, line string) string {
+	return strings.Repeat(line+"\n", n)
+}
+
+// The legacy shape of an enrolled repository: a file over the size limit
+// and a file with standards errors. Recording the baseline makes gate --all
+// pass; growing either fails again (arc-0d9).
+func TestBuiltinBaselineRatchetsLegacyFindings(t *testing.T) {
+	r := newRepo(t, legacyRegistry)
+	r.write("app/big.py", lines(8, "x = 1"))
+	r.write("app/net.py", "a = '192.168.1.10'\nb = '192.168.1.11'\n")
+	r.commitAll("legacy")
+	if got := failing(r.gate("all", "size", "standards")); !strings.Contains(got, "app/big.py") || !strings.Contains(got, "app/net.py") {
+		t.Fatalf("fixture: want size and standards errors, got:\n%s", got)
+	}
+
+	if res := r.recordBuiltin(); res.Written || len(res.Raised) == 0 {
+		t.Fatalf("unapproved first record must not write: %+v", res)
+	}
+	r.approved = true
+	if res := r.recordBuiltin(); !res.Written || res.Files != 2 {
+		t.Fatalf("approved record: %+v", res)
+	}
+	r.approved = false
+	if got := failing(r.gate("all", "size", "standards")); got != "" {
+		t.Fatalf("baselined legacy findings still fail --all:\n%s", got)
+	}
+	if res := r.recordBuiltin(); res.Written || len(res.Raised)+len(res.Lowered) != 0 {
+		t.Fatalf("re-record of an unchanged tree: %+v", res)
+	}
+
+	r.write("app/big.py", lines(9, "x = 1"))
+	r.write("app/net.py", "a = '192.168.1.10'\nb = '192.168.1.11'\nc = '192.168.1.12'\n")
+	got := failing(r.gate("all", "size", "standards"))
+	if !strings.Contains(got, "app/big.py: ratchet violation: 9 lines") || strings.Count(got, "app/net.py:") != 3 {
+		t.Fatalf("growth must fail --all, got:\n%s", got)
+	}
+	if res := r.recordBuiltin(); res.Written || len(res.Raised) != 2 {
+		t.Fatalf("raising needs approval: %+v", res)
+	}
+
+	// Fixing debt lowers the baseline without approval.
+	r.write("app/big.py", lines(6, "x = 1"))
+	r.write("app/net.py", "a = '192.168.1.10'\n")
+	res := r.recordBuiltin()
+	if !res.Written || len(res.Raised) != 0 || len(res.Lowered) != 2 {
+		t.Fatalf("lowering: %+v", res)
+	}
+	r.write("app/big.py", lines(7, "x = 1"))
+	if got := failing(r.gate("all", "size")); !strings.Contains(got, "7 lines grew past baselined ceiling of 6") {
+		t.Fatalf("lowered ceiling not enforced:\n%s", got)
+	}
+}
+
+// An analyzer finding is accepted while its metric does not grow: a hub
+// that gains an importer fails --all again.
+func TestBuiltinBaselineAnalyzers(t *testing.T) {
+	r := hubRepo(t)
+	if got := hubFindings(r.gate("all")); got == "" {
+		t.Fatal("fixture: want a hub finding")
+	}
+	r.approved = true
+	if res := r.recordBuiltin(); !res.Written || res.Analyzers == 0 {
+		t.Fatalf("record: %+v", res)
+	}
+	r.approved = false
+	for _, f := range r.gate("all").Findings {
+		if strings.Contains(f.Message, "AUDIT-HUBS") && f.Severity != Info {
+			t.Fatalf("baselined hub still reported as %s: %s", f.Severity, f)
+		}
+	}
+	r.write("h7/h.go", "package h7\n\nimport \"example.com/m/store\"\n\nfunc F() int { return store.Get() }\n")
+	grew := false
+	for _, f := range r.gate("all").Findings {
+		grew = grew || strings.Contains(f.Message, `god-hub "store"`) && f.Severity != Info
+	}
+	if !grew {
+		t.Fatalf("a hub with a new importer must fail --all:\n%s", findings(r.gate("all")))
+	}
+}

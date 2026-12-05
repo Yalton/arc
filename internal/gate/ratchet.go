@@ -32,6 +32,14 @@ type Baseline struct {
 	Version    int                          `json:"version"`
 	Files      map[string]FileBaseline      `json:"files,omitempty"`
 	Components map[string]ComponentBaseline `json:"components,omitempty"`
+	Analyzers  []AnalyzerBaseline           `json:"analyzers,omitempty"`
+}
+
+// AnalyzerBaseline accepts one legacy analyzer finding, identified by its
+// key (findingKey), while its metric stays at or below Metric.
+type AnalyzerBaseline struct {
+	Key    string  `json:"key"`
+	Metric float64 `json:"metric"`
 }
 
 // LoadBaseline reads .arch/baseline.json under root, returning (nil, nil) if absent.
@@ -79,6 +87,13 @@ func SaveBaseline(root string, b Baseline) error {
 // still over the clean limit.
 func EvalFileRatchet(path string, base FileBaseline, cur FileBaseline, cleanFileLimit, cleanFuncLimit int) []Finding {
 	var out []Finding
+	// A metric the baseline did not record is held to the clean limit.
+	if base.Lines == 0 {
+		base.Lines = cleanFileLimit
+	}
+	if base.MaxFuncLines == 0 {
+		base.MaxFuncLines = cleanFuncLimit
+	}
 	if base.Lines > 0 && cur.Lines > base.Lines {
 		out = append(out, Finding{
 			Severity: Error,
