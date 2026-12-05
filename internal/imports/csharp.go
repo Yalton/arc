@@ -20,7 +20,8 @@ var csNamespace = regexp.MustCompile(`(?m)^[ \t]*namespace[ \t]+([A-Za-z_][A-Za-
 // at the using line. A namespace declared in several directories is charged
 // only to the directories whose types the file names (see narrowCSharpUsing),
 // so a namespace shared by runtime and test code does not tie every user to
-// the tests.
+// the tests. The namespaces the file declares (and their parents) are
+// charged the same way, since their types need no using.
 func csharpImports(root, file string, data []byte, idx *csharpIndex) []Import {
 	stripped := stripCStyle(string(data))
 	fileDir := path.Dir(file)
@@ -45,7 +46,43 @@ func csharpImports(root, file string, data []byte, idx *csharpIndex) []Import {
 			usingLines[i+1] = true
 		}
 	}
+	// A file sees the types of the namespaces it declares, and of their
+	// parents, without a using (arc-gqs); they are charged like a using of a
+	// shared namespace, by the names the file references.
+	var declared []string
+	for i, text := range lines {
+		if !strings.Contains(text, "namespace") {
+			continue
+		}
+		if m := csNamespace.FindStringSubmatch(text); m != nil {
+			usingLines[i+1] = true // its segments are not references
+			for ns := m[1]; ns != ""; {
+				declared = append(declared, ns)
+				j := strings.LastIndex(ns, ".")
+				if j < 0 {
+					break
+				}
+				ns = ns[:j]
+			}
+		}
+	}
 	var refs map[string][]int // identifier -> lines, built on first need
+	for _, ns := range declared {
+		dirs := idx.dirs[ns]
+		if len(dirs) == 0 || len(dirs) == 1 && dirs[0] == fileDir {
+			continue
+		}
+		if refs == nil {
+			refs = csharpIdentifierLines(lines, usingLines)
+		}
+		for _, imp := range narrowCSharpUsing(idx, ns, ns, "", 0, fileDir, dirs, refs) {
+			key := ns + "\x00" + imp.Path
+			if !seen[key] {
+				seen[key] = true
+				out = append(out, imp)
+			}
+		}
+	}
 	for _, u := range usings {
 		ns, line := u.ns, u.line
 		dirs, declNS, typeName := resolveCSharpNamespace(root, ns, idx.dirs)

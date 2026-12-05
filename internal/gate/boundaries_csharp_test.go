@@ -59,3 +59,14 @@ func TestBoundariesCSharpNewReferenceUnderOldUsingFails(t *testing.T) {
 	wantFindings(t, r.gate("staged", "boundaries").Findings,
 		"src/runtime/App/Main.cs:8: imports Game.Net (tests/Net), crossing boundary runtime-not-tests")
 }
+
+// A runtime file in the shared namespace names a test-only type without a
+// using: still a crossing (arc-gqs).
+func TestBoundariesCSharpSameNamespaceReferenceFails(t *testing.T) {
+	r := csBoundariesRepo(t)
+	r.write("src/runtime/Net/Session.cs", "namespace Game.Net;\n\npublic class Session\n{\n    private Client c;\n    private FakeClient f;\n}\n")
+	r.write("src/runtime/Net/Clean.cs", "namespace Game.Net;\n\npublic class Clean { private Client c; }\n")
+	r.git("add", "-A")
+	wantFindings(t, r.gate("staged", "boundaries").Findings,
+		"src/runtime/Net/Session.cs:6: imports Game.Net (tests/Net), crossing boundary runtime-not-tests")
+}
