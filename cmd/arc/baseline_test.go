@@ -117,4 +117,12 @@ func TestBaselineBuiltin(t *testing.T) {
 	if code, out, _ := runArc("gate", "--all", "--only", "size"); code != exitOK {
 		t.Fatalf("gate --all after the baseline: code %d out %q", code, out)
 	}
+	for _, args := range [][]string{{"baseline", "--builtin", "--only", "nope"}, {"baseline", "--builtin", "extra"}} {
+		if code, _, _ := runArc(args...); code != exitUsage {
+			t.Errorf("%v: code %d", args, code)
+		}
+	}
+	if code, out, _ := runArc("baseline", "--builtin", "--only", "size,standards"); code != exitOK {
+		t.Fatalf("--only size,standards: code %d out %q", code, out)
+	}
 }

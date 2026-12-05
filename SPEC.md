@@ -633,7 +633,7 @@ exit non-zero with findings, so the command reports added/removed counts and
 prints up to 5 newly accepted lines (`added_sample` in `--json`) for a human
 to check that the check is configured right.
 
-### `arc baseline --builtin`
+### `arc baseline --builtin [--only <checks>]`
 
 Records the legacy findings of the built-in `size`, `standards`,
 `boundaries` and `analyzers` checks over the whole tree in `.arch/baseline.json`, so a
@@ -643,6 +643,10 @@ and longest function when over the limits, and the numbers of `standards`
 and `boundaries` errors; per analyzer finding of error or warning severity, its key (analyzer,
 code, component, path and message with numbers removed) and metric.
 Component entries already in the file are kept.
+`--only <checks>` (comma-separated or repeated; `size`, `standards`,
+`boundaries`, `analyzers`) records just those checks and keeps the entries
+of the others as they are, so a repository records only the checks its CI
+runs (arc-742). An unknown id is a usage error.
 
 Under `gate --all`, a baselined file passes while it stays at or below its
 line and function ceilings (a metric not recorded is held to the clean
