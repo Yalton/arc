@@ -81,3 +81,25 @@ func TestCSharpPartialTypeAcrossDirsChargesNone(t *testing.T) {
 	}
 	check(t, got, "src/App/A.cs")
 }
+
+// Files in a namespace see its types, and its parents' types, without a
+// using; a reference to a type declared only in another directory is
+// charged there (arc-gqs).
+func TestCSharpSameNamespaceReferences(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"src/Net/Transport.cs":  "namespace Game.Net;\npublic class Transport {}\n",
+		"src/Steam/SteamApi.cs": "namespace Game.Net;\npublic class SteamApi {}\n",
+		"src/Core/Clock.cs":     "namespace Game;\npublic class Clock {}\n",
+		"src/Net/UsesSteam.cs":  "namespace Game.Net;\n\nclass A\n{\n    Transport t;\n    SteamApi s;\n    Clock c;\n}\n",
+		"src/Net/LocalOnly.cs":  "namespace Game.Net\n{\n    class B { Transport t; }\n}\n",
+	})
+	got, err := Imports(root, []string{"src/Net/UsesSteam.cs", "src/Net/LocalOnly.cs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, got, "src/Net/UsesSteam.cs",
+		"6 Game.Net -> src/Steam",
+		"7 Game -> src/Core")
+	check(t, got, "src/Net/LocalOnly.cs")
+}
