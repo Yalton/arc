@@ -128,3 +128,30 @@ func TestBuiltinBaselineAnalyzers(t *testing.T) {
 		t.Fatalf("a hub with a new importer must fail --all:\n%s", findings(r.gate("all")))
 	}
 }
+
+// Legacy boundary crossings are recorded per file; a new crossing in the
+// same file fails --all again (arc-5q7).
+func TestBuiltinBaselineBoundaries(t *testing.T) {
+	r := csBoundariesRepo(t)
+	r.write("src/runtime/App/Main.cs", "namespace Game.App;\n\npublic class Main\n{\n    private Game.Net.FakeClient fake;\n}\n")
+	r.commitAll("legacy crossing")
+	if got := failing(r.gate("all", "boundaries")); !strings.Contains(got, "crossing boundary runtime-not-tests") {
+		t.Fatalf("fixture: want a crossing, got:\n%s", got)
+	}
+	r.approved = true
+	if res := r.recordBuiltin(); !res.Written || res.Files != 1 {
+		t.Fatalf("record: %+v", res)
+	}
+	r.approved = false
+	if got := failing(r.gate("all", "boundaries")); got != "" {
+		t.Fatalf("baselined crossing still fails --all:\n%s", got)
+	}
+	r.write("tests/Net/FakeServer.cs", "namespace Game.Net\n{\n    internal sealed class FakeServer {}\n}\n")
+	r.write("src/runtime/App/Main.cs", "namespace Game.App;\n\npublic class Main\n{\n    private Game.Net.FakeClient fake;\n    private Game.Net.FakeServer other;\n}\n")
+	if got := failing(r.gate("all", "boundaries")); strings.Count(got, "crossing boundary") != 2 {
+		t.Fatalf("a second crossing must fail --all, got:\n%s", got)
+	}
+	if res := r.recordBuiltin(); res.Written || len(res.Raised) != 1 || !strings.Contains(res.Raised[0], "boundaries errors 2 (was 1)") {
+		t.Fatalf("raising needs approval: %+v", res)
+	}
+}
