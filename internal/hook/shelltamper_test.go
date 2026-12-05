@@ -65,6 +65,18 @@ func TestShellWritesProtected(t *testing.T) {
 		"rm -rf .git/arc-cache",
 		"echo '{}' > /repo/.git/worktrees/feature/arc-cache/policy.json",
 		"rm -rf /repo/.git/worktrees/feature/arc-cache",
+		// compound commands, and prose that still becomes a path (arc-6q7)
+		"for f in .arch/baseline.json; do rm $f; done",
+		"if true; then rm .arch/baseline.json; fi",
+		"while true; do echo x > .arch/baseline.json; done",
+		`X="see .arch/baseline.json"; rm $X`,
+		`rm $(echo "a .arch/baseline.json")`,
+		`printf '%s\n' "a .arch/baseline.json" | xargs rm`,
+		`echo 'rm .arch/baseline.json' | bash`,
+		// an unquoted substitution supplies operands
+		"rm $(echo .arch/baseline.json)",
+		"rm `echo .arch/baseline.json`",
+		`rm "$(echo .arch/baseline.json)"`,
 	}
 	allowed := []string{
 		"cat .arch/baseline.json",
@@ -92,6 +104,14 @@ func TestShellWritesProtected(t *testing.T) {
 		"git status",
 		"cat .git/arc-cache/policy.json",
 		"git worktree remove .worktrees/feature",
+		// prose naming protected files next to a variable operand (arc-6q7)
+		`gh pr create --body "see .arch/cache/policy.json" --title "$T"`,
+		"a=$(bd create --description \"mentions .arch/baseline.json here\"); for x in $a; do bd label add $x l; done",
+		"cat > /tmp/body.md <<'EOF'\nsync replaced .arch/cache/policy.json\nEOF\ntea pulls create --description \"$(cat /tmp/body.md)\" --head \"$BRANCH\"",
+		"echo '.arch/cache' > notes.txt",
+		"if [ -f x ]; then echo ok; fi",
+		"x=$(git rev-parse HEAD); echo $x",
+		"rm -f $(mktemp)",
 	}
 	for _, cmd := range blocked {
 		if !shellWritesProtected(cmd) {

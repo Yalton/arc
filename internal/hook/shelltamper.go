@@ -65,7 +65,16 @@ type shellChecker struct {
 	root       string // absolute repository root, "" when unknown
 	dir        string // current directory: root-relative, or absolute outside the root
 	dirUnknown bool
-	mentions   bool // the whole line names a protected path
+	// mentions: the raw line names a protected path anywhere, even in prose.
+	// It guards what turns text into commands or paths: a shell or
+	// interpreter reading stdin, and xargs.
+	mentions bool
+	// pathMentions: a protected path appears where it can become an operand:
+	// an unquoted or single-token word, an assignment value, a command
+	// substitution or a redirect. A variable operand is suspect only then,
+	// so prose in a quoted --body or --description does not block the line
+	// (arc-6q7).
+	pathMentions bool
 }
 
 // shellWritesProtected reports whether a shell command line, run in the
@@ -106,7 +115,9 @@ func repoRoot(cwd string) string {
 }
 
 func (c *shellChecker) line(cmd string) bool {
-	for _, sc := range parseShell(cmd) {
+	cmds := parseShell(cmd)
+	c.pathMentions = c.pathMentions || pathMentionsIn(cmds)
+	for _, sc := range cmds {
 		if c.command(sc) {
 			return true
 		}
@@ -123,7 +134,7 @@ func (c *shellChecker) script(src string) bool {
 
 func (c *shellChecker) command(sc shellCmd) bool {
 	for _, r := range sc.redirects {
-		if c.protected(r) || c.mentions && strings.Contains(r, "$") {
+		if c.protected(r) || c.pathMentions && strings.ContainsAny(r, "$`") {
 			return true
 		}
 	}
@@ -139,6 +150,13 @@ func (c *shellChecker) words(words []string) bool {
 	}
 	name, flags, args := lastPathElem(words[0]), words[1:], operands(words[1:])
 	switch name {
+	case "if", "elif", "then", "else", "do", "while", "until", "!":
+		// Compound-command keywords: the command follows them.
+		return c.words(words[1:])
+	case "for", "select", "case", "in", "done", "fi", "esac", "{", "}":
+		// `for NAME in WORDS` lists values, not a command; the closing
+		// keywords take nothing. Their redirects were already checked.
+		return false
 	case "cd", "pushd":
 		c.cd(args)
 		return false
@@ -154,9 +172,13 @@ func (c *shellChecker) words(words []string) bool {
 			return c.unknownWrites(args)
 		}
 		if name == "xargs" && c.mentions {
-			// xargs adds operands read from stdin, which may be a
-			// protected path named elsewhere on the line.
+			// xargs adds operands read from stdin and splits them on
+			// whitespace, so a protected path named anywhere on the line,
+			// even in prose, may become one.
 			inner = append(append([]string{}, inner...), "$stdin")
+			sub := *c
+			sub.pathMentions = true
+			return sub.words(inner)
 		}
 		return c.words(inner)
 	}
@@ -207,7 +229,7 @@ func (c *shellChecker) unknownWrites(args []string) bool {
 		if strings.ContainsAny(a, " \t\n") {
 			continue // quoted text, not a path
 		}
-		if c.protected(a) || c.mentions && strings.Contains(a, "$") {
+		if c.protected(a) || c.pathMentions && strings.ContainsAny(a, "$`") {
 			return true
 		}
 	}
@@ -219,15 +241,15 @@ func (c *shellChecker) unknownWrites(args []string) bool {
 func (c *shellChecker) knownWriter(name string, flags, args []string) (handled, writes bool) {
 	switch {
 	case mutateAnyArg[name]:
-		return true, c.anyProtected(args) || c.mentions && anyVariable(args)
+		return true, c.anyProtected(args) || c.pathMentions && anyVariable(args)
 	case mutateLastArg[name]:
-		return true, c.lastArgProtected(args) || c.mentions && len(args) > 0 && anyVariable(args[len(args)-1:])
+		return true, c.lastArgProtected(args) || c.pathMentions && len(args) > 0 && anyVariable(args[len(args)-1:])
 	case name == "sed":
 		in := hasInPlace(flags)
-		return in, in && (c.anyProtected(args) || c.mentions && anyVariable(args))
+		return in, in && (c.anyProtected(args) || c.pathMentions && anyVariable(args))
 	case (inlineScript[name] || name == "perl") && hasInline(flags):
 		return true, inlineMentionsProtected(flags) ||
-			hasInPlace(flags) && (c.anyProtected(args) || c.mentions && anyVariable(args))
+			hasInPlace(flags) && (c.anyProtected(args) || c.pathMentions && anyVariable(args))
 	case subShell[name] && hasInline(flags):
 		return true, c.subShellWrites(flags)
 	case inlineScript[name] || subShell[name] || name == "perl":
@@ -258,7 +280,7 @@ func hasInline(flags []string) bool {
 // substitution; callers only ask when the line names a protected path.
 func anyVariable(args []string) bool {
 	for _, a := range args {
-		if strings.Contains(a, "$") {
+		if strings.ContainsAny(a, "$`") {
 			return true
 		}
 	}
@@ -352,7 +374,7 @@ func (c *shellChecker) subShellWrites(flags []string) bool {
 
 func (c *shellChecker) ddWrites(flags []string) bool {
 	for _, w := range flags {
-		if v, ok := strings.CutPrefix(w, "of="); ok && (c.protected(v) || c.mentions && strings.Contains(v, "$")) {
+		if v, ok := strings.CutPrefix(w, "of="); ok && (c.protected(v) || c.pathMentions && strings.ContainsAny(v, "$`")) {
 			return true
 		}
 	}
@@ -376,7 +398,7 @@ func (c *shellChecker) gitWrites(words []string) bool {
 			switch w {
 			case "checkout", "restore", "rm", "mv", "update-index":
 				rest := operands(words[i+1:])
-				return g.anyProtected(rest) || g.mentions && anyVariable(rest)
+				return g.anyProtected(rest) || g.pathMentions && anyVariable(rest)
 			}
 			return false
 		}
@@ -485,6 +507,27 @@ func normalizeShellPath(a string) string {
 		}
 	}
 	return ""
+}
+
+// pathMentionsIn reports whether a protected path appears in the parsed
+// commands where it could become an operand: a redirect, an assignment
+// value, a word holding a command substitution or variable, or a word with
+// no whitespace. A quoted word with whitespace is prose, and here-document
+// bodies read as data never become words.
+func pathMentionsIn(cmds []shellCmd) bool {
+	for _, sc := range cmds {
+		for _, r := range sc.redirects {
+			if mentionsProtected(r) {
+				return true
+			}
+		}
+		for _, w := range sc.words {
+			if (isAssignment(w) || strings.ContainsAny(w, "$`") || !strings.ContainsAny(w, " \t\n")) && mentionsProtected(w) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func mentionsProtected(text string) bool {

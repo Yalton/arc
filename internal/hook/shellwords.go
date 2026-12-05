@@ -111,9 +111,19 @@ func (s *shellScanner) scan() {
 			s.endWord()
 			s.i++
 		case c == '$' && s.peek(1) == '(':
-			s.endCmd()
-			s.i += 2
-		case strings.IndexByte(";&|(){}`", c) >= 0:
+			// An unquoted substitution's output is split into operands of
+			// this command, so its text stays in the word: a protected path
+			// named inside it is a path, not prose.
+			inner := s.until(s.i+2, ')')
+			s.nested = append(s.nested, inner)
+			s.word.WriteString("$(" + inner + ")")
+			s.inWord = true
+		case c == '`':
+			inner := s.until(s.i+1, '`')
+			s.nested = append(s.nested, inner)
+			s.word.WriteString("`" + inner + "`")
+			s.inWord = true
+		case strings.IndexByte(";&|(){}", c) >= 0:
 			s.endCmd()
 			s.i++
 		case c == '<':
@@ -162,9 +172,13 @@ func (s *shellScanner) double() {
 			s.word.WriteByte(s.src[s.i+1])
 			s.i += 2
 		case c == '$' && s.peek(1) == '(':
+			// A quoted substitution is one operand made from its output; the
+			// placeholder marks the word as expanded without copying prose.
 			s.nested = append(s.nested, s.until(s.i+2, ')'))
+			s.word.WriteString("$()")
 		case c == '`':
 			s.nested = append(s.nested, s.until(s.i+1, '`'))
+			s.word.WriteString("$()")
 		default:
 			s.word.WriteByte(c)
 			s.i++
