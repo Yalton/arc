@@ -1,0 +1,5 @@
+[tool.poetry]
+name = "svc"
+packages = [
+    { include = "svcpkg", from = "code" },
+]

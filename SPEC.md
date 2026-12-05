@@ -840,6 +840,15 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
 
 - Builds the concept-level dependency graph from `.arch/registry.yaml`,
   `internal/imports` (Go, Python, TS/JS, C#, GDScript), and `internal/symbols`.
+  Python absolute imports resolve against the repository root, `src/`, the
+  roots declared in `pyproject.toml` (`[tool.setuptools] package-dir`,
+  `[tool.setuptools.packages.find] where`, `[tool.poetry] packages` `from`,
+  `[tool.pytest.ini_options] pythonpath`) and `setup.cfg` (`package_dir`,
+  `[options.packages.find] where`; each applies under its config's directory),
+  then the importing file's ancestor directories that are not packages
+  themselves (sys.path of a script run from there), accepted only when the
+  top-level name is a package (`__init__.py`) or `.py` module directly under
+  that directory. Anything else stays external.
 - Runs four deterministic graph audits and computes a 0–100 health score:
   - `AUDIT-CYCLES` (error): strongly connected components with >= 2 concepts.
   - `AUDIT-LAYERS` (error): edges violating `boundaries` (`from` -> `deny`).

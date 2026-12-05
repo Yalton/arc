@@ -55,6 +55,7 @@ func ImportsWith(root string, files []string, read ReadFunc) (map[string][]Impor
 		gdRoot    string
 		gdIndexed bool
 		jsIdx     *jsIndex
+		pyIdx     *pyIndex
 	)
 	for _, f := range files {
 		ext := strings.ToLower(path.Ext(f))
@@ -64,7 +65,12 @@ func ImportsWith(root string, files []string, read ReadFunc) (map[string][]Impor
 			goFiles = append(goFiles, f)
 			continue
 		case ".py":
-			parse = pythonImports
+			if pyIdx == nil {
+				pyIdx = newPyIndex(root)
+			}
+			parse = func(r, file string, data []byte) []Import {
+				return pythonImports(r, file, data, pyIdx)
+			}
 		case ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts":
 			if jsIdx == nil {
 				jsIdx = newJSIndex(root)
