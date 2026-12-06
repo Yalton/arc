@@ -125,6 +125,9 @@ func checkStructure(ctx *Context) ([]Finding, error) {
 			}
 		}
 	}
+	if ctx.All && !ctx.rawFindings {
+		out = applyFileCountBaseline(ctx, out, func(fb FileBaseline) int { return fb.Structure })
+	}
 	return out, nil
 }
 

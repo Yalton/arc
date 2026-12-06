@@ -2,6 +2,7 @@ package initcmd
 
 import (
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -53,8 +54,8 @@ func TestCIWorkflowGolden(t *testing.T) {
 			if err := yaml.Unmarshal(got, &parsed); err != nil || parsed["jobs"] == nil {
 				t.Fatalf("workflow is not valid YAML: %v", err)
 			}
-			if !anyContains(res.Notices, "guess") || anyContains(res.Notices, "latest") {
-				t.Errorf("notices = %v", res.Notices)
+			if len(res.Notices) != 0 {
+				t.Errorf("notices = %v, want none", res.Notices)
 			}
 		})
 	}
@@ -128,23 +129,6 @@ func TestCIRefusesForeignFile(t *testing.T) {
 	}
 }
 
-func TestCIUsesOriginHEAD(t *testing.T) {
-	root := newRepo(t, "main.go")
-	git(t, root, "update-ref", "refs/remotes/origin/trunk", "HEAD")
-	git(t, root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
-	res, err := Run(root, Options{CI: "github"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, _ := os.ReadFile(filepath.Join(root, ".github", "workflows", "arc.yml"))
-	if !strings.Contains(string(data), `branches: ["trunk"]`) {
-		t.Fatalf("workflow does not target trunk:\n%s", data)
-	}
-	if anyContains(res.Notices, "guess") {
-		t.Fatalf("unexpected guess notice: %v", res.Notices)
-	}
-}
-
 func TestCIRejectsUnknownProviderBeforeWriting(t *testing.T) {
 	root := newRepo(t, "main.go")
 	if _, err := Run(root, Options{CI: "gitlab"}); err == nil || !strings.Contains(err.Error(), "github or gitea") {
@@ -174,12 +158,13 @@ func anyContains(list []string, sub string) bool {
 }
 
 // TestCIWorkflowApproval pins how the arch-approved label reaches arc gate:
-// label events rerun the workflow, and ARC_APPROVED comes from the label
-// through env on the pull request step only.
+// label events rerun the workflow, push does not trigger it, and ARC_APPROVED
+// comes from the label through env on the pull request step.
 func TestCIWorkflowApproval(t *testing.T) {
 	for provider := range ciPaths {
 		var wf struct {
 			On struct {
+				Push        any `yaml:"push"`
 				PullRequest struct {
 					Types []string `yaml:"types"`
 				} `yaml:"pull_request"`
@@ -191,9 +176,12 @@ func TestCIWorkflowApproval(t *testing.T) {
 				} `yaml:"steps"`
 			} `yaml:"jobs"`
 		}
-		text := strings.Replace(ciWorkflow, "%[2]q", `"main"`, 1)
+		text := fmt.Sprintf(ciWorkflow, provider, ciModule, "v1.2.3")
 		if err := yaml.Unmarshal([]byte(text), &wf); err != nil {
 			t.Fatalf("%s: %v", provider, err)
+		}
+		if wf.On.Push != nil {
+			t.Errorf("%s: workflow must not trigger on push: %v", provider, wf.On.Push)
 		}
 		if want := []string{"opened", "synchronize", "reopened", "labeled", "unlabeled"}; !reflect.DeepEqual(wf.On.PullRequest.Types, want) {
 			t.Errorf("%s: pull_request types = %v, want %v", provider, wf.On.PullRequest.Types, want)

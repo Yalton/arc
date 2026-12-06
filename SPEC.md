@@ -330,10 +330,9 @@ without arc's marker is left alone with a notice instead of failing init.
 `.gitea/workflows` and `.github/workflows` (Forgejo, and Gitea for the last
 two, runs only the first that exists), else `.gitea/workflows/arc.yml`. An
 arc-managed `gitea` workflow left in a directory the host now skips is
-removed: `arc gate --base
+removed. The workflow runs `arc gate --base
 origin/<target>` on pull requests (with `ARC_APPROVED` from the
-`arch-approved` label, rerun on label changes; see `approval`) and `arc gate
---all` on pushes to the default branch (`origin/HEAD`, else `main`), checking out with full history.
+`arch-approved` label, rerun on label changes; see `approval`), checking out with full history.
 The workflow installs arc with `actions/setup-go` and `go install
 github.com/Yalton/arc/cmd/arc@<version>`, pinned to the version of the arc
 that wrote it; when that arc is not a release build (`dev`, a
@@ -636,21 +635,21 @@ to check that the check is configured right.
 ### `arc baseline --builtin [--only <checks>]`
 
 Records the legacy findings of the built-in `size`, `standards`,
-`boundaries` and `analyzers` checks over the whole tree in `.arch/baseline.json`, so a
+`boundaries`, `structure` and `analyzers` checks over the whole tree in `.arch/baseline.json`, so a
 repository enrolled with old debt can run `gate --all` on its default branch
 and fail only what gets worse (arc-0d9). Per file it stores the line count
-and longest function when over the limits, and the numbers of `standards`
-and `boundaries` errors; per analyzer finding of error or warning severity, its key (analyzer,
+and longest function when over the limits, and the numbers of `standards`,
+`boundaries` and `structure` errors; per analyzer finding of error or warning severity, its key (analyzer,
 code, component, path and message with numbers removed) and metric.
 Component entries already in the file are kept.
 `--only <checks>` (comma-separated or repeated; `size`, `standards`,
-`boundaries`, `analyzers`) records just those checks and keeps the entries
+`boundaries`, `structure`, `analyzers`) records just those checks and keeps the entries
 of the others as they are, so a repository records only the checks its CI
 runs (arc-742). An unknown id is a usage error.
 
 Under `gate --all`, a baselined file passes while it stays at or below its
 line and function ceilings (a metric not recorded is held to the clean
-limit); its `standards` and `boundaries` errors are reported as info while
+limit); its `standards`, `boundaries` and `structure` errors are reported as info while
 each check's count stays at or below the recorded one, and all of them fail once it is exceeded,
 since `--all` cannot tell which is new. Each recorded analyzer entry turns
 one finding with the same key and a metric no higher into info. Diff-scoped
