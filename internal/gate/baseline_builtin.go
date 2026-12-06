@@ -23,12 +23,12 @@ type BuiltinBaselineResult struct {
 }
 
 // BuiltinBaselineChecks are the checks arc baseline --builtin records.
-var BuiltinBaselineChecks = []string{"size", "standards", "boundaries", "analyzers"}
+var BuiltinBaselineChecks = []string{"size", "standards", "boundaries", "structure", "analyzers"}
 
 // RecordBuiltinBaseline records the whole tree's legacy findings of the
-// size, standards, boundaries and analyzers checks in .arch/baseline.json:
+// size, standards, boundaries, structure and analyzers checks in .arch/baseline.json:
 // per file, the line count and longest function when over the limits and the
-// numbers of standards and boundaries errors; per analyzer finding (error or
+// numbers of standards, boundaries and structure errors; per analyzer finding (error or
 // warning), its key and metric. gate --all then reports those as info and
 // fails only what grows past them. only, when not empty, limits recording to
 // those checks; entries of the others are kept as they are. Entries that
@@ -68,6 +68,9 @@ func RecordBuiltinBaseline(ctx *Context, only []string) (*BuiltinBaselineResult,
 		if !records("boundaries") {
 			fb.Boundaries = o.Boundaries
 		}
+		if !records("structure") {
+			fb.Structure = o.Structure
+		}
 		fb.FanOut = o.FanOut // not recorded by --builtin; kept as is
 		if fb != (FileBaseline{}) {
 			next.Files[p] = fb
@@ -103,6 +106,11 @@ func RecordBuiltinBaseline(ctx *Context, only []string) (*BuiltinBaselineResult,
 	}
 	if records("boundaries") {
 		if err := count(checkBoundaries, func(fb *FileBaseline) *int { return &fb.Boundaries }); err != nil {
+			return nil, err
+		}
+	}
+	if records("structure") {
+		if err := count(checkStructure, func(fb *FileBaseline) *int { return &fb.Structure }); err != nil {
 			return nil, err
 		}
 	}
@@ -199,6 +207,7 @@ func compareBaselines(old, next Baseline) (raised, lowered []string) {
 		metric("max function lines", o.MaxFuncLines, n.MaxFuncLines, p)
 		metric("standards errors", o.Violations, n.Violations, p)
 		metric("boundaries errors", o.Boundaries, n.Boundaries, p)
+		metric("structure errors", o.Structure, n.Structure, p)
 	}
 	oldPool := newMetricPool(old.Analyzers)
 	for _, a := range next.Analyzers {
@@ -222,7 +231,7 @@ func isError(f Finding) bool {
 }
 
 // applyFileCountBaseline turns a baselined file's errors of one check
-// (standards or boundaries; recorded picks the count) into info while the
+// (standards, boundaries or structure; recorded picks the count) into info while the
 // file has no more of them than its recorded count; a file over its count
 // keeps them all as errors, since --all cannot tell which line is new.
 func applyFileCountBaseline(ctx *Context, fs []Finding, recorded func(FileBaseline) int) []Finding {

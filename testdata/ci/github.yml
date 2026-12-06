@@ -5,8 +5,6 @@
 # upgrading arc to move the pin.
 name: arc
 on:
-  push:
-    branches: ["main"]
   pull_request:
     # labeled/unlabeled rerun the gate when a maintainer adds or removes
     # arch-approved, which approves structural registry changes.
@@ -26,11 +24,7 @@ jobs:
       - name: Install arc
         run: go install github.com/Yalton/arc/cmd/arc@v1.2.3
       - name: arc gate (pull request)
-        if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
           ARC_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'arch-approved') && '1' || '0' }}
         run: arc gate --base "origin/$BASE_REF"
-      - name: arc gate (whole tree)
-        if: github.event_name != 'pull_request'
-        run: arc gate --all

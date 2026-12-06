@@ -190,3 +190,41 @@ func TestBuiltinBaselineOnly(t *testing.T) {
 		t.Fatalf("unknown check: %v", err)
 	}
 }
+
+// Legacy structure errors (unregistered env vars or CREATE TABLE) are recorded
+// per file; a new one in the same file fails --all again, and --only preserves
+// structure counts (arc-05g).
+func TestBuiltinBaselineStructure(t *testing.T) {
+	r := newRepo(t, legacyRegistry)
+	r.write("app/cfg.py", "import os\nA = os.getenv('LEGACY_ONE')\n")
+	r.commitAll("legacy structure")
+	if got := failing(r.gate("all", "structure")); !strings.Contains(got, `env var "LEGACY_ONE" is not registered`) {
+		t.Fatalf("fixture: want a structure error, got:\n%s", got)
+	}
+	r.approved = true
+	if res := r.recordBuiltin(); !res.Written || res.Files != 1 {
+		t.Fatalf("record: %+v", res)
+	}
+	r.approved = false
+	if got := failing(r.gate("all", "structure")); got != "" {
+		t.Fatalf("baselined structure error still fails --all:\n%s", got)
+	}
+	// Recording --only size preserves the recorded structure count.
+	r.write("app/big.py", lines(8, "x = 1"))
+	r.approved = true
+	if res := r.recordBuiltin("size"); !res.Written {
+		t.Fatalf("--only size: %+v", res)
+	}
+	r.approved = false
+	if base, _ := LoadBaseline(r.root); base.Files["app/cfg.py"].Structure != 1 {
+		t.Fatalf("--only size dropped structure count: %+v", base.Files)
+	}
+	// Adding a second unregistered structure item fails --all again.
+	r.write("app/cfg.py", "import os\nA = os.getenv('LEGACY_ONE')\nSQL = 'CREATE TABLE legacy_tbl (id int)'\n")
+	if got := failing(r.gate("all", "structure")); strings.Count(got, "app/cfg.py:") != 2 {
+		t.Fatalf("a second structure error must fail --all, got:\n%s", got)
+	}
+	if res := r.recordBuiltin(); res.Written || len(res.Raised) != 1 || !strings.Contains(res.Raised[0], "structure errors 2 (was 1)") {
+		t.Fatalf("raising needs approval: %+v", res)
+	}
+}

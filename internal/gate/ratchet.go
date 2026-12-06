@@ -19,6 +19,7 @@ type FileBaseline struct {
 	FanOut       int `json:"fan_out,omitempty"`
 	Violations   int `json:"violations,omitempty"` // standards errors
 	Boundaries   int `json:"boundaries,omitempty"` // boundaries errors
+	Structure    int `json:"structure,omitempty"`  // structure errors
 }
 
 // ComponentBaseline records the frozen ceiling for a legacy component.
