@@ -131,6 +131,7 @@ var Checks = []Check{
 	{"flags", checkFlags},
 	{"removals", checkRemovals},
 	{"size", checkSize},
+	{"baseline", checkBaselineStale},
 	{"modules", checkModules},
 	{"tile", checkTile},
 	{"standards", checkStandards},

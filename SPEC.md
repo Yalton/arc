@@ -475,6 +475,7 @@ unchanged.
 | `reasons` | the change adds a non-draft concept (or turns a draft into one) without a `reason`; skipped when the comparison point has no registry (adoption); with `--all`, every non-draft concept needs one |
 | `approval` | `--base` only: the registry change is structural (below) and the pull request lacks the `arch-approved` label |
 | `drafts` | warning only: draft concepts exist |
+| `baseline` | never fails: an info line when `.arch/baseline.json` has file entries for paths the repository no longer has, naming `arc baseline --builtin` to drop them without approval (arc-u6e) |
 
 Import resolution (`internal/imports`, shared by `boundaries` and the audit
 graph) resolves a TS/JS bare specifier, after relative ones, in this order:
@@ -676,11 +677,14 @@ into info by a recorded entry that covers it, so an owner-approved baseline
 unblocks a local commit (arc-im0); per-file analyzers and the other checks
 are not excused this way.
 
-Adding or raising an entry needs `ARC_APPROVED=1`; without it nothing is
-written, the entries are listed and the command exits 1. Lowering a ceiling
-or dropping a fixed entry never needs approval, so rerunning the command
-after paying down debt tightens the baseline. An unchanged tree leaves the
-file untouched.
+Adding or raising an entry needs `ARC_APPROVED=1`; without it those
+entries are not written, they are listed and the command exits 1. Lowering a
+ceiling or dropping a fixed entry (including entries for files that no
+longer exist) never needs approval, so rerunning the command after paying
+down debt tightens the baseline; without approval it still writes the
+lowered and dropped entries while additions wait, says so, and reports
+`pending_approval` in `--json` (arc-u6e). An unchanged tree leaves the file
+untouched.
 
 ### `arc render`
 

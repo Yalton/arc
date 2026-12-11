@@ -19,3 +19,6 @@ belongs to one concept, and each concept lists its rules, tables and env vars.
   entry.
 - After editing the registry: `arc render`, then `arc validate`.
 - `arc gate --staged` runs the pre-commit checks locally.
+- `arc baseline --builtin` drops baseline entries for deleted files and
+  lowers entries for fixed debt without approval. Do not edit the baseline
+  file by hand; adding or raising entries needs the owner's approval.
