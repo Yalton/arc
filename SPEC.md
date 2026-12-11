@@ -600,7 +600,10 @@ the gate also runs them on that commit and drops each finding it already
 had at the same or a higher metric, so deleting code from a module that is
 already a hub passes. A finding that remains is new or worse because of the
 change and is reported even when the component it names is not in the
-change set, so adding an importer to a hub fails (arc-8oq). `placement`, `structure` and
+change set, so adding an importer to a hub fails (arc-8oq). `dead-code` is
+compared by presence, not size: a component already dead on the comparison
+commit stays excused however many files the change adds to it, while one
+that becomes dead in the change fails (arc-dtb). `placement`, `structure` and
 `size` skip files under module paths, including a staged gitlink. `arc gate
 --all` judges the whole tree (used by `audit`).
 
