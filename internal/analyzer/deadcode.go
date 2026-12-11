@@ -41,11 +41,14 @@ func (deadCodeAnalyzer) Run(in Input) ([]Finding, error) {
 		if !hasSource(g.CompFiles[c.ID]) || g.FanIn[c.ID] > 0 || g.FanOut[c.ID] > 0 || runtime[c.ID] || c.Kind != "" || isEntryPointConcept(c.ID) {
 			continue
 		}
+		// Metric is constant: a dead component is judged by presence, so
+		// adding files to one already dead at the base is not a new or
+		// worse finding (arc-dtb). The file count stays in the message.
 		out = append(out, Finding{
 			Code:      "AUDIT-DEAD",
 			Component: c.ID,
 			Path:      c.ID,
-			Metric:    float64(len(g.CompFiles[c.ID])),
+			Metric:    1,
 			Message:   fmt.Sprintf("unreferenced component %q (%d files) has 0 inbound and 0 outbound concept imports", c.ID, len(g.CompFiles[c.ID])),
 		})
 	}
