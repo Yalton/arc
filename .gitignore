@@ -11,3 +11,6 @@
 .claude/
 .codex/
 .cursor/
+
+# Deploy values on ancillabox (/opt/arc/.env); never committed.
+.env

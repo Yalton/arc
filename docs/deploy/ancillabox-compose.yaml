@@ -1,0 +1,35 @@
+# arc governance daemon on ancillabox, compose project "arc". Jenkins
+# stack-deploy runs `docker compose up -d --build --remove-orphans` in the
+# /opt/arc checkout on every push to main (.deploy.json). That checkout's .env
+# (gitignored, kept by Jenkins as a config file) sets
+# COMPOSE_FILE=docs/deploy/ancillabox-compose.yaml and holds the values below.
+#
+# Moved out of Ancilla-Suite deploy/ancillabox/compose.yaml (Ancilla-Suite-54ftq.2)
+# unchanged, except that the data volume is the suite's existing
+# ancilla_arc-data, declared external so this project neither creates nor
+# removes it.
+#
+# Map viewer, per-repo Rules & Violations UI (/) and the HMAC-signed policy
+# server on LAN :8910. Admin (ARC_ADMIN_TOKEN) and agent (ARC_AGENT_TOKEN)
+# authorization are split.
+name: arc
+
+services:
+  arc:
+    build: ../..
+    image: arc:latest
+    restart: unless-stopped
+    ports: ["8910:8910"]
+    environment:
+      ARC_ADMIN_TOKEN: ${ARC_ADMIN_TOKEN:-}
+      ARC_AGENT_TOKEN: ${ARC_AGENT_TOKEN:-}
+      ARC_SIGNING_SECRET: ${ARC_SIGNING_SECRET:-}
+    volumes:
+      - arc-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8910/healthz"]
+      interval: 10s
+      retries: 6
+
+volumes:
+  arc-data: {external: true, name: ancilla_arc-data}
