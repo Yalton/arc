@@ -97,6 +97,10 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 			sev = Info
 		}
 		msg := f.Code + ": " + f.Message
+		if sev == Error && f.Code == "AUDIT-DEAD" && newInCommit(ctx, f.Component) {
+			sev = Warning
+			msg += " (new in this commit, so a warning here; the pull-request gate blocks it if nothing uses it by then)"
+		}
 		if accepted[i] {
 			sev, msg = Info, "baselined: "+msg
 		}
@@ -239,4 +243,30 @@ func baseInput(ctx *Context) analyzer.Input {
 			}
 		},
 	}
+}
+
+// newInCommit reports whether the pre-commit gate is judging a commit that
+// adds every file component owns: a component that new may not have its
+// first importer yet, so AUDIT-DEAD warns instead of blocking (arc-m97).
+// The pull-request gate (--base) and --all judge it as usual.
+func newInCommit(ctx *Context, component string) bool {
+	if !ctx.Staged || ctx.Base || ctx.All || component == "" {
+		return false
+	}
+	added := map[string]bool{}
+	for _, fc := range ctx.Changes.Files {
+		if fc.Status == gitx.Added {
+			added[fc.Path] = true
+		}
+	}
+	owned := 0
+	for _, f := range ctx.Files {
+		if c := ctx.Reg.Owner(f); c != nil && c.ID == component {
+			if !added[f] {
+				return false
+			}
+			owned++
+		}
+	}
+	return owned > 0
 }
