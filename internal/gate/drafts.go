@@ -1,13 +1,49 @@
 package gate
 
-import "strings"
+import (
+	"strings"
 
-// checkDrafts warns while concepts proposed by 'arc init --scan' remain drafts.
+	"github.com/Yalton/arc/internal/registry"
+)
+
+// checkDrafts warns about concepts proposed by 'arc init --scan' that are
+// still drafts. In diff modes it warns only when the change touches the
+// registry or a file a draft owns, so the warning does not repeat on every
+// unrelated commit (arc-fkf); --all lists every draft.
 func checkDrafts(ctx *Context) ([]Finding, error) {
-	var ids []string
+	drafts := map[string]bool{}
 	for _, c := range ctx.Reg.Concepts {
 		if c.Draft {
-			ids = append(ids, c.ID)
+			drafts[c.ID] = true
+		}
+	}
+	if len(drafts) == 0 {
+		return nil, nil
+	}
+	var ids []string
+	if ctx.All {
+		for _, c := range ctx.Reg.Concepts {
+			if c.Draft {
+				ids = append(ids, c.ID)
+			}
+		}
+	} else {
+		touched := map[string]bool{}
+		for _, fc := range ctx.Changes.Files {
+			if fc.Path == registry.Path {
+				for id := range drafts {
+					touched[id] = true
+				}
+				continue
+			}
+			if c := ctx.Reg.Owner(fc.Path); c != nil && drafts[c.ID] {
+				touched[c.ID] = true
+			}
+		}
+		for _, c := range ctx.Reg.Concepts {
+			if touched[c.ID] {
+				ids = append(ids, c.ID)
+			}
 		}
 	}
 	if len(ids) == 0 {
@@ -17,6 +53,6 @@ func checkDrafts(ctx *Context) ([]Finding, error) {
 		Severity: Warning,
 		Entry:    "concepts",
 		Message: "draft concepts: " + strings.Join(ids, ", ") +
-			". Refine summary, rules and paths, then remove 'draft: true'.",
+			". Finish each with 'arc concept promote <id> --summary ... --reason ...'.",
 	}}, nil
 }

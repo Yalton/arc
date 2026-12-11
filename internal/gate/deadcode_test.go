@@ -96,3 +96,44 @@ concepts:
 		t.Errorf("library component nothing imports should still be dead, got:\n%s", got)
 	}
 }
+
+// TestNewComponentDeadWarnsInCommit guards arc-m97: a component whose files
+// are all added in the commit gets an AUDIT-DEAD warning from the
+// pre-commit gate, and the pull-request gate still blocks it.
+func TestNewComponentDeadWarnsInCommit(t *testing.T) {
+	r := deadRepo(t)
+	reg := `version: 1
+system: {name: demo, summary: Demo.}
+ignore: [".arch/**", "go.mod", "ARCHITECTURE.md"]
+concepts:
+  - {id: lone, name: Lone, summary: Lone., paths: ["lone/**"]}
+  - {id: store, name: Store, summary: Store., paths: ["store/**"]}
+  - {id: web, name: Web, summary: Web., paths: ["web/**"]}
+  - {id: fresh, name: Fresh, summary: Fresh., reason: New., paths: ["fresh/**"]}
+`
+	r.write(".arch/registry.yaml", reg)
+	r.write("fresh/fresh.go", "package fresh\n\nfunc F() int { return 1 }\n")
+	r.render()
+	r.git("add", "-A")
+	var sev []string
+	for _, f := range r.gate("staged").Findings {
+		if strings.Contains(f.Message, "AUDIT-DEAD") && strings.Contains(f.Message, `"fresh"`) {
+			sev = append(sev, string(f.Severity))
+		}
+	}
+	if strings.Join(sev, ",") != string(Warning) {
+		t.Fatalf("staged: fresh AUDIT-DEAD severities = %v, want one warning", sev)
+	}
+	r.commitAll("add fresh")
+	sev = nil
+	for _, f := range r.gate("main~1").Findings {
+		if strings.Contains(f.Message, "AUDIT-DEAD") && strings.Contains(f.Message, `"fresh"`) {
+			sev = append(sev, string(f.Severity))
+		}
+	}
+	if strings.Join(sev, ",") != string(Error) {
+		t.Fatalf("--base: fresh AUDIT-DEAD severities = %v, want one error", sev)
+	}
+	// A dead component that already had committed files still blocks
+	// when newly dead (TestNewlyDeadFails covers web/store).
+}

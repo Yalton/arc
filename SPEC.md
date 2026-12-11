@@ -501,7 +501,7 @@ unchanged.
 | `checks.*` | an external command reports a finding not in its baseline (compared as a multiset: a finding fails when its normalized form occurs more times than in the baseline); for the duplicate-code ids `dupl` and `jscpd` the message is `duplicates existing code: <line>; extend or reuse the existing code instead of copying` |
 | `reasons` | the change adds a non-draft concept (or turns a draft into one) without a `reason`; skipped when the comparison point has no registry (adoption); with `--all`, every non-draft concept needs one |
 | `approval` | `--base` only: the registry change is structural (below) and the pull request lacks the `arch-approved` label |
-| `drafts` | warning only: draft concepts exist |
+| `drafts` | warning only: draft concepts exist; in diff modes only when the change touches the registry or a draft's files (arc-fkf); `--all` lists every draft |
 | `baseline` | never fails: an info line when `.arch/baseline.json` has file entries for paths the repository no longer has, naming `arc baseline --builtin` to drop them without approval (arc-u6e) |
 
 Import resolution (`internal/imports`, shared by `boundaries` and the audit
@@ -641,7 +641,13 @@ change and is reported even when the component it names is not in the
 change set, so adding an importer to a hub fails (arc-8oq). `dead-code` is
 compared by presence, not size: a component already dead on the comparison
 commit stays excused however many files the change adds to it, while one
-that becomes dead in the change fails (arc-dtb). `cycles` is also compared by
+that becomes dead in the change fails (arc-dtb). In the pre-commit gate
+(`--staged`), a component whose files are all added in the commit is only
+warned about: it may not have its first importer yet. The pull-request gate
+(`--base`) and `--all` still block it, so it must be used, or given a
+`kind`, by merge time (arc-m97). Without a pull-request gate a new
+component left unused is not blocked later either, since it is then
+already dead on the comparison commit. `cycles` is also compared by
 membership: a cycle whose components all sat in one cycle on the
 comparison commit is a shrunk or split cycle and passes, even when its
 attributed component changed; a cycle that gains a component fails
@@ -752,6 +758,15 @@ an empty or flow-style `concepts` list is rewritten as a block. The result
 is validated like `arc module set`: on any problem the previous file is
 restored, the problems are printed and the command exits 1; an id already
 in the list exits 2. On success it renders.
+
+### `arc concept promote <id> --summary S --reason R [--name N] [--kind K] [--rule R...]`
+
+Finishes a draft concept that `arc init --scan` proposed (arc-fkf): sets
+the given fields (rules replace the draft's), removes `draft: true`,
+validates and renders like `arc concept add`. Other entries and comments
+are kept. An unknown id or a concept that is not a draft exits 2. Promoting
+a draft is a structural change, so on a pull request it needs the
+`arch-approved` label like any other (see `approval`).
 
 ### `arc module set|rm|list`
 

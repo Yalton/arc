@@ -48,3 +48,22 @@ func TestConceptAdd(t *testing.T) {
 		}
 	}
 }
+
+// TestConceptPromote guards arc-fkf through the CLI.
+func TestConceptPromote(t *testing.T) {
+	reg := strings.Replace(moduleRegistry, "    paths: [\"src/**\"]\n", "    paths: [\"src/**\"]\n    draft: true\n", 1)
+	moduleRepo(t, reg, "src/main.go")
+	if code, out, errOut := runArc("concept", "promote", "game", "--summary", "The game loop.", "--reason", "Core of the product"); code != exitOK || !strings.Contains(out, "no longer a draft") {
+		t.Fatalf("promote: %d %q %q", code, out, errOut)
+	}
+	data, _ := os.ReadFile(".arch/registry.yaml")
+	if strings.Contains(string(data), "draft: true") || !strings.Contains(string(data), "reason: Core of the product") || !strings.Contains(string(data), "# keep files short") {
+		t.Errorf("registry:\n%s", data)
+	}
+	if code, _, errOut := runArc("concept", "promote", "game", "--summary", "x", "--reason", "y"); code != exitUsage || !strings.Contains(errOut, "not a draft") {
+		t.Errorf("again: %d %q", code, errOut)
+	}
+	if code, _, _ := runArc("concept", "promote", "game", "--summary", "x"); code != exitUsage {
+		t.Errorf("missing reason: %d", code)
+	}
+}

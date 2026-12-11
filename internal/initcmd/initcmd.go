@@ -137,7 +137,7 @@ func ensureRegistry(root string, opts Options, res *Result) (*registry.Registry,
 		}
 		var rootFiles int
 		concepts, rootFiles = scan(files, registry.DefaultIgnore, scriptDetector(root))
-		res.notice("--scan proposed %d draft concept(s); refine them, then remove draft: true", len(concepts))
+		res.notice("--scan proposed %d draft concept(s); finish each with 'arc concept promote <id> --summary ... --reason ...'", len(concepts))
 		if rootFiles > 0 {
 			res.notice("--scan left %d root-level file(s) unowned", rootFiles)
 		}

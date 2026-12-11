@@ -121,3 +121,80 @@ func conceptNode(c Concept) *yaml.Node {
 	list("rules", c.Rules)
 	return n
 }
+
+// PromoteConcept returns registry YAML data with the draft concept id
+// finished (arc-fkf): non-empty fields of c (name, summary, reason, kind,
+// rules) replace the entry's, and draft: true is removed. Other entries
+// keep their content and comments. An unknown id or a concept that is not a
+// draft is an error.
+func PromoteConcept(data []byte, id string, c Concept) ([]byte, error) {
+	var ferr error
+	out, err := editList(data, "concepts", false, func(seq *yaml.Node) bool {
+		i := moduleIndex(seq, id)
+		if i < 0 {
+			ferr = fmt.Errorf("concept %q not found", id)
+			return false
+		}
+		m := seq.Content[i]
+		if v := mapValue(m, "draft"); v == nil || v.Value != "true" {
+			ferr = fmt.Errorf("concept %q is not a draft", id)
+			return false
+		}
+		set := func(key, v string) {
+			if v != "" {
+				setMapValue(m, key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v})
+			}
+		}
+		set("name", c.Name)
+		set("summary", c.Summary)
+		set("reason", c.Reason)
+		set("kind", c.Kind)
+		if len(c.Rules) > 0 {
+			s := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+			for _, r := range c.Rules {
+				s.Content = append(s.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: r})
+			}
+			setMapValue(m, "rules", s)
+		}
+		deleteMapKey(m, "draft")
+		return true
+	})
+	if ferr != nil {
+		return nil, ferr
+	}
+	if err == nil && bytes.Equal(out, data) {
+		return nil, errors.New("concepts list not found")
+	}
+	return out, err
+}
+
+func mapValue(m *yaml.Node, key string) *yaml.Node {
+	for j := 0; j+1 < len(m.Content); j += 2 {
+		if m.Content[j].Value == key {
+			return m.Content[j+1]
+		}
+	}
+	return nil
+}
+
+// setMapValue replaces key's value in m, keeping its position and line
+// comment, or appends the pair.
+func setMapValue(m *yaml.Node, key string, v *yaml.Node) {
+	for j := 0; j+1 < len(m.Content); j += 2 {
+		if m.Content[j].Value == key {
+			v.LineComment = ""
+			m.Content[j+1] = v
+			return
+		}
+	}
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, v)
+}
+
+func deleteMapKey(m *yaml.Node, key string) {
+	for j := 0; j+1 < len(m.Content); j += 2 {
+		if m.Content[j].Value == key {
+			m.Content = append(m.Content[:j], m.Content[j+2:]...)
+			return
+		}
+	}
+}
