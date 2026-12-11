@@ -969,6 +969,13 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   `metadata { runtime 'yes' }`, next to the import relation between the same
   pair when there is one. Views count runtime links as edges for grouping and
   the readability limits. Without `talks_to` the output is unchanged.
+  The readability analyzer judges each view on the elements it draws:
+  `include a.*` resolves to a's direct children, `a.**` to all its
+  descendants, and `*` in a view scoped `of a` to a and its children, from
+  the model's nesting (including `extend` blocks); only relations with both
+  ends drawn count toward `R-EDGES` and `R-HUB`. An include arc cannot
+  resolve (a relation expression, `*` in an unscoped view, an element the
+  file does not declare) still counts the whole model (arc-5o1).
   With `system.likec4.extends`, the system is emitted as a `container`
   inside `extend <extends> { ... }` and every relation and view refers to it
   by its full id, so the map hangs off its operation-map node. With
