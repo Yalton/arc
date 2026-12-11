@@ -70,7 +70,7 @@ model {
     description 'imports (2)'
   }
   arc.analyzer -[uses]-> arc.registry {
-    description 'imports (2)'
+    description 'imports (3)'
   }
   arc.analyzer -[uses]-> arc.symbols {
     description 'imports (1)'

@@ -77,3 +77,37 @@ func TestHubComparedWithBaseRef(t *testing.T) {
 		t.Errorf("--base main: deleting from an existing hub failed:\n%s", got)
 	}
 }
+
+// TestEntryFanOutPasses guards arc-qvi: an entry point (kind entrypoint)
+// wires the other components together, so its fan-out is not a god-hub; the
+// same wiring in a plain component still is.
+func TestEntryFanOutPasses(t *testing.T) {
+	var reg strings.Builder
+	reg.WriteString("version: 1\nsystem: {name: demo, summary: Demo.}\n")
+	reg.WriteString("ignore: [\"*.md\", \".arch/**\", \"go.mod\"]\nconcepts:\n")
+	reg.WriteString("  - {id: server, name: Server, summary: Server., kind: entrypoint, paths: [\"server/**\"]}\n")
+	reg.WriteString("  - {id: wiring, name: Wiring, summary: Wiring., paths: [\"wiring/**\"]}\n")
+	for i := 1; i <= 5; i++ {
+		fmt.Fprintf(&reg, "  - {id: l%d, name: L%d, summary: L%d., paths: [\"l%d/**\"]}\n", i, i, i, i)
+	}
+	r := newRepo(t, reg.String())
+	r.write("go.mod", "module example.com/m\n\ngo 1.22\n")
+	var imps, calls strings.Builder
+	for i := 1; i <= 5; i++ {
+		r.write(fmt.Sprintf("l%d/l.go", i), fmt.Sprintf("package l%d\n\nfunc F() int { return %d }\n", i, i))
+		fmt.Fprintf(&imps, "\t\"example.com/m/l%d\"\n", i)
+		fmt.Fprintf(&calls, " + l%d.F()", i)
+	}
+	for _, p := range []string{"server", "wiring"} {
+		r.write(p+"/main.go", "package "+p+"\n\nimport (\n"+imps.String()+")\n\nfunc Run() int { return 0"+calls.String()+" }\n")
+	}
+	r.render()
+	r.commitAll("base")
+	got := hubFindings(r.gate("all"))
+	if strings.Contains(got, `"server"`) {
+		t.Errorf("entry point flagged for fan-out:\n%s", got)
+	}
+	if !strings.Contains(got, `"wiring" has fan-out 5`) {
+		t.Errorf("plain component with fan-out 5 should be a god-hub, got:\n%s", got)
+	}
+}
