@@ -204,7 +204,7 @@ func Parse(data []byte) (*Registry, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&r); err != nil {
-		return nil, fmt.Errorf("%s: %w%s", Path, err, misplacedHint(err))
+		return nil, fmt.Errorf("%s: %w%s%s", Path, err, explainParseError(data, err), misplacedHint(err))
 	}
 	return &r, nil
 }

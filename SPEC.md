@@ -160,6 +160,11 @@ checks:                         # external tools, run by gate
 beads: true                     # repo tracks work in beads (snippet bead line)
 ```
 
+A registry that does not parse stops every command with exit 2. The error
+quotes the source line the YAML parser reports and, for the common mistakes
+(an unquoted `: ` in a value, a tab, an unclosed quote or list, a
+misaligned line, a misspelled field), says what usually causes it (arc-x72).
+
 Validation rules (`arc validate`, also run by `gate`):
 
 - ids unique; every `concept` reference resolves;
