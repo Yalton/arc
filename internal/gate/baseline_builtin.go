@@ -20,6 +20,9 @@ type BuiltinBaselineResult struct {
 	Analyzers int      `json:"analyzers"` // accepted analyzer findings
 	Raised    []string `json:"raised,omitempty"`
 	Lowered   []string `json:"lowered,omitempty"`
+	// Pending is set when entries to add or raise await approval; what
+	// lowers or drops entries was still written when Written is set.
+	Pending bool `json:"pending_approval,omitempty"`
 }
 
 // BuiltinBaselineChecks are the checks arc baseline --builtin records.
@@ -33,7 +36,7 @@ var BuiltinBaselineChecks = []string{"size", "standards", "boundaries", "structu
 // fails only what grows past them. only, when not empty, limits recording to
 // those checks; entries of the others are kept as they are. Entries that
 // would be added or raised need ctx.Approved; lowering a ceiling or dropping
-// a fixed entry never does. ctx must be an --all context (Changes from
+// a fixed entry never does, and is written even while additions wait. ctx must be an --all context (Changes from
 // WholeTree).
 func RecordBuiltinBaseline(ctx *Context, only []string) (*BuiltinBaselineResult, error) {
 	want := map[string]bool{}
@@ -137,6 +140,17 @@ func RecordBuiltinBaseline(ctx *Context, only []string) (*BuiltinBaselineResult,
 	res := &BuiltinBaselineResult{Path: BaselineRelPath, Files: len(next.Files), Analyzers: len(next.Analyzers)}
 	res.Raised, res.Lowered = compareBaselines(*old, next)
 	if len(res.Raised) > 0 && !ctx.Approved {
+		// Write what needs no approval, so stale and lowered entries do not
+		// wait on unrelated new findings (arc-u6e).
+		res.Pending = true
+		if len(res.Lowered) == 0 {
+			return res, nil
+		}
+		safe := lowerOnly(*old, next)
+		if err := SaveBaseline(ctx.Root, safe); err != nil {
+			return nil, err
+		}
+		res.Written, res.Files, res.Analyzers = true, len(safe.Files), len(safe.Analyzers)
 		return res, nil
 	}
 	if len(res.Raised) == 0 && len(res.Lowered) == 0 && old.Version != 0 {

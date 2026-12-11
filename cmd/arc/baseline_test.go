@@ -126,3 +126,57 @@ func TestBaselineBuiltin(t *testing.T) {
 		t.Fatalf("--only size,standards: code %d out %q", code, out)
 	}
 }
+
+// An unapproved arc baseline --builtin still drops the entry of a deleted
+// file while a new finding waits for approval, and gate hints at stale
+// entries until then (arc-u6e).
+func TestBaselineBuiltinDropsWhilePending(t *testing.T) {
+	root := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	reg := "version: 1\nsystem: {name: x, summary: x}\nignore: [\".arch/**\"]\nlimits: {file_lines: 3}\n" +
+		"concepts:\n  - {id: app, name: App, summary: App., paths: [\"app/**\"]}\n"
+	write := func(path, data string) {
+		p := filepath.Join(root, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".arch/registry.yaml", reg)
+	write("app/old.py", strings.Repeat("x = 1\n", 6))
+	t.Chdir(root)
+	t.Setenv("ARC_APPROVED", "1")
+	if code, out, _ := runArc("baseline", "--builtin"); code != exitOK {
+		t.Fatalf("approved: code %d out %q", code, out)
+	}
+	if _, out, _ := runArc("gate", "--all", "--only", "baseline"); strings.Contains(out, "no longer exist") {
+		t.Fatalf("hint with no stale entries: %q", out)
+	}
+
+	if err := os.Remove(filepath.Join(root, "app", "old.py")); err != nil {
+		t.Fatal(err)
+	}
+	write("app/new.py", strings.Repeat("y = 2\n", 6))
+	t.Setenv("ARC_APPROVED", "")
+	if code, out, _ := runArc("gate", "--all", "--only", "baseline"); code != exitOK || !strings.Contains(out, "1 baseline entries name files that no longer exist (app/old.py)") {
+		t.Fatalf("stale hint: code %d out %q", code, out)
+	}
+	code, out, _ := runArc("baseline", "--builtin")
+	if code != exitViolations || !strings.Contains(out, "wrote only the lowered or dropped entries") || !strings.Contains(out, "app/new.py: lines 6 (was 0)") {
+		t.Fatalf("unapproved with a drop and a raise: code %d out %q", code, out)
+	}
+	data, err := os.ReadFile(filepath.Join(root, ".arch", "baseline.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "app/old.py") || strings.Contains(string(data), "app/new.py") {
+		t.Fatalf("baseline should drop old.py and not add new.py:\n%s", data)
+	}
+	if _, out, _ := runArc("gate", "--all", "--only", "baseline"); strings.Contains(out, "no longer exist") {
+		t.Fatalf("hint after the drop: %q", out)
+	}
+}

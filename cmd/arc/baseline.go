@@ -107,6 +107,8 @@ func runBuiltinBaseline(out *output, args []string) int {
 		}
 	}
 	switch {
+	case res.Written && res.Pending:
+		fmt.Fprintf(&b, "baseline: wrote only the lowered or dropped entries to %s; adding or raising entries needs approval (%s=1)", res.Path, gate.ApprovedEnv)
 	case res.Written:
 		fmt.Fprintf(&b, "built-in baseline written to %s: %d file(s), %d analyzer finding(s)", res.Path, res.Files, res.Analyzers)
 	case len(res.Raised) > 0:
@@ -117,7 +119,7 @@ func runBuiltinBaseline(out *output, args []string) int {
 	list("added or raised", res.Raised)
 	list("lowered or dropped", res.Lowered)
 	out.result(b.String(), res)
-	if !res.Written && len(res.Raised) > 0 {
+	if res.Pending {
 		return exitViolations
 	}
 	return exitOK
