@@ -929,7 +929,7 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
 - Runs four deterministic graph audits and computes a 0–100 health score:
   - `AUDIT-CYCLES` (error): strongly connected components with >= 2 concepts.
   - `AUDIT-LAYERS` (error): edges violating `boundaries` (`from` -> `deny`).
-  - `AUDIT-HUBS` (warning): concepts with fan-in > 3x median (and >= 3).
+  - `AUDIT-HUBS` (warning): concepts with fan-in > 3x median (and > 3), or fan-out > 3x median (and > 4). Entry points (`kind: entrypoint`, a conventional entry id, or a script with a shebang line, as for `AUDIT-DEAD`) are not judged on fan-out: wiring the other components together is their job; their fan-in still is (arc-qvi).
   - `AUDIT-DEAD` (warning): non-entry concepts with source files arc reads imports from and 0 incoming/outgoing concept edges. Concepts holding only assets, data or docs are not judged. Not judged either: concepts with a `kind` (`entrypoint`, `data`, `deploy`), concepts with a conventional entry id (`cli`, `cmd`, `main`, `app`, `entry`, `entrypoint`, `bin`), concepts holding a source file that starts with a shebang line (`#!`: a script run directly, arc-jt6), and concepts at either end of a `talks_to` link (HTTP, D-Bus, cron: links imports do not show). `talks_to` feeds only AUDIT-DEAD and the LikeC4 map; `AUDIT-CYCLES`, `AUDIT-LAYERS`, `AUDIT-HUBS` and `boundaries` stay import-based.
 - Emits marker-delimited LikeC4 (`// arc:likec4:begin` … `// arc:likec4:end`)
   to `architecture/<system>.c4` (preserving manual notes outside the markers).
