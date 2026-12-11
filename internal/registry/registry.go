@@ -24,18 +24,20 @@ const Path = ".arch/registry.yaml"
 const DateLayout = "2006-01-02"
 
 type Registry struct {
-	Version    int                       `yaml:"version"`
-	System     System                    `yaml:"system"`
-	NonGoals   []NonGoal                 `yaml:"non_goals"`
-	Ignore     []string                  `yaml:"ignore"`
-	Concepts   []Concept                 `yaml:"concepts"`
-	Boundaries []Boundary                `yaml:"boundaries"`
-	Flags      []Flag                    `yaml:"flags"`
-	Removals   []Removal                 `yaml:"removals"`
-	Modules    []Module                  `yaml:"modules"`
-	Limits     Limits                    `yaml:"limits"`
-	Checks     []Check                   `yaml:"checks"`
-	Analyzers  map[string]AnalyzerConfig `yaml:"analyzers,omitempty"`
+	Version  int       `yaml:"version"`
+	System   System    `yaml:"system"`
+	NonGoals []NonGoal `yaml:"non_goals"`
+	Ignore   []string  `yaml:"ignore"`
+	// IgnoreDefaults adds DefaultIgnore to Ignore; 'arc init' sets it.
+	IgnoreDefaults bool                      `yaml:"ignore_defaults,omitempty"`
+	Concepts       []Concept                 `yaml:"concepts"`
+	Boundaries     []Boundary                `yaml:"boundaries"`
+	Flags          []Flag                    `yaml:"flags"`
+	Removals       []Removal                 `yaml:"removals"`
+	Modules        []Module                  `yaml:"modules"`
+	Limits         Limits                    `yaml:"limits"`
+	Checks         []Check                   `yaml:"checks"`
+	Analyzers      map[string]AnalyzerConfig `yaml:"analyzers,omitempty"`
 	// Beads marks a repository that tracks work in beads; the agent snippet
 	// then carries the bead template line. It is a registry field rather
 	// than a probe for .beads/ so rendering depends only on tracked files.
@@ -293,7 +295,7 @@ var BuiltinIgnore = []string{
 
 // IsIgnored reports whether path is exempt from placement checks.
 func (r *Registry) IsIgnored(path string) bool {
-	return matchAny(BuiltinIgnore, path) || matchAny(r.Ignore, path)
+	return matchAny(r.IgnorePatterns(), path)
 }
 
 // HasDrafts reports whether any concept is still a draft.

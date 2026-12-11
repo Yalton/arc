@@ -85,6 +85,7 @@ non_goals:
     text: No browser UI; operators use the CLI and Gitea.
     keywords: [web ui, dashboard, frontend, react]   # used by triage
 
+ignore_defaults: true       # also ignore registry.DefaultIgnore (see below)
 ignore:                     # never subject to placement checks
   - "**/*_test.go"
   - "vendor/**"
@@ -159,6 +160,21 @@ checks:                         # external tools, run by gate
 
 beads: true                     # repo tracks work in beads (snippet bead line)
 ```
+
+`ignore_defaults: true` adds `registry.DefaultIgnore` to `ignore` (arc-yhi):
+test files and fixtures for Go, Python, JS/TS, C# and GDScript; `vendor/`,
+`node_modules/`, `__pycache__/`, `architecture/`; `docs/`, root `*.md`,
+`README*`, `LICENSE*`; tool and harness metadata directories (`.arch/`,
+`.beads/`, `.worktrees/`, `.claude/`, `.codex/`, `.github/`, `.gitea/`,
+`.forgejo/`, `.vapula/` and similar), `.gitignore`, `.fleet.json`,
+`.deploy.json`; lockfiles at any depth and minified bundles; root build
+manifests (`Dockerfile*`, compose files, `Makefile`, `go.mod`,
+`pyproject.toml`, `Cargo.toml`, `package.json`, `*.csproj`,
+`project.godot`) and Godot `.uid`/`.import` files. `arc init` writes the
+key, so a new registry stays short. A registry without it is unaffected:
+older registries carry their own copy of the list. Turning it on widens the
+ignore list, so it needs approval like any other widening. arc binaries
+older than v0.3.10 reject the key (unknown keys are errors).
 
 A registry that does not parse stops every command with exit 2. The error
 quotes the source line the YAML parser reports and, for the common mistakes
@@ -268,7 +284,10 @@ usage, configuration or environment error (including a failed `bd` call).
 
 ### `arc init [--scan] [--claude] [--codex] [--opencode] [--beads] [--dupl] [--jscpd] [--ci github|gitea|none] [--no-detect]`
 
-Creates `.arch/registry.yaml` (skeleton), `.arch/.gitignore` for `cache/`,
+Creates `.arch/registry.yaml` (a short skeleton of about 25 lines:
+`version`, `system`, `ignore_defaults: true`, an empty `ignore`, `concepts`,
+`limits` and `beads`; the schema lists the optional keys),
+`.arch/.gitignore` for `cache/`,
 the rendered block in `ARCHITECTURE.md`, the instruction snippet in
 `AGENTS.md` (and `CLAUDE.md` if present), and the pre-commit hook (respecting
 `core.hooksPath`). An existing pre-commit hook is kept: arc appends its own
@@ -298,7 +317,7 @@ line is detected, reading only the repository, `PATH` and git config:
   workflow; any other host is `gitea` (Gitea or Forgejo); no origin or a
   local path gets none;
 - `--scan` only when init creates the registry and the repository has a file
-  neither the skeleton's ignore list nor the built-in ignores cover;
+  neither the default ignore list nor the built-in ignores cover;
 - `--beads` (write `beads: true` in the new registry) only when init creates
   the registry and a `.beads/` directory exists. For an existing registry
   without `beads: true`, init prints a notice suggesting the field when
@@ -597,7 +616,7 @@ at any depth (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
 `Cargo.lock`, `go.sum`, `poetry.lock`, `uv.lock` and similar), files under
 `vendor/` or `node_modules/`, minified files (`*.min.js`, `*.min.css`,
 source maps) and asset or editor-written data (`.gltf`, `.tscn`, `.tres`,
-`.import`, `.uid`, `.svg` and similar) and log or fixture data (`.jsonl`, `.ndjson`, `.csv`, `.tsv`). The skeleton's default `ignore` list
+`.import`, `.uid`, `.svg` and similar) and log or fixture data (`.jsonl`, `.ndjson`, `.csv`, `.tsv`). The default ignore list (`ignore_defaults`)
 covers the same lockfiles with `**/` globs (new repositories only).
 Built-in pattern rules (`base:hardcoded-*`, `bevy-rs:no-prod-unwrap`) skip
 test code: files `registry.IsTest` recognises (Go, Python, JS/TS, GDScript,

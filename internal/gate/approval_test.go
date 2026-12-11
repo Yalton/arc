@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -249,5 +250,17 @@ modules:
 	}
 	if got := run(base, head, true); strings.Contains(got, "module") {
 		t.Fatalf("approved: %s", got)
+	}
+}
+
+// TestApprovalIgnoreDefaultsWidens guards arc-yhi: turning on
+// ignore_defaults exempts files like any other ignore widening.
+func TestApprovalIgnoreDefaultsWidens(t *testing.T) {
+	saved := approvalFiles
+	approvalFiles = append(slices.Clone(saved), "docs/guide.txt")
+	defer func() { approvalFiles = saved }()
+	fs := approveFrom(t, approvalBase, approvalBase+"ignore_defaults: true\n", false)
+	if len(fs) != 1 || fs[0].Entry != "ignore" || !strings.Contains(fs[0].Message, "docs/guide.txt") {
+		t.Fatalf("got %v", fs)
 	}
 }

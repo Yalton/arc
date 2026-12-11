@@ -180,10 +180,7 @@ func (a *approval) deadlines(base, head *registry.Registry) {
 // ignored file escapes placement, size and structure) and size limits
 // raised or removed (0 means no limit).
 func (a *approval) loosened(base, head *registry.Registry) {
-	ignored := func(r *registry.Registry) []string {
-		return append(slices.Clone(registry.BuiltinIgnore), r.Ignore...)
-	}
-	if f, n := widened(a.files, ignored(base), ignored(head)); f != "" {
+	if f, n := widened(a.files, base.IgnorePatterns(), head.IgnorePatterns()); f != "" {
 		a.add("ignore", "ignore widened to exempt %s%s", f, more(n))
 	}
 	limit := func(key string, was, now int) {
