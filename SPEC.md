@@ -550,7 +550,11 @@ removed or set to 0 where the base had one (adding or lowering a limit is
 not listed); a module entry removed (`module <id> removed`), or a module
 whose `paths` no longer cover a file they covered (`module <id> paths
 narrowed, no longer covering <file>`). Adding a module, or widening its
-paths, is not listed: it adds a guardrail. (Rewording an existing rule
+paths, is not listed: it adds a guardrail. An entry the head's baseline
+file adds or raises over the merge base's (the comparison `arc baseline
+--builtin` prints) is listed as `needs human approval: <n> baseline entries
+added or raised (...)`, since baseline entries excuse findings in every mode;
+lowering or dropping entries is not listed (arc-im0). (Rewording an existing rule
 counts as removing it, so a pull request that only rewords a rule still
 needs the label.) Coverage is judged on the files
 in the head tree, gitlinks included. The check runs only with `--base` and
@@ -603,7 +607,11 @@ change and is reported even when the component it names is not in the
 change set, so adding an importer to a hub fails (arc-8oq). `dead-code` is
 compared by presence, not size: a component already dead on the comparison
 commit stays excused however many files the change adds to it, while one
-that becomes dead in the change fails (arc-dtb). `placement`, `structure` and
+that becomes dead in the change fails (arc-dtb). `cycles` is also compared by
+membership: a cycle whose components all sat in one cycle on the
+comparison commit is a shrunk or split cycle and passes, even when its
+attributed component changed; a cycle that gains a component fails
+(arc-im0). `placement`, `structure` and
 `size` skip files under module paths, including a staged gitlink. `arc gate
 --all` judges the whole tree (used by `audit`).
 
@@ -656,7 +664,11 @@ limit); its `standards`, `boundaries` and `structure` errors are reported as inf
 each check's count stays at or below the recorded one, and all of them fail once it is exceeded,
 since `--all` cannot tell which is new. Each recorded analyzer entry turns
 one finding with the same key and a metric no higher into info. Diff-scoped
-runs (`--base`, `--staged`) judge the change as before.
+runs (`--base`, `--staged`) judge the change as before, except that a graph
+analyzer finding the base comparison keeps (new or worse) is still turned
+into info by a recorded entry that covers it, so an owner-approved baseline
+unblocks a local commit (arc-im0); per-file analyzers and the other checks
+are not excused this way.
 
 Adding or raising an entry needs `ARC_APPROVED=1`; without it nothing is
 written, the entries are listed and the command exits 1. Lowering a ceiling

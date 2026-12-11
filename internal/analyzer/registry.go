@@ -59,6 +59,9 @@ type Finding struct {
 	Component  string  `json:"component,omitempty"`
 	Metric     float64 `json:"metric,omitempty"`
 	Message    string  `json:"message"`
+	// Members lists the components a cycle finding spans, so the gate can
+	// match a cycle across revisions by membership (arc-im0). Not serialized.
+	Members []string `json:"-"`
 }
 
 // ReadFunc reads a repo-relative file (index when staged, else working tree).
