@@ -15,6 +15,8 @@ belongs to one concept, and each concept lists its rules, tables and env vars.
   path is refused by the hook and fails `arc gate`; extend a listed concept
   or add one with `arc concept add <id> --summary ... --reason ... --path
   'dir/**'` (it validates and renders; no hand-editing of the YAML).
+  Finish a draft concept with `arc concept promote <id> --summary ...
+  --reason ...`.
 - New tables, env vars, flags or concepts need a registry entry in the same
   change. Replacing code means deleting the old code or adding a `removals`
   entry.
