@@ -141,6 +141,11 @@ ignore:
 			b.WriteString("    name: " + strconv.Quote(c.name) + "\n")
 			b.WriteString("    summary: TODO\n")
 			b.WriteString("    paths: [" + strconv.Quote(c.path) + "]\n")
+			if c.script != "" {
+				// Scripts run directly have no importers; without a kind
+				// AUDIT-DEAD would flag the concept (arc-jt6).
+				b.WriteString("    kind: entrypoint # " + c.script + " is run directly; confirm or remove\n")
+			}
 			b.WriteString("    draft: true\n")
 		}
 	}

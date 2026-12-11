@@ -69,3 +69,30 @@ func TestNewlyDeadFails(t *testing.T) {
 		t.Errorf("lone was already dead and should be excused, findings:\n%s", got)
 	}
 }
+
+// TestShebangComponentNotDead guards arc-jt6: a component holding a script
+// with a shebang line is run directly, so it is not dead; a component of
+// plain library code nothing imports still is.
+func TestShebangComponentNotDead(t *testing.T) {
+	r := newRepo(t, `version: 1
+system: {name: demo, summary: Demo.}
+ignore: [".arch/**", "ARCHITECTURE.md"]
+concepts:
+  - {id: tools, name: Tools, summary: Tools., paths: ["tools/**"]}
+  - {id: lib, name: Lib, summary: Lib., paths: ["lib/**"]}
+  - {id: other, name: Other, summary: Other., paths: ["other/**"]}
+`)
+	r.write("tools/backup.py", "#!/usr/bin/env python3\nimport os\n\nprint(os.getcwd())\n")
+	r.write("tools/helper.py", "def f():\n    return 1\n")
+	r.write("lib/util.py", "def g():\n    return 2\n")
+	r.write("other/x.py", "def h():\n    return 3\n")
+	r.render()
+	r.commitAll("base")
+	got := deadFindings(r.gate("all"))
+	if strings.Contains(got, `"tools"`) {
+		t.Errorf("component with a shebang script was flagged dead:\n%s", got)
+	}
+	if !strings.Contains(got, `"lib"`) {
+		t.Errorf("library component nothing imports should still be dead, got:\n%s", got)
+	}
+}
