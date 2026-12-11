@@ -62,7 +62,7 @@ func Place(reg *registry.Registry, p string) PlaceResult {
 }
 
 // PlaceMessage renders a result as one line, e.g.
-// "internal/foo/x.go: unowned. Closest: goal (internal/workgraph), shared. Extend one, or add a concept to .arch/registry.yaml with a reason."
+// "internal/foo/x.go: unowned. Closest: goal (internal/workgraph), shared. Extend one, or add a concept with 'arc concept add ...'."
 func PlaceMessage(r PlaceResult) string {
 	switch r.Status {
 	case StatusOwned:
@@ -72,9 +72,9 @@ func PlaceMessage(r PlaceResult) string {
 	case StatusModule:
 		return r.Path + ": module " + r.Module + " (installed; use, never edit)"
 	}
-	const fix = "add a concept to " + registry.Path + " with a reason."
+	const fix = "add a concept with 'arc concept add <id> --summary ... --reason ... --path <glob>'."
 	if len(r.Closest) == 0 {
-		return r.Path + ": unowned. No close concept. Add a concept to " + registry.Path + " with a reason."
+		return r.Path + ": unowned. No close concept. Add one with 'arc concept add <id> --summary ... --reason ... --path <glob>'."
 	}
 	names := make([]string, len(r.Closest))
 	for i, s := range r.Closest {

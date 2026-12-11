@@ -18,7 +18,7 @@ var version string
 
 var commands = []string{
 	"init", "detect", "place", "brief", "find", "gate", "baseline", "render",
-	"hook", "triage", "audit", "validate", "module", "serve", "sync", "version",
+	"hook", "triage", "audit", "validate", "module", "concept", "serve", "sync", "version",
 }
 
 // handlers maps implemented commands to their entry points.
@@ -26,6 +26,7 @@ var handlers = map[string]func(*output, []string) int{
 	"gate":     runGate,
 	"audit":    runAudit,
 	"baseline": runBaseline,
+	"concept":  runConcept,
 	"brief":    runBrief,
 	"detect":   runDetect,
 	"find":     runFind,

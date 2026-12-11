@@ -263,6 +263,22 @@ func TestSkeletonParsesWithDrafts(t *testing.T) {
 	}
 }
 
+// TestSkeletonIsShort guards arc-yhi: a fresh registry holds only what a new
+// repository needs, with the ignore defaults built in.
+func TestSkeletonIsShort(t *testing.T) {
+	text := skeleton("demo", nil, false)
+	if n := strings.Count(text, "\n"); n > 40 {
+		t.Errorf("skeleton has %d lines, want at most 40:\n%s", n, text)
+	}
+	reg, err := registry.Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reg.IgnoreDefaults || !reg.IsIgnored("docs/x.txt") || reg.Limits.FileLines != 1000 || reg.Limits.FunctionLines != 150 {
+		t.Errorf("%+v", reg)
+	}
+}
+
 func TestSystemNameInLinkedWorktree(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -292,7 +308,7 @@ func TestDefaultIgnoreCoversNestedLockfiles(t *testing.T) {
 	for _, f := range []string{"package-lock.json", "web/package-lock.json", "a/b/pnpm-lock.yaml",
 		"web/yarn.lock", "svc/Cargo.lock", "go.sum", "tools/go.sum", "py/poetry.lock", "py/uv.lock",
 		"static/htmx.min.js", "static/site.min.css"} {
-		if !matchAny(defaultIgnore, f) {
+		if !matchAny(registry.DefaultIgnore, f) {
 			t.Errorf("default ignore must cover %s", f)
 		}
 	}

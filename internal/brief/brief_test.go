@@ -100,7 +100,7 @@ func TestPlace(t *testing.T) {
 
 func TestPlaceMessageSpecExample(t *testing.T) {
 	r := PlaceResult{Path: "internal/foo/x.go", Status: StatusUnowned, Closest: []Suggestion{{ID: "goal", Prefix: "internal/workgraph"}, {ID: "shared"}}}
-	want := "internal/foo/x.go: unowned. Closest: goal (internal/workgraph), shared. Extend one, or add a concept to .arch/registry.yaml with a reason."
+	want := "internal/foo/x.go: unowned. Closest: goal (internal/workgraph), shared. Extend one, or add a concept with 'arc concept add <id> --summary ... --reason ... --path <glob>'."
 	if got := PlaceMessage(r); got != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}

@@ -157,7 +157,7 @@ func detectScan(root string) (bool, string) {
 	}
 	n := 0
 	for _, f := range files {
-		if !matchAny(registry.BuiltinIgnore, f) && !matchAny(defaultIgnore, f) {
+		if !matchAny(registry.BuiltinIgnore, f) && !matchAny(registry.DefaultIgnore, f) {
 			n++
 		}
 	}

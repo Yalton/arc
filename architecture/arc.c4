@@ -5,11 +5,11 @@ model {
     description 'Deterministic Go CLI that keeps agent-built codebases inside their architecture: a per-repo registry, placement and brief lookups, a gate for pre-commit and CI, and thin harness hook adapters. It never calls an LLM.'
     cli = component 'CLI' {
       description 'Command-line entry point; flag parsing, dispatch, text and --json output, exit codes.'
-      technology '17 files, 0 symbols'
+      technology '18 files, 0 symbols'
     }
     registry = component 'Registry' {
       description 'Schema, load, validation, glob ownership and rendering of .arch/registry.yaml.'
-      technology '8 files, 55 symbols'
+      technology '11 files, 58 symbols'
     }
     gitx = component 'Git access' {
       description 'Repository root, file lists and change sets, by shelling out to git.'
@@ -142,7 +142,7 @@ model {
     description 'imports (1)'
   }
   arc.cli -[uses]-> arc.registry {
-    description 'imports (6)'
+    description 'imports (7)'
   }
   arc.cli -[uses]-> arc.rules {
     description 'imports (2)'

@@ -16,7 +16,7 @@ import (
 // the file when absent. An existing entry keeps its position and its fields
 // not set in m are cleared.
 func SetModule(data []byte, m Module) ([]byte, error) {
-	return editModules(data, true, func(seq *yaml.Node) bool {
+	return editList(data, "modules", true, func(seq *yaml.Node) bool {
 		node := moduleNode(m)
 		if i := moduleIndex(seq, m.ID); i >= 0 {
 			node.HeadComment = seq.Content[i].HeadComment
@@ -35,7 +35,7 @@ func SetModule(data []byte, m Module) ([]byte, error) {
 // whether it was there. data is returned unchanged when it was not.
 func RemoveModule(data []byte, id string) ([]byte, bool, error) {
 	removed := false
-	out, err := editModules(data, false, func(seq *yaml.Node) bool {
+	out, err := editList(data, "modules", false, func(seq *yaml.Node) bool {
 		i := moduleIndex(seq, id)
 		if i < 0 {
 			return false
@@ -50,11 +50,11 @@ func RemoveModule(data []byte, id string) ([]byte, bool, error) {
 	return out, removed, err
 }
 
-// editModules runs mutate on the modules sequence and splices the
-// re-encoded `modules:` block over its original lines. mutate reports
+// editList runs mutate on the top-level sequence under key and splices the
+// re-encoded block over its original lines. mutate reports
 // whether it changed anything; if not, data is returned as is. With create
 // the key is added (at the end of the file) when absent or null.
-func editModules(data []byte, create bool, mutate func(seq *yaml.Node) bool) ([]byte, error) {
+func editList(data []byte, listKey string, create bool, mutate func(seq *yaml.Node) bool) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, fmt.Errorf("%s: %w", Path, err)
@@ -66,7 +66,7 @@ func editModules(data []byte, create bool, mutate func(seq *yaml.Node) bool) ([]
 	root := doc.Content[0]
 	idx := -1
 	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value == "modules" {
+		if root.Content[i].Value == listKey {
 			idx = i
 		}
 	}
@@ -106,7 +106,7 @@ func editModules(data []byte, create bool, mutate func(seq *yaml.Node) bool) ([]
 		}
 		seq = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 		if key == nil {
-			key = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "modules"}
+			key = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: listKey}
 		}
 	}
 	if !mutate(seq) {
