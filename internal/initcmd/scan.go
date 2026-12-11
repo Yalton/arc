@@ -25,12 +25,14 @@ type draft struct {
 	path     string // single glob owning the directory
 	parent   string // conventional root, "" for top-level directories
 	base     string // directory name the id derives from
+	script   string // a file run directly without a shebang; "" if none
 }
 
 // scan proposes draft concepts for files (repo-relative) that are not
 // ignored. It returns them sorted by path, plus the number of non-ignored
-// root-level files left unowned.
-func scan(files, ignore []string) ([]draft, int) {
+// root-level files left unowned. isScript, when non-nil, reports files run
+// directly; a draft holding one is proposed as kind: entrypoint.
+func scan(files, ignore []string, isScript func(string) bool) ([]draft, int) {
 	ignored := func(f string) bool {
 		for _, p := range ignore {
 			if registry.Match(p, f) {
@@ -66,6 +68,12 @@ func scan(files, ignore []string) ([]draft, int) {
 			continue
 		default:
 			d = draft{path: globEscape(top) + "/" + globEscape(parts[1]) + "/**", base: parts[1], parent: top}
+		}
+		if prev, ok := byPath[d.path]; ok {
+			d.script = prev.script
+		}
+		if d.script == "" && isScript != nil && isScript(f) {
+			d.script = f
 		}
 		byPath[d.path] = d
 	}

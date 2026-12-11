@@ -343,7 +343,13 @@ an unmarked one.
 
 `--scan` proposes one `draft: true` concept per top-level package directory,
 with `paths` filled in. Drafts are meant to be refined by a human or an
-architect agent; `gate` warns while drafts exist.
+architect agent; `gate` warns while drafts exist. A draft holding a script
+run directly that has no shebang line (Python with an
+`if __name__ == "__main__"` guard, Go `package main`, JavaScript checking
+`require.main === module` or `import.meta.main`) is proposed with
+`kind: entrypoint` and a comment naming the script, so `AUDIT-DEAD` does not
+flag it; the owner confirms or removes it with the rest of the draft
+(arc-jt6).
 
 ### `arc place <path>...`
 
@@ -920,7 +926,7 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   - `AUDIT-CYCLES` (error): strongly connected components with >= 2 concepts.
   - `AUDIT-LAYERS` (error): edges violating `boundaries` (`from` -> `deny`).
   - `AUDIT-HUBS` (warning): concepts with fan-in > 3x median (and >= 3).
-  - `AUDIT-DEAD` (warning): non-entry concepts with source files arc reads imports from and 0 incoming/outgoing concept edges. Concepts holding only assets, data or docs are not judged. Not judged either: concepts with a `kind` (`entrypoint`, `data`, `deploy`), concepts with a conventional entry id (`cli`, `cmd`, `main`, `app`, `entry`, `entrypoint`, `bin`), and concepts at either end of a `talks_to` link (HTTP, D-Bus, cron: links imports do not show). `talks_to` feeds only AUDIT-DEAD and the LikeC4 map; `AUDIT-CYCLES`, `AUDIT-LAYERS`, `AUDIT-HUBS` and `boundaries` stay import-based.
+  - `AUDIT-DEAD` (warning): non-entry concepts with source files arc reads imports from and 0 incoming/outgoing concept edges. Concepts holding only assets, data or docs are not judged. Not judged either: concepts with a `kind` (`entrypoint`, `data`, `deploy`), concepts with a conventional entry id (`cli`, `cmd`, `main`, `app`, `entry`, `entrypoint`, `bin`), concepts holding a source file that starts with a shebang line (`#!`: a script run directly, arc-jt6), and concepts at either end of a `talks_to` link (HTTP, D-Bus, cron: links imports do not show). `talks_to` feeds only AUDIT-DEAD and the LikeC4 map; `AUDIT-CYCLES`, `AUDIT-LAYERS`, `AUDIT-HUBS` and `boundaries` stay import-based.
 - Emits marker-delimited LikeC4 (`// arc:likec4:begin` … `// arc:likec4:end`)
   to `architecture/<system>.c4` (preserving manual notes outside the markers).
   An existing file with content but no markers is a hand-written map: sync

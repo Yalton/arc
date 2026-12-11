@@ -297,3 +297,29 @@ func TestDefaultIgnoreCoversNestedLockfiles(t *testing.T) {
 		}
 	}
 }
+
+// TestScanMarksScripts guards arc-jt6: a draft holding a script run
+// directly without a shebang is proposed as kind: entrypoint; one whose
+// script has a shebang, or that holds library code, is not.
+func TestScanMarksScripts(t *testing.T) {
+	root := newRepo(t)
+	write(t, root, "jobs/sync.py", "import os\n\ndef run():\n    pass\n\nif __name__ == \"__main__\":\n    run()\n")
+	write(t, root, "jobs/util.py", "def f():\n    return 1\n")
+	write(t, root, "tools/backup.py", "#!/usr/bin/env python3\nif __name__ == '__main__':\n    pass\n")
+	write(t, root, "lib/util.py", "def g():\n    return 2\n")
+	write(t, root, "cmd/arc/main.go", "package main\n\nfunc main() {}\n")
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "-m", "init")
+	if _, err := Run(root, Options{Scan: true}); err != nil {
+		t.Fatal(err)
+	}
+	reg := validate(t, root)
+	got := map[string]string{}
+	for _, c := range reg.Concepts {
+		got[c.ID] = c.Kind
+	}
+	want := map[string]string{"jobs": "entrypoint", "tools": "", "lib": "", "arc": "entrypoint"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("kinds = %v, want %v", got, want)
+	}
+}

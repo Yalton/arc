@@ -1,6 +1,7 @@
 package analyzer
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 
@@ -41,6 +42,11 @@ func (deadCodeAnalyzer) Run(in Input) ([]Finding, error) {
 		if !hasSource(g.CompFiles[c.ID]) || g.FanIn[c.ID] > 0 || g.FanOut[c.ID] > 0 || runtime[c.ID] || c.Kind != "" || isEntryPointConcept(c.ID) {
 			continue
 		}
+		// A script with a shebang line is run directly (cron, shell, by
+		// hand), so nothing importing it is expected (arc-jt6).
+		if hasShebang(in, g.CompFiles[c.ID]) {
+			continue
+		}
 		// Metric is constant: a dead component is judged by presence, so
 		// adding files to one already dead at the base is not a new or
 		// worse finding (arc-dtb). The file count stays in the message.
@@ -59,6 +65,20 @@ func isEntryPointConcept(id string) bool {
 	switch strings.ToLower(id) {
 	case "cli", "cmd", "main", "app", "entry", "entrypoint", "bin", "server", "api":
 		return true
+	}
+	return false
+}
+
+// hasShebang reports whether any of files is source arc parses that starts
+// with "#!".
+func hasShebang(in Input, files []string) bool {
+	for _, f := range files {
+		if !imports.Parses(f) {
+			continue
+		}
+		if data, ok := readFile(in, f); ok && bytes.HasPrefix(data, []byte("#!")) {
+			return true
+		}
 	}
 	return false
 }

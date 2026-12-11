@@ -133,7 +133,7 @@ func ensureRegistry(root string, opts Options, res *Result) (*registry.Registry,
 			return nil, fmt.Errorf("scan: %w", err)
 		}
 		var rootFiles int
-		concepts, rootFiles = scan(files, defaultIgnore)
+		concepts, rootFiles = scan(files, defaultIgnore, scriptDetector(root))
 		res.notice("--scan proposed %d draft concept(s); refine them, then remove draft: true", len(concepts))
 		if rootFiles > 0 {
 			res.notice("--scan left %d root-level file(s) unowned", rootFiles)

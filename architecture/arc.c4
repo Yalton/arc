@@ -34,7 +34,7 @@ model {
     }
     initcmd = component 'Init' {
       description 'arc init — registry skeleton, --scan drafts, render, pre-commit hook and harness setup.'
-      technology '13 files, 13 symbols'
+      technology '14 files, 13 symbols'
     }
     hook = component 'Harness hooks' {
       description 'Harness-agnostic hook decisions plus per-harness payload adapters.'
