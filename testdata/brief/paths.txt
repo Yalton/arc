@@ -6,7 +6,7 @@ Paths:
 - internal/scheduler/run.go: scheduler
 - internal/api/server.go: api
 - docs/x.md: ignored
-- zzz/x.go: unowned. No close concept. Add a concept to .arch/registry.yaml with a reason.
+- zzz/x.go: unowned. No close concept. Add one with 'arc concept add <id> --summary ... --reason ... --path <glob>'.
 Concept scheduler (Scheduler): Decides when queued work runs.
   env: SCHED_TICK
   - One scheduler loop per process.

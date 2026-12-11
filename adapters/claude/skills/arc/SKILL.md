@@ -13,7 +13,8 @@ belongs to one concept, and each concept lists its rules, tables and env vars.
   no arguments shows the whole registry.
 - `arc place <path>` before creating a file in a new directory. An unowned
   path is refused by the hook and fails `arc gate`; extend a listed concept
-  or add one to the registry with a reason.
+  or add one with `arc concept add <id> --summary ... --reason ... --path
+  'dir/**'` (it validates and renders; no hand-editing of the YAML).
 - New tables, env vars, flags or concepts need a registry entry in the same
   change. Replacing code means deleting the old code or adding a `removals`
   entry.

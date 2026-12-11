@@ -644,7 +644,7 @@ pairs between non-test copies of a group still fail.
 
 Every failure message names the registry entry involved and the fix, e.g.
 `internal/foo/x.go: unowned. Closest: goal (internal/workgraph), shared.
-Extend one, or add a concept to .arch/registry.yaml with a reason.`
+Extend one, or add a concept with 'arc concept add <id> --summary ... --reason ... --path <glob>'.`
 
 ### `arc baseline <check-id>`
 
@@ -719,6 +719,17 @@ to a registry without the `modules` key.
 Output depends only on tracked files (the registry and the managed files),
 never on untracked state such as a `.beads/` directory, so `gate` staleness
 checks agree with `render` in a fresh clone (CI).
+
+### `arc concept add <id> --summary S --reason R --path GLOB... [--name N] [--kind K] [--rule R...]`
+
+Appends a concept to the registry so agents need not hand-edit YAML
+(arc-xza). `--summary`, `--reason` and at least one `--path` are required;
+`--name` defaults to the id, capitalised. After the last existing concept
+the entry is inserted as text, so the rest of the file is byte-identical;
+an empty or flow-style `concepts` list is rewritten as a block. The result
+is validated like `arc module set`: on any problem the previous file is
+restored, the problems are printed and the command exits 1; an id already
+in the list exits 2. On success it renders.
 
 ### `arc module set|rm|list`
 
