@@ -133,3 +133,17 @@ with `--listen 0.0.0.0:8742 --token <secret>`:
 ## More
 
 The full design, registry schema and check list are in [SPEC.md](SPEC.md).
+
+## Deploy
+
+The daemon runs on ancillabox from the `/opt/arc` checkout. Jenkins
+stack-deploy runs `docker compose up -d --build --remove-orphans` there on every
+push to `main` (`.deploy.json`). The checkout's `.env` sets
+`COMPOSE_FILE=docs/deploy/ancillabox-compose.yaml` and holds `ARC_ADMIN_TOKEN`,
+`ARC_AGENT_TOKEN` and `ARC_SIGNING_SECRET`; Jenkins backs it up as a host config file. The data
+volume is `ancilla_arc-data`, created when arc still ran in Ancilla-Suite, and
+is declared external.
+
+Rollback: `cd /opt/arc && docker compose down` (the volume stays), then bring
+the service back wherever it ran before (until Ancilla-Suite-pwgor.4 merges,
+`./compose.sh up -d arc` in `/opt/ancilla/deploy/ancillabox`).
