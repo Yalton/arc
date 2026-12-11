@@ -37,6 +37,7 @@ var (
 	c4AutoLayoutRe = regexp.MustCompile(`\bautoLayout\b`)
 	c4DescRe       = regexp.MustCompile(`\bdescription\s+['"][^'"]+['"]`)
 	c4IncludeRe    = regexp.MustCompile(`(?m)^\s*include\s+(.+)$`)
+	c4ViewOfRe     = regexp.MustCompile(`^\s*of\s+([A-Za-z_][A-Za-z0-9_.]*)`)
 )
 
 func (likeC4ReadabilityAnalyzer) Run(in Input) ([]Finding, error) {
@@ -74,6 +75,7 @@ func (likeC4ReadabilityAnalyzer) Run(in Input) ([]Finding, error) {
 			allEdges = append(allEdges, edgePair{from: lastSeg(m[1]), to: lastSeg(m[2])})
 		}
 
+		tree := parseC4Tree(src)
 		views := extractViewBlocks(src)
 		if len(views) == 0 {
 			views = []viewBlock{{name: "default", body: "include *\n"}}
@@ -88,30 +90,8 @@ func (likeC4ReadabilityAnalyzer) Run(in Input) ([]Finding, error) {
 					Message: fmt.Sprintf("R-LAYOUT: view %q must declare both a non-empty description and explicit autoLayout", vb.name),
 				})
 			}
-			hasTopWildcard := false
-			hasNestedWildcard := false
-			hasAnyWildcard := false
-			included := map[string]bool{}
-			for _, m := range c4IncludeRe.FindAllStringSubmatch(vb.body, -1) {
-				rawInc := strings.TrimSpace(m[1])
-				for _, part := range strings.Split(rawInc, ",") {
-					inc := strings.TrimSpace(part)
-					if inc == "" {
-						continue
-					}
-					if inc == "*" {
-						hasTopWildcard = true
-					}
-					if strings.Count(inc, ".") >= 2 && strings.Contains(inc, "*") {
-						hasNestedWildcard = true
-					}
-					if strings.Contains(inc, "*") || strings.Contains(inc, "->") {
-						hasAnyWildcard = true
-					} else {
-						included[lastSeg(inc)] = true
-					}
-				}
-			}
+			inc := viewIncludes(vb, tree)
+			hasTopWildcard, hasNestedWildcard, hasAnyWildcard, included := inc.top, inc.nested, inc.unresolved, inc.names
 			if hasTopWildcard && hasNestedWildcard {
 				out = append(out, Finding{
 					Code:    "ARCH-READABILITY:R-LEVELS",
@@ -179,8 +159,57 @@ func (likeC4ReadabilityAnalyzer) Run(in Input) ([]Finding, error) {
 	return out, nil
 }
 
+// viewInclude is what a view's include lines draw.
+type viewInclude struct {
+	top, nested bool            // a '*' include; a nested element wildcard
+	unresolved  bool            // an include arc cannot resolve to elements
+	names       map[string]bool // last segments of the elements drawn
+}
+
+// viewIncludes resolves a view's include lines against the model.
+func viewIncludes(vb viewBlock, tree c4Tree) viewInclude {
+	hasTopWildcard := false
+	hasNestedWildcard := false
+	hasAnyWildcard := false
+	included := map[string]bool{}
+	for _, m := range c4IncludeRe.FindAllStringSubmatch(vb.body, -1) {
+		rawInc := strings.TrimSpace(m[1])
+		for _, part := range strings.Split(rawInc, ",") {
+			inc := strings.TrimSpace(part)
+			if inc == "" {
+				continue
+			}
+			if inc == "*" {
+				hasTopWildcard = true
+			}
+			if strings.Count(inc, ".") >= 2 && strings.Contains(inc, "*") {
+				hasNestedWildcard = true
+			}
+			switch {
+			case strings.Contains(inc, "->"):
+				hasAnyWildcard = true
+			case strings.Contains(inc, "*"):
+				// Element wildcards resolve against the model's
+				// nesting, so a leaf's detail view counts only what
+				// it draws (arc-5o1).
+				names, ok := tree.expand(inc, vb.of)
+				if !ok {
+					hasAnyWildcard = true
+				}
+				for _, n := range names {
+					included[lastSeg(n)] = true
+				}
+			default:
+				included[lastSeg(inc)] = true
+			}
+		}
+	}
+	return viewInclude{top: hasTopWildcard, nested: hasNestedWildcard, unresolved: hasAnyWildcard, names: included}
+}
+
 type viewBlock struct {
 	name string
+	of   string // the element a scoped view ('view x of a.b') is about
 	body string
 }
 
@@ -192,6 +221,10 @@ func extractViewBlocks(src string) []viewBlock {
 		open := strings.IndexByte(src[loc[1]:], '{')
 		if open < 0 {
 			continue
+		}
+		var of string
+		if m := c4ViewOfRe.FindStringSubmatch(src[loc[1] : loc[1]+open]); m != nil {
+			of = m[1]
 		}
 		start := loc[1] + open
 		depth := 0
@@ -208,7 +241,7 @@ func extractViewBlocks(src string) []viewBlock {
 			}
 		}
 		if end > start {
-			out = append(out, viewBlock{name: name, body: src[start+1 : end]})
+			out = append(out, viewBlock{name: name, of: of, body: src[start+1 : end]})
 		}
 	}
 	return out
