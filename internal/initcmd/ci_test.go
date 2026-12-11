@@ -176,7 +176,7 @@ func TestCIWorkflowApproval(t *testing.T) {
 				} `yaml:"steps"`
 			} `yaml:"jobs"`
 		}
-		text := fmt.Sprintf(ciWorkflow, provider, ciModule, "v1.2.3")
+		text := fmt.Sprintf(ciWorkflow, provider, ciModule, "v1.2.3", ciRunners[provider])
 		if err := yaml.Unmarshal([]byte(text), &wf); err != nil {
 			t.Fatalf("%s: %v", provider, err)
 		}
@@ -245,5 +245,22 @@ func TestCIGiteaUsesDirectoryTheHostReads(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, ".gitea", "workflows", "arc.yml")); !os.IsNotExist(err) {
 		t.Errorf("stale .gitea/workflows/arc.yml kept: %v", err)
+	}
+}
+
+// TestCIRunnerOverride guards arc-0s6: --ci-runner replaces the provider's
+// default runs-on label.
+func TestCIRunnerOverride(t *testing.T) {
+	pinVersion(t, "v1.2.3")
+	root := newRepo(t, "main.go")
+	if _, err := Run(root, Options{CI: "gitea", CIRunner: "ubuntu-latest"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(root, ".gitea", "workflows", "arc.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), "    runs-on: ubuntu-latest\n") || strings.Contains(string(got), "runs-on: gate") {
+		t.Errorf("runner not overridden:\n%s", got)
 	}
 }

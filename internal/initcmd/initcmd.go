@@ -27,6 +27,9 @@ type Options struct {
 	Jscpd       bool // add the jscpd clone check when the registry lacks it
 
 	CI string // "github" or "gitea" ("none" or ""): write a CI workflow running arc gate (ci.go)
+	// CIRunner is the gate job's runs-on label; "" uses the provider
+	// default (ubuntu-latest on github, gate on gitea).
+	CIRunner string
 	// CIDetected marks CI as chosen by detection rather than requested: an
 	// existing workflow arc does not manage is then a notice, not an error.
 	CIDetected  bool
@@ -102,7 +105,7 @@ func Run(root string, opts Options) (*Result, error) {
 	if opts.CI != "" {
 		if rel, foreign := foreignCI(root, opts.CI); opts.CIDetected && foreign {
 			res.notice("%s exists and is not managed by arc; CI left unchanged (move it aside and rerun, or add the arc gate steps by hand)", rel)
-		} else if err := ensureCI(root, opts.CI, res); err != nil {
+		} else if err := ensureCI(root, opts.CI, opts.CIRunner, res); err != nil {
 			return res, err
 		}
 	}

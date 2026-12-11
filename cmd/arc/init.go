@@ -22,6 +22,7 @@ func runInit(out *output, args []string) int {
 	fs.BoolVar(&opts.Dupl, "dupl", false, "add the dupl duplicate-code check (Go) if the registry lacks it")
 	fs.BoolVar(&opts.Jscpd, "jscpd", false, "add the jscpd duplicate-code check if the registry lacks it")
 	fs.StringVar(&opts.CI, "ci", "", "write a CI workflow running arc gate: github, gitea or none")
+	fs.StringVar(&opts.CIRunner, "ci-runner", "", "runs-on label for the CI gate job (default: ubuntu-latest on github, gate on gitea)")
 	fs.StringVar(&opts.ProjectType, "project-type", "", "canonical .fleet.json project type (game, game-kit, agent-tool, web-service, library, plugin, etc.)")
 	noDetect := fs.Bool("no-detect", false, "apply only the flags given; detect nothing")
 	if err := fs.Parse(args); err != nil {

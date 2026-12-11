@@ -91,8 +91,16 @@ func installVersion() (string, bool) {
 // ciModule is the package the workflow installs.
 const ciModule = "github.com/Yalton/arc/cmd/arc"
 
+// ciRunners is the default runs-on label per provider. On gitea it is the
+// fast-lane label 'gate', so the gate job does not queue behind long test
+// jobs (arc-0s6); --ci-runner overrides it for hosts without such a runner.
+var ciRunners = map[string]string{
+	"github": "ubuntu-latest",
+	"gitea":  "gate",
+}
+
 // ciWorkflow is the workflow text. %[1]s is the provider, %[2]s the module
-// path and %[3]s the version to install.
+// path, %[3]s the version to install and %[4]s the runs-on label.
 const ciWorkflow = ciMarker + ` %[1]s'; rerunning it overwrites this file.
 # Delete the line above to take ownership of the file.
 #
@@ -107,7 +115,7 @@ on:
 
 jobs:
   gate:
-    runs-on: ubuntu-latest
+    runs-on: %[4]s
     steps:
       - uses: actions/checkout@v4
         with:
@@ -125,13 +133,17 @@ jobs:
         run: arc gate --base "origin/$BASE_REF"
 `
 
-// ensureCI writes or refreshes the workflow for provider. An existing file
+// ensureCI writes or refreshes the workflow for provider; runner is the
+// gate job's runs-on label ("" picks the provider default). An existing file
 // without ciMarker is someone else's and makes init fail without touching it.
-func ensureCI(root, provider string, res *Result) error {
+func ensureCI(root, provider, runner string, res *Result) error {
 	rel := ciPath(root, provider)
 	full := filepath.Join(root, filepath.FromSlash(rel))
 	pin, release := installVersion()
-	want := fmt.Sprintf(ciWorkflow, provider, ciModule, pin)
+	if runner == "" {
+		runner = ciRunners[provider]
+	}
+	want := fmt.Sprintf(ciWorkflow, provider, ciModule, pin, runner)
 
 	data, err := os.ReadFile(full)
 	switch {
