@@ -40,6 +40,7 @@ func (cyclesAnalyzer) Run(in Input) ([]Finding, error) {
 				Component: scc[0],
 				Path:      scc[0],
 				Metric:    float64(len(scc)),
+				Members:   scc,
 				Message:   fmt.Sprintf("component dependency cycle involving: %s", strings.Join(scc, " <-> ")),
 			})
 		}

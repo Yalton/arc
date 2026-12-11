@@ -60,11 +60,12 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 	if ctx.rawAnalyzers != nil {
 		*ctx.rawAnalyzers = fs
 	}
-	// accepted marks the findings the baseline covers (--all only, which
-	// has no base to compare with); they are reported as info.
+	// accepted marks the findings the baseline covers; they are reported
+	// as info. Under --all every analyzer is covered; in diff modes only the
+	// base-compared ones (below).
 	var accepted map[int]bool
 	if ctx.All && !ctx.rawFindings {
-		accepted = baselinedAnalyzerFindings(ctx.Root, fs)
+		accepted = baselinedAnalyzerFindings(ctx.Root, fs, nil)
 	}
 	// judged marks analyzers whose remaining findings were compared with the
 	// base: each is new or worse because of this change, so it is reported
@@ -73,6 +74,12 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 	judged := map[string]bool{}
 	if !ctx.All && ctx.BaseRev != "" {
 		fs, judged = dropPreExisting(ctx, fs, overrides)
+		// What the base comparison leaves of a graph analyzer is new or
+		// worse; an owner-approved baseline entry still covers it, as under
+		// --all (arc-im0). Per-file analyzers are not excused here.
+		if !ctx.rawFindings {
+			accepted = baselinedAnalyzerFindings(ctx.Root, fs, judged)
+		}
 	}
 
 	var out []Finding
@@ -144,10 +151,43 @@ func dropPreExisting(ctx *Context, fs []analyzer.Finding, overrides map[string]a
 				pool[k] = append(ms[:i:i], ms[i+1:]...)
 				continue
 			}
+			if withinBaseCycle(f, baseFs) {
+				continue
+			}
 		}
 		out = append(out, f)
 	}
 	return out, compared
+}
+
+// withinBaseCycle reports whether f is a cycle whose members all sat in one
+// cycle at the base revision: a shrunk or split cycle is not new, even when
+// its attributed component and member list changed (arc-im0). The base
+// cycle is not spent, so each part of a split is excused.
+func withinBaseCycle(f analyzer.Finding, baseFs []analyzer.Finding) bool {
+	if f.Code != "AUDIT-CYCLES" || len(f.Members) == 0 {
+		return false
+	}
+	for _, b := range baseFs {
+		if b.Code != f.Code || b.AnalyzerID != f.AnalyzerID {
+			continue
+		}
+		in := map[string]bool{}
+		for _, m := range b.Members {
+			in[m] = true
+		}
+		all := true
+		for _, m := range f.Members {
+			if !in[m] {
+				all = false
+				break
+			}
+		}
+		if all {
+			return true
+		}
+	}
+	return false
 }
 
 var digits = regexp.MustCompile(`[0-9.]+`)

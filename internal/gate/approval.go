@@ -1,10 +1,13 @@
 package gate
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
+	"github.com/Yalton/arc/internal/gitx"
 	"github.com/Yalton/arc/internal/registry"
 )
 
@@ -19,7 +22,8 @@ const (
 // approve its own work: added or promoted concepts, removed or loosened
 // boundaries, removed rules, extended flag expiries and removal deadlines,
 // widened concept paths, a widened ignore list and raised or removed size
-// limits, and removed or narrowed modules. It runs only with --base (CI on pull
+// limits, removed or narrowed modules, and added or raised baseline entries.
+// It runs only with --base (CI on pull
 // requests), so local modes can still propose such changes, and only when
 // the base has a registry (adoption is not judged). Widening is judged on
 // the files in the tree: a pattern set widens when it now matches a file it
@@ -37,7 +41,46 @@ func checkApproval(ctx *Context) ([]Finding, error) {
 	a.deadlines(ctx.BaseReg, ctx.Reg)
 	a.loosened(ctx.BaseReg, ctx.Reg)
 	a.modules(ctx.BaseReg, ctx.Reg)
+	if err := a.baseline(ctx); err != nil {
+		return nil, err
+	}
 	return a.out, nil
+}
+
+// baseline flags entries the change adds to or raises in the baseline file
+// over the comparison commit (arc-im0): baseline entries excuse findings in
+// every mode, so a pull request must not excuse its own. Lowered or dropped
+// entries need no approval.
+func (a *approval) baseline(ctx *Context) error {
+	head, err := LoadBaseline(ctx.Root)
+	if err != nil || head == nil || ctx.BaseRev == "" {
+		return err
+	}
+	var base Baseline
+	data, ok, err := gitx.FileAt(ctx.Root, ctx.BaseRev, BaselineRelPath)
+	if err != nil {
+		return err
+	}
+	if ok {
+		if err := json.Unmarshal(data, &base); err != nil {
+			return fmt.Errorf("%s at %s: %w", BaselineRelPath, ctx.BaseRev, err)
+		}
+	}
+	raised, _ := compareBaselines(base, *head)
+	if len(raised) == 0 {
+		return nil
+	}
+	shown, rest := raised, ""
+	if len(raised) > 3 {
+		shown, rest = raised[:3], fmt.Sprintf("; and %d more", len(raised)-3)
+	}
+	a.out = append(a.out, Finding{
+		Path:  BaselineRelPath,
+		Entry: "baseline",
+		Message: fmt.Sprintf("needs human approval: %d baseline entries added or raised (%s%s)", len(raised), strings.Join(shown, "; "), rest) +
+			". A maintainer approves by adding the " + ApprovalLabel + " label to the pull request.",
+	})
+	return nil
 }
 
 // approvedSkip is the info line of a check skipped because a maintainer

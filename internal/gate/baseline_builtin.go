@@ -257,8 +257,9 @@ func applyFileCountBaseline(ctx *Context, fs []Finding, recorded func(FileBaseli
 
 // baselinedAnalyzerFindings returns the indexes of the analyzer findings the
 // baseline covers: one recorded entry with the same key and a metric at
-// least as high excuses one finding.
-func baselinedAnalyzerFindings(root string, fs []analyzer.Finding) map[int]bool {
+// least as high excuses one finding. A non-nil only limits it to findings
+// of those analyzers.
+func baselinedAnalyzerFindings(root string, fs []analyzer.Finding, only map[string]bool) map[int]bool {
 	base, err := LoadBaseline(root)
 	if err != nil || base == nil || len(base.Analyzers) == 0 {
 		return nil
@@ -266,6 +267,9 @@ func baselinedAnalyzerFindings(root string, fs []analyzer.Finding) map[int]bool 
 	pool := newMetricPool(base.Analyzers)
 	out := map[int]bool{}
 	for i, f := range fs {
+		if only != nil && !only[f.AnalyzerID] {
+			continue
+		}
 		if pool.spend(findingKey(f), f.Metric) {
 			out[i] = true
 		}
