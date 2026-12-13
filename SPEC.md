@@ -1125,10 +1125,12 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   `ARC_LEAKS_CONFIG` (read from the gate's environment, never from the
   judged repository, so a repository cannot loosen its own check). A config
   that does not load or whose patterns do not compile stops the gate with
-  exit 2. Classes: `secret` (high-confidence token formats ported from
-  gitleaks' default rules; rules that need entropy or keyword scoring, such
-  as generic API keys or passwords in assignments, are not covered), `email`,
-  `phone` and `lan`, each with a `public` and a `private` action: `block`,
+  exit 2. Classes: `secret` (the rules of gitleaks v8.30.1's default
+  config, generated from it with their secret groups, entropy thresholds,
+  keywords, paths and allowlists; left out are `generic-api-key`, which
+  gitleaks scores with stopwords and line conditions, and the multi-line
+  `kubernetes-secret-yaml`; `private-key` matches the key's header line),
+  `email`, `phone` and `lan`, each with a `public` and a `private` action: `block`,
   `warn`, `allow`, or `rule` (warn before the config's `warn_until`, block
   from it). The repository's visibility is the registry's
   `leaks.visibility`, private when unset. The defaults follow the rulebook:
@@ -1136,7 +1138,9 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   and apply `rule` to the rest. A finding in a file matching a class's
   `warn_files` (test files, for `secret` and `lan`) warns where it would
   block, and with `--all` nothing blocks (existing lines warn), since the
-  rule judges what a change adds. Personal names are read, one per line
+  rule judges what a change adds. It judges the net change set, so a
+  secret added and removed again within one pull request passes, where
+  gitleaks scanned each commit; rotate a secret that was ever pushed. Personal names are read, one per line
   (`#` and blank lines skipped), from the environment variable the config's
   `names.env` names (`NO_LEAKS_NAMES`, set from the CI secret of the same
   name); each matches case-insensitively as whole words. When it is unset or

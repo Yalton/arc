@@ -15,13 +15,31 @@ import (
 // Fixture values are assembled at run time so this file itself carries no
 // secret, address or host name for any scanner (arc's own gate included).
 var (
-	fakeGitHubToken = "gh" + "p_" + strings.Repeat("a1B2", 9)
-	fakeAWSKey      = "AK" + "IA" + "QWERTYUIOPASDFGH"
+	fakeGitHubToken = "gh" + "p_" + mix(36, alnum)
+	fakeAWSKey      = "AK" + "IA" + mix(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
 	fakeEmail       = "jane.roe" + "@" + "mailhost" + ".com"
 	fakePhone       = "(312) " + "867" + "-5309"
 	fakeLanHost     = "nas" + ".lan"
 	fakeName        = "Zebulon Quux"
 )
+
+const (
+	alnum = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	hexLo = "0123456789abcdef"
+)
+
+// mix returns n deterministic, high-entropy characters from alphabet.
+func mix(n int, alphabet string) string {
+	b := make([]byte, n)
+	x := uint32(2463534242)
+	for i := range b {
+		x ^= x << 13
+		x ^= x >> 17
+		x ^= x << 5
+		b[i] = alphabet[x%uint32(len(alphabet))]
+	}
+	return string(b)
+}
 
 var leaksNow = time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC) // after the built-in warn_until
 
@@ -128,6 +146,9 @@ func TestLeaks_AllowListsAndBoundaries(t *testing.T) {
 			`f := "13128675309123"`,  // digits run on
 			`g := "printer.example.lan"`,
 			`h := "plan"`,
+			`i := "https://user:tok@forge.com/x/y"`,
+			`j := "ops@build.example.net"`,
+			`usage: --bounced a@x.net,b@y.net`,
 		),
 		added(".env.example", "MAIL="+fakeEmail),
 		added("package-lock.json", `"url": "http://`+fakeLanHost+`"`),
@@ -206,6 +227,18 @@ func TestLeaks_DefaultConfigParses(t *testing.T) {
 	if cfg.Names == nil || cfg.Names.Env != "NO_LEAKS_NAMES" || len(cfg.Classes) != 4 {
 		t.Fatalf("unexpected default config: %+v", cfg)
 	}
+	ids := map[string]bool{}
+	for _, c := range cfg.Classes {
+		for _, p := range c.Patterns {
+			if ids[c.ID+":"+p.ID] {
+				t.Errorf("pattern %s:%s repeated", c.ID, p.ID)
+			}
+			ids[c.ID+":"+p.ID] = true
+		}
+	}
+	if n := len(cfg.Classes[3].Patterns); n < 200 {
+		t.Errorf("secret class has %d patterns; want the gitleaks set (over 200)", n)
+	}
 }
 
 // Through git: a pull request adding a secret in a public repository blocks,
@@ -230,5 +263,47 @@ func TestLeaks_BaseModeAndApproval(t *testing.T) {
 	rep = r.gate("base", "approval")
 	if !strings.Contains(findings(rep), "leaks visibility lowered from public") {
 		t.Fatalf("approval: %s", findings(rep))
+	}
+}
+
+// One positive per hand-checked secret rule, so a pattern that silently
+// matches nothing shows up. Every pattern must also compile and parse.
+func TestLeaks_SecretRulePositives(t *testing.T) {
+	cases := map[string]string{
+		"private-key":             "-----BEGIN RSA " + "PRIVATE KEY-----",
+		"aws-access-token":        `key = "` + fakeAWSKey + `"`,
+		"github-pat":              `t := "` + fakeGitHubToken + `"`,
+		"github-fine-grained-pat": "github" + "_pat_" + mix(82, alnum),
+		"github-oauth":            "gh" + "o_" + mix(36, alnum),
+		"github-app-token":        "gh" + "s_" + mix(36, alnum),
+		"gitlab-pat":              "gl" + "pat-" + mix(20, alnum),
+		"slack-bot-token":         "xo" + "xb-" + "1234567890123-1234567890123-" + mix(24, alnum),
+		"stripe-access-token":     `k = "` + "sk" + "_live_" + mix(24, alnum) + `"`,
+		"gcp-api-key":             `k = "` + "AI" + "za" + mix(35, alnum) + `"`,
+		"openai-api-key":          `k = "` + "sk-" + mix(20, alnum) + "T3Blbk" + "FJ" + mix(20, alnum) + `"`,
+		"anthropic-api-key":       `k = "` + "sk-ant-" + "api03-" + mix(93, alnum) + "AA" + `"`,
+		"npm-access-token":        `k = "` + "np" + "m_" + mix(36, "abcdefghijklmnopqrstuvwxyz0123456789") + `"`,
+		"digitalocean-pat":        `k = "` + "do" + "p_v1_" + mix(64, hexLo) + `"`,
+		"jwt":                     `k = "` + "ey" + "J" + mix(20, alnum) + ".ey" + "J" + mix(20, alnum) + "." + mix(20, alnum) + `"`,
+		"slack-webhook-url":       "https://hooks." + "slack.com/services/" + mix(44, alnum),
+	}
+	for id, line := range cases {
+		rep := runLeaks(t, leakCtx(true, nil, added("src/app.py", line)))
+		got := entries(rep)
+		if !strings.Contains(got, "leaks:secret:"+id) {
+			t.Errorf("%s: no finding for its positive; got %q", id, got)
+		}
+		if js, _ := json.Marshal(rep); strings.Contains(string(js), line) {
+			t.Errorf("%s: output carries the line", id)
+		}
+	}
+	// Low-entropy placeholders and the global allowlist pass.
+	for _, line := range []string{
+		"gh" + "p_" + strings.Repeat("a", 36),
+		"AK" + "IA" + "IOSFODNN7EXAMPLE",
+	} {
+		if got := entries(runLeaks(t, leakCtx(true, nil, added("src/app.py", line)))); got != "" {
+			t.Errorf("placeholder %q flagged: %s", line[:6], got)
+		}
 	}
 }

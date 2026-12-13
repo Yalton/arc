@@ -2,6 +2,7 @@ package gate
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"sort"
@@ -80,12 +81,14 @@ func (s leakScan) file(fc gitx.FileChange, names *regexp.Regexp) []Finding {
 	for i := range s.cfg.Classes {
 		c := &s.cfg.Classes[i]
 		sev := s.severity(c.Public, c.Private, c.WarnFiles, fc.Path)
-		if sev == "" || matchesAny(c.AllowFiles, fc.Path) {
+		if sev == "" || matchesAny(c.AllowFiles, fc.Path) || anyMatch(c.allowPaths, fc.Path) {
 			continue
 		}
 		for _, ln := range fc.Added {
-			for _, p := range c.Patterns {
-				if !c.matches(p.re, ln.Text) {
+			lower := strings.ToLower(ln.Text)
+			for j := range c.Patterns {
+				p := &c.Patterns[j]
+				if !c.hit(p, fc.Path, ln.Text, lower) {
 					continue
 				}
 				entry := "leaks:" + c.ID
@@ -103,7 +106,7 @@ func (s leakScan) file(fc gitx.FileChange, names *regexp.Regexp) []Finding {
 	n := s.cfg.Names
 	sev := s.severity(n.Public, n.Private, nil, "")
 	for _, ln := range fc.Added {
-		if boundedMatch(names, ln.Text, nil, wordRune, wordRune) {
+		if wholeWordMatch(names, ln.Text) {
 			out = append(out, Finding{Severity: sev, Path: fc.Path, Line: ln.Num, Entry: "leaks:name",
 				Message: fmt.Sprintf("%s (%s) on an added line; remove it", n.Says, n.Env)})
 		}
@@ -111,35 +114,97 @@ func (s leakScan) file(fc gitx.FileChange, names *regexp.Regexp) []Finding {
 	return out
 }
 
-// matches reports whether re matches text at a place the class's
-// reject_before/reject_after and allow_values let through.
-func (c *leakClass) matches(re *regexp.Regexp, text string) bool {
-	reject := func(r *regexp.Regexp) func(rune) bool {
-		if r == nil {
-			return nil
-		}
-		return func(ch rune) bool { return r.MatchString(string(ch)) }
+// hit reports whether p matches text, a line of path (lower is text in
+// lower case), at a place the pattern and its class let through: keywords
+// present, path accepted, the text before and after the match not
+// rejected (Go's regexp has no lookaround; reject_before/after, matched
+// against the rest of the line on each side, stand in for it), the
+// value's entropy high enough, and no allow list or stopword accepting it.
+func (c *leakClass) hit(p *leakPattern, path, text, lower string) bool {
+	if len(p.Keywords) > 0 && !containsAny(lower, p.Keywords) {
+		return false
 	}
-	return boundedMatch(re, text, c.allowValues, reject(c.before), reject(c.after))
+	if p.path != nil && !p.path.MatchString(path) || anyMatch(p.allowPaths, path) {
+		return false
+	}
+	for _, m := range p.re.FindAllStringSubmatchIndex(text, -1) {
+		if c.before != nil && c.before.MatchString(text[:m[0]]) || c.after != nil && c.after.MatchString(text[m[1]:]) {
+			continue
+		}
+		v := leakValue(text, m, p.Group)
+		if p.Entropy > 0 && shannonEntropy(v) < p.Entropy {
+			continue
+		}
+		if anyMatch(c.allowValues, v) || anyMatch(p.allowValues, v) || containsAny(strings.ToLower(v), c.Stopwords) {
+			continue
+		}
+		return true
+	}
+	return false
 }
 
-// boundedMatch reports a match of re in text that no allow pattern accepts
-// and whose neighbouring characters pass the reject tests (nil: any). Go's
-// regexp has no lookaround, so this stands in for (?<!...) and (?!...).
-func boundedMatch(re *regexp.Regexp, text string, allow []*regexp.Regexp, before, after func(rune) bool) bool {
+// leakValue is the part of a match the pattern judges: group g, or with g
+// 0 the first non-empty group, or the whole match (gitleaks' secretGroup).
+func leakValue(text string, m []int, g int) string {
+	if g > 0 {
+		if m[2*g] < 0 {
+			return ""
+		}
+		return text[m[2*g]:m[2*g+1]]
+	}
+	for i := 2; i+1 < len(m); i += 2 {
+		if m[i] >= 0 && m[i+1] > m[i] {
+			return text[m[i]:m[i+1]]
+		}
+	}
+	return text[m[0]:m[1]]
+}
+
+// shannonEntropy is the Shannon entropy of s in bits per byte, as gitleaks
+// computes it.
+func shannonEntropy(s string) float64 {
+	if s == "" {
+		return 0
+	}
+	var counts [256]int
+	for i := 0; i < len(s); i++ {
+		counts[s[i]]++
+	}
+	n := float64(len(s))
+	e := 0.0
+	for _, c := range counts {
+		if c > 0 {
+			p := float64(c) / n
+			e -= p * math.Log2(p)
+		}
+	}
+	return e
+}
+
+// containsAny reports whether lower contains any of words, which the
+// config loader has put in lower case.
+func containsAny(lower string, words []string) bool {
+	for _, w := range words {
+		if strings.Contains(lower, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// wholeWordMatch reports a match of re in text with no letter, digit or
+// underscore just before or after it.
+func wholeWordMatch(re *regexp.Regexp, text string) bool {
 	for _, loc := range re.FindAllStringIndex(text, -1) {
-		if before != nil && loc[0] > 0 {
-			if r, _ := utf8.DecodeLastRuneInString(text[:loc[0]]); before(r) {
+		if loc[0] > 0 {
+			if r, _ := utf8.DecodeLastRuneInString(text[:loc[0]]); wordRune(r) {
 				continue
 			}
 		}
-		if after != nil && loc[1] < len(text) {
-			if r, _ := utf8.DecodeRuneInString(text[loc[1]:]); after(r) {
+		if loc[1] < len(text) {
+			if r, _ := utf8.DecodeRuneInString(text[loc[1]:]); wordRune(r) {
 				continue
 			}
-		}
-		if anyMatch(allow, text[loc[0]:loc[1]]) {
-			continue
 		}
 		return true
 	}
