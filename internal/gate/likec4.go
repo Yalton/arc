@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -37,7 +38,7 @@ func checkLikeC4(ctx *Context) ([]Finding, error) {
 	if got == "" && strings.TrimSpace(string(existing)) != "" {
 		return nil, nil // hand-written map without arc markers: arc never manages it (arc-t6d)
 	}
-	if got != want {
+	if withoutCounts(got) != withoutCounts(want) {
 		return []Finding{{
 			Severity: Error,
 			Path:     rel,
@@ -46,6 +47,20 @@ func checkLikeC4(ctx *Context) ([]Finding, error) {
 		}}, nil
 	}
 	return nil, nil
+}
+
+// Before arc-ego, arc wrote each component's file and symbol count into the
+// block. Repositories move to a new arc one by one, so a block written by an
+// older arc on the owner's machine or a worker still meets a newer gate in
+// CI. The counts carry no structure, so the comparison leaves them out.
+var (
+	c4CountTechnology = regexp.MustCompile(`(?m)^[ \t]*technology '\d+ files, \d+ symbols'\n`)
+	c4CountInFocus    = regexp.MustCompile(`(description 'Focused view for [^'(]*?) \(\d+ files, \d+ symbols\)'`)
+)
+
+func withoutCounts(block string) string {
+	block = c4CountTechnology.ReplaceAllString(block, "")
+	return c4CountInFocus.ReplaceAllString(block, "$1'")
 }
 
 func extractC4Block(src string) string {
