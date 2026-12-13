@@ -21,8 +21,8 @@ const (
 // checkApproval reports structural registry changes an agent could make to
 // approve its own work: added or promoted concepts, removed or loosened
 // boundaries, removed rules, extended flag expiries and removal deadlines,
-// widened concept paths, a widened ignore list and raised or removed size
-// limits, removed or narrowed modules, and added or raised baseline entries.
+// widened concept paths, a widened ignore list, raised or removed size
+// limits, a leaks visibility lowered from public, removed or narrowed modules, and added or raised baseline entries.
 // It runs only with --base (CI on pull
 // requests), so local modes can still propose such changes, and only when
 // the base has a registry (adoption is not judged). Widening is judged on
@@ -194,6 +194,9 @@ func (a *approval) loosened(base, head *registry.Registry) {
 	}
 	limit("file_lines", base.Limits.FileLines, head.Limits.FileLines)
 	limit("function_lines", base.Limits.FunctionLines, head.Limits.FunctionLines)
+	if base.PublicLeaks() && !head.PublicLeaks() {
+		a.add("leaks.visibility", "leaks visibility lowered from public (fewer leak classes block)")
+	}
 }
 
 // modules reports module entries removed and modules whose paths no longer

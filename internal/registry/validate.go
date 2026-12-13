@@ -213,6 +213,9 @@ func (v *validator) misc() {
 			v.add("checks["+k.ID+"].command", "missing command")
 		}
 	}
+	if l := v.r.Leaks; l != nil && l.Visibility != "" && l.Visibility != VisibilityPublic && l.Visibility != VisibilityPrivate {
+		v.add("leaks.visibility", "visibility %q is not %s or %s", l.Visibility, VisibilityPublic, VisibilityPrivate)
+	}
 }
 
 // SortProblems orders problems by entry then message, for stable output.

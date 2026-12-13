@@ -38,10 +38,30 @@ type Registry struct {
 	Limits         Limits                    `yaml:"limits"`
 	Checks         []Check                   `yaml:"checks"`
 	Analyzers      map[string]AnalyzerConfig `yaml:"analyzers,omitempty"`
+	// Leaks configures the gate's leaks check for this repository.
+	Leaks *Leaks `yaml:"leaks,omitempty"`
 	// Beads marks a repository that tracks work in beads; the agent snippet
 	// then carries the bead template line. It is a registry field rather
 	// than a probe for .beads/ so rendering depends only on tracked files.
 	Beads bool `yaml:"beads"`
+}
+
+// Leaks is the registry's leaks section. Visibility is "public" for a
+// repository that is or may be published, which makes more leak classes
+// block (gate leaks check); unset or "private" otherwise.
+type Leaks struct {
+	Visibility string `yaml:"visibility,omitempty"`
+}
+
+// Leak visibilities accepted in Leaks.Visibility.
+const (
+	VisibilityPublic  = "public"
+	VisibilityPrivate = "private"
+)
+
+// PublicLeaks reports whether the leaks check treats the repository as public.
+func (r *Registry) PublicLeaks() bool {
+	return r.Leaks != nil && r.Leaks.Visibility == VisibilityPublic
 }
 
 // AnalyzerConfig configures a built-in analyzer's mode and thresholds in .arch/registry.yaml.
