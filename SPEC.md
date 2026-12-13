@@ -159,6 +159,9 @@ checks:                         # external tools, run by gate
     baseline: true
 
 beads: true                     # repo tracks work in beads (snippet bead line)
+
+leaks:                          # optional: the gate's leaks check (see "leaks")
+  visibility: public            # public | private (default private)
 ```
 
 `ignore_defaults: true` adds `registry.DefaultIgnore` to `ignore` (arc-yhi):
@@ -197,6 +200,7 @@ Validation rules (`arc validate`, also run by `gate`):
   `talks_to` entry has a `to` naming another existing concept (not the
   concept itself, no `to` twice in one concept) and a non-empty `via`;
 - `beads`, when present, is a boolean (default `false`);
+- `leaks.visibility`, when set, is `public` or `private`;
 - `modules`: unknown keys in an entry are errors, like everywhere else; `id`
   is required, unique among modules and matches `[A-Za-z0-9][A-Za-z0-9._-]*`
   (upper case allowed, so a module keeps its own name); every `paths` glob
@@ -501,6 +505,7 @@ unchanged.
 | `checks.*` | an external command reports a finding not in its baseline (compared as a multiset: a finding fails when its normalized form occurs more times than in the baseline); for the duplicate-code ids `dupl` and `jscpd` the message is `duplicates existing code: <line>; extend or reuse the existing code instead of copying` |
 | `reasons` | the change adds a non-draft concept (or turns a draft into one) without a `reason`; skipped when the comparison point has no registry (adoption); with `--all`, every non-draft concept needs one |
 | `approval` | `--base` only: the registry change is structural (below) and the pull request lacks the `arch-approved` label |
+| `leaks` | an added line carries a secret, email address, phone number, `.lan` host name or one of the owner's personal names, in a class the repository's visibility blocks (see "leaks") |
 | `drafts` | warning only: draft concepts exist; in diff modes only when the change touches the registry or a draft's files (arc-fkf); `--all` lists every draft |
 | `baseline` | never fails: an info line when `.arch/baseline.json` has file entries for paths the repository no longer has, naming `arc baseline --builtin` to drop them without approval (arc-u6e) |
 
@@ -573,7 +578,8 @@ surface; for the last, reference it from the program's real entry point.
 `approval` compares the registry at the merge base with the head and fails
 each structural change with `needs human approval: <change>. A maintainer
 approves by adding the arch-approved label to the pull request.` Structural
-changes: an added concept, or a draft promoted to a concept; a removed
+changes: an added concept, or a draft promoted to a concept; a `leaks.visibility`
+of `public` lowered or removed (`leaks visibility lowered from public`); a removed
 boundary, or one whose `deny` no longer covers a file it covered or whose
 `from` now covers a file it did not; a rule removed from a concept (also by
 removing the concept); a flag's `expires` or a removal's `remove_by` moved
@@ -1109,6 +1115,40 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   strings on added code lines (skipped for `infrastructure`/`knowledge` repos,
   test files, and lines marked `arc:allow`), and blocks newly added files that
   duplicate an existing exported interface symbol.
+- **`leaks`:** the fleet rule no-leaks (yalt/rulebook `fleet/rules.json`,
+  owner decision 2026-12-13, orchestrator-4fu route b), so no repository
+  needs its own CI copy of it. It reads every added line of every changed
+  file, comments, docs and data files included; it does not skip test,
+  ignored or non-source files the way `standards` does, and `arc:allow` does
+  not suppress it. Its patterns, allow lists and actions come from the
+  built-in `internal/gate/leaks.yaml`, or from the file named by
+  `ARC_LEAKS_CONFIG` (read from the gate's environment, never from the
+  judged repository, so a repository cannot loosen its own check). A config
+  that does not load or whose patterns do not compile stops the gate with
+  exit 2. Classes: `secret` (high-confidence token formats ported from
+  gitleaks' default rules; rules that need entropy or keyword scoring, such
+  as generic API keys or passwords in assignments, are not covered), `email`,
+  `phone` and `lan`, each with a `public` and a `private` action: `block`,
+  `warn`, `allow`, or `rule` (warn before the config's `warn_until`, block
+  from it). The repository's visibility is the registry's
+  `leaks.visibility`, private when unset. The defaults follow the rulebook:
+  public repositories block every class; private ones allow `.lan` names
+  and apply `rule` to the rest. A finding in a file matching a class's
+  `warn_files` (test files, for `secret` and `lan`) warns where it would
+  block, and with `--all` nothing blocks (existing lines warn), since the
+  rule judges what a change adds. Personal names are read, one per line
+  (`#` and blank lines skipped), from the environment variable the config's
+  `names.env` names (`NO_LEAKS_NAMES`, set from the CI secret of the same
+  name); each matches case-insensitively as whole words. When it is unset or
+  empty the check prints the info line `personal names not checked:
+  NO_LEAKS_NAMES is unset or empty ...` and goes on. A finding names the
+  file, line and rule (`leaks:email`, `leaks:secret:github-pat`,
+  `leaks:name`), never the matched text. Private addresses and workstation
+  paths stay with `standards` (`base:hardcoded-ip`, `base:hardcoded-host-path`).
+  The CI workflow `arc init --ci` writes passes `NO_LEAKS_NAMES` from the
+  secret. arc binaries older than v0.3.13 reject the registry's `leaks` key
+  (unknown keys are errors), so set it only once the repository's CI pin
+  is at v0.3.13 or later.
 - **`rules`:** runs approved `regex` rules from the local offline cache
   (`rules-bundle.json` in arc's cache directory) in `<1ms` without network I/O; `arc hook`
   similarly enforces approved `path` rules offline.

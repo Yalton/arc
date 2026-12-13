@@ -81,7 +81,10 @@ concepts:
     name: Gate
     summary: Deterministic checks over a change set for pre-commit and CI, one file per check.
     paths: ["internal/gate/**"]
-    aliases: [check, placement, structure, size, flags, removals]
+    aliases: [check, placement, structure, size, flags, removals, leaks, secrets]
+    env:
+      - ARC_LEAKS_CONFIG # path of a file replacing the leaks check's built-in leaks.yaml (internal/gate/leaks_config.go)
+      - NO_LEAKS_NAMES # the owner's personal names for the leaks check, one per line, from a CI secret (internal/gate/leaks.go)
     reason: The enforcement point for pre-commit and CI; checks share one change-set model.
     rules:
       - Judge only the change set unless --all; pre-existing problems in untouched files pass.

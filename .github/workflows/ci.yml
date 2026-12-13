@@ -33,4 +33,6 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           # A maintainer approves structural registry changes with this label.
           ARC_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'arch-approved') && '1' || '0' }}
+          # The owner's personal names for the leaks check; never committed.
+          NO_LEAKS_NAMES: ${{ secrets.NO_LEAKS_NAMES }}
         run: go run ./cmd/arc gate --base "origin/$BASE_REF"

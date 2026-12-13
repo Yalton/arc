@@ -1,0 +1,149 @@
+# Default configuration of the gate's leaks check (internal/gate/leaks.go,
+# SPEC.md "leaks"). Set ARC_LEAKS_CONFIG to the path of a file in this format
+# to replace it: the file is read by the gate, never from the repository being
+# judged, so a repository cannot loosen its own check.
+#
+# Reference: the fleet rule no-leaks (yalt/rulebook fleet/rules.json, checks
+# no-leaks.mjs and fleet/no-leaks.json, owner decision on map-a6pe,
+# 2026-12-13). Private addresses and workstation paths are not checked here:
+# the standards check's base:hardcoded-ip and base:hardcoded-host-path cover them.
+#
+# Actions, per class and the repository's visibility (registry leaks.visibility,
+# private when unset): block, warn, allow, or rule (warn before warn_until,
+# block from that date). A finding in a file matched by warn_files warns where
+# it would block. Patterns are Go (RE2) regular expressions; reject_before and
+# reject_after are character classes the character just before or after a
+# match may not be (RE2 has no lookaround). allow_values are matched against
+# the matched text, allow_files and skip_files against the repository path.
+
+warn_until: "2026-12-20"
+
+skip_files:
+  - "**/package-lock.json"
+  - "**/pnpm-lock.yaml"
+  - "**/yarn.lock"
+  - "**/go.sum"
+  - "**/Cargo.lock"
+  - "**/*.min.js"
+  # Third-party data that carries its maintainers' addresses by design.
+  - "**/public_suffix_list.dat"
+
+names:
+  says: personal name from the owner's list
+  # One name per line; blank lines and lines starting with # are ignored. A
+  # name matches case-insensitively as whole words; spaces match any run of
+  # white space. When the variable is unset or empty the names are not checked.
+  env: NO_LEAKS_NAMES
+  public: block
+  private: rule
+
+classes:
+  - id: lan
+    says: .lan host name
+    fix: use a name from config or the environment
+    public: block
+    private: allow
+    patterns:
+      - id: lan
+        pattern: '(?i)\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.lan\b'
+    allow_values: ['(?i)(?:^|\.)example\.lan$']
+    allow_files: &examples
+      - "**/.env.example"
+      - "**/*.example"
+      - "**/*.example.*"
+      - "docs/examples/**"
+    warn_files: &tests
+      - "**/*_test.go"
+      - "**/*.test.*"
+      - "**/*_test.py"
+      - "**/test_*.py"
+      - "**/test/**"
+      - "**/tests/**"
+      - "**/testdata/**"
+      - "**/fixtures/**"
+
+  - id: email
+    says: email address
+    fix: use an example.com address, or read it from config
+    public: block
+    private: rule
+    patterns:
+      - id: email
+        pattern: '(?i)\b[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|dev|co|us|me|ai|app|edu|gov|info|biz|xyz|cloud|email|uk|de|ca|eu)\b'
+    allow_values:
+      - '(?i)@example\.(?:com|org|net)$'
+      - '(?i)^(?:no-?reply|noreply)@'
+      - '(?i)@users\.noreply\.'
+      - '(?i)^(?:git|forgejo|gitea)@' # SSH remote users, not mailboxes
+    allow_files: *examples
+
+  - id: phone
+    says: phone number
+    fix: use a 555 number, or read it from config
+    public: block
+    private: rule
+    patterns:
+      - id: phone
+        pattern: '(?:\+1[ .-]?)?\(?[2-9]\d{2}\)?[ .-][2-9]\d{2}[ .-]\d{4}'
+    reject_before: '[0-9.]'
+    reject_after: '[0-9.]'
+    allow_values: ['555[ .-]\d{4}$']
+    allow_files: *examples
+
+  # High-confidence token formats from gitleaks' default rules
+  # (github.com/gitleaks/gitleaks config/gitleaks.toml), the reference
+  # check's engine. Rules that need entropy or keyword scoring (generic API
+  # keys, passwords in assignments) are not here.
+  - id: secret
+    says: secret
+    fix: remove it, rotate it, and read it from the environment or a secret store
+    public: block
+    private: rule
+    warn_files: *tests
+    patterns:
+      - id: private-key
+        pattern: '-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----'
+      - id: aws-access-token
+        pattern: '\b(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}\b'
+      - id: github-pat
+        pattern: '\bghp_[0-9a-zA-Z]{36}\b'
+      - id: github-fine-grained-pat
+        pattern: '\bgithub_pat_\w{82}\b'
+      - id: github-oauth
+        pattern: '\bgho_[0-9a-zA-Z]{36}\b'
+      - id: github-app-token
+        pattern: '\b(?:ghu|ghs)_[0-9a-zA-Z]{36}\b'
+      - id: github-refresh-token
+        pattern: '\bghr_[0-9a-zA-Z]{36}\b'
+      - id: gitlab-pat
+        pattern: '\bglpat-[\w-]{20}\b'
+      - id: slack-token
+        pattern: '\bxox[abposr]-(?:\d+-)+[a-zA-Z0-9-]{8,}'
+      - id: slack-webhook-url
+        pattern: 'hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56}'
+      - id: discord-webhook-url
+        pattern: 'discord(?:app)?\.com/api/webhooks/\d+/[\w-]{60,}'
+      - id: stripe-access-token
+        pattern: '\b(?:sk|rk)_(?:test|live|prod)_[a-zA-Z0-9]{10,99}\b'
+      - id: gcp-api-key
+        pattern: '\bAIza[\w-]{35}\b'
+      - id: openai-api-key
+        pattern: '\bsk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,74}|[a-zA-Z0-9]{20})T3BlbkFJ[A-Za-z0-9_-]{20,74}\b'
+      - id: anthropic-api-key
+        pattern: '\bsk-ant-(?:api03|admin01)-[a-zA-Z0-9_-]{93}AA\b'
+      - id: huggingface-access-token
+        pattern: '\bhf_[a-zA-Z]{34}\b'
+      - id: npm-access-token
+        pattern: '(?i)\bnpm_[a-z0-9]{36}\b'
+      - id: pypi-upload-token
+        pattern: 'pypi-AgEIcHlwaS5vcmc[\w-]{50,}'
+      - id: sendgrid-api-token
+        pattern: '(?i)\bSG\.[a-z0-9_-]{22}\.[a-z0-9_-]{43}\b'
+      - id: twilio-api-key
+        pattern: '\bSK[0-9a-fA-F]{32}\b'
+      - id: digitalocean-token
+        pattern: '\bdo[opr]_v1_[a-f0-9]{64}\b'
+      - id: telegram-bot-token
+        pattern: '\b\d{5,16}:AA[\w-]{33}\b'
+      - id: jwt
+        pattern: '\beyJ[A-Za-z0-9_-]{17,}\.eyJ[A-Za-z0-9_-]{17,}\.[A-Za-z0-9_-]{10,}'

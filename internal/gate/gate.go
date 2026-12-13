@@ -69,6 +69,9 @@ type Context struct {
 	AnalyzerOverrides map[string]analyzer.RuleConfig        // optional per-analyzer policy overrides (v0.2)
 	ExpectedLikeC4    func() (path, want string, err error) // optional LikeC4 staleness provider: the resolved map file and its expected block; path "" means nothing to judge (wired by cmd/arc)
 	Now               time.Time
+	// Getenv reads the environment for checks that take settings from it
+	// (leaks: ARC_LEAKS_CONFIG and the names variable); nil means os.Getenv.
+	Getenv func(string) string
 	// Progress, when set, receives check timing lines (progress.go): a check
 	// still running after SlowCheck, and how long it took. Verbose reports
 	// every check's time. Timeout, when positive, bounds the whole run.
@@ -137,6 +140,7 @@ var Checks = []Check{
 	{"standards", checkStandards},
 	{"analyzers", checkAnalyzers},
 	{"likec4", checkLikeC4},
+	{"leaks", checkLeaks},
 	{"rules", checkCachedRules},
 	{"drafts", checkDrafts},
 }
