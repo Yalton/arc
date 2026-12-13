@@ -5,64 +5,49 @@ model {
     description 'Deterministic Go CLI that keeps agent-built codebases inside their architecture: a per-repo registry, placement and brief lookups, a gate for pre-commit and CI, and thin harness hook adapters. It never calls an LLM.'
     cli = component 'CLI' {
       description 'Command-line entry point; flag parsing, dispatch, text and --json output, exit codes.'
-      technology '18 files, 0 symbols'
     }
     registry = component 'Registry' {
       description 'Schema, load, validation, glob ownership and rendering of .arch/registry.yaml.'
-      technology '11 files, 59 symbols'
     }
     gitx = component 'Git access' {
       description 'Repository root, file lists and change sets, by shelling out to git.'
-      technology '7 files, 42 symbols'
     }
     gate = component 'Gate' {
       description 'Deterministic checks over a change set for pre-commit and CI, one file per check.'
-      technology '23 files, 50 symbols'
     }
     imports = component 'Import extraction' {
       description 'Imports of Go, Python, TS/JS, C# and GDScript files resolved to repository paths, for the boundaries check and graph audits.'
-      technology '13 files, 5 symbols'
     }
     brief = component 'Brief and place' {
       description 'Owning-concept lookup with closest-concept suggestions, and compact agent-facing briefs.'
-      technology '3 files, 32 symbols'
     }
     symbols = component 'Symbols' {
       summary 'Exported symbols per file and concept (Go via go/parser, Python, TS/JS, C#, GDScript and Rust by line scanning), shown as what a concept provides, …'
       description 'Exported symbols per file and concept (Go via go/parser, Python, TS/JS, C#, GDScript and Rust by line scanning), shown as what a concept provides, and arc find\'s ranked search over them and the registry.'
-      technology '9 files, 27 symbols'
     }
     initcmd = component 'Init' {
       description 'arc init — registry skeleton, --scan drafts, render, pre-commit hook and harness setup.'
-      technology '14 files, 13 symbols'
     }
     hook = component 'Harness hooks' {
       description 'Harness-agnostic hook decisions plus per-harness payload adapters.'
-      technology '14 files, 19 symbols'
     }
     beads = component 'Beads integration' {
       description 'bd CLI wrapper, bead triage against the registry, and active bead tile-contract enforcement; optional, skipped when bd or a workspace is missing.'
-      technology '3 files, 35 symbols'
     }
     rules = component 'Declarative rules' {
       description 'Polyglot <0.2s rule runner (ast_grep, linter_cmd, forbidden_pattern, forbidden_import, required_pattern), curated starter packs, and deterministic stack detection (arc detect).'
-      technology '7 files, 16 symbols'
     }
     analyzer = component 'Analyzer engine' {
       description 'Uniform pluggable Analyzer registry and built-in architectural flaw analyzers shared by arc gate and arc audit.'
-      technology '20 files, 22 symbols'
     }
     audit = component 'Audit' {
       description 'arc audit — deterministic drift report, LikeC4 architecture sync, and graph audits (cycles, hubs, layers, dead modules).'
-      technology '12 files, 47 symbols'
     }
     server = component 'Server daemon' {
       description 'arc serve — single-binary local/remote HTTP server, SQLite store, embedded Web UI, and offline rule-bundle cache client.'
-      technology '6 files, 51 symbols'
     }
     mcp = component 'MCP server' {
       description 'Streamable HTTP and stdio JSON-RPC 2.0 MCP tools backed by the server store.'
-      technology '1 files, 5 symbols'
     }
   }
 

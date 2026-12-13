@@ -6,11 +6,9 @@ model {
       description 'Tactical roguelite'
       combat = component 'Combat' {
         description 'Combat loop'
-        technology '15 files, 60 symbols'
       }
       core = component 'Core' {
         description 'Shared types'
-        technology '4 files, 12 symbols'
       }
     }
   }
@@ -39,7 +37,7 @@ views {
 
   view sundering_combat of games.chainShot.sundering.combat {
     title 'Combat — Component Focus'
-    description 'Focused view for combat (15 files, 60 symbols)'
+    description 'Focused view for combat'
     include games.chainShot.sundering.combat
     autoLayout LeftRight
   }
