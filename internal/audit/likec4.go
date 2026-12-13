@@ -100,7 +100,6 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 			}
 			fmt.Fprintf(&b, "%s      description %s\n", in, c4Quote(n.Summary))
 		}
-		fmt.Fprintf(&b, "%s      technology %s\n", in, c4Quote(fmt.Sprintf("%d files, %d symbols", n.FileCount, n.SymbolCount)))
 		b.WriteString(in + "    }\n")
 		if n.FileCount > 10 {
 			largeComps = append(largeComps, n)
@@ -154,7 +153,7 @@ func RenderLikeC4(reg *registry.Registry, g *GraphReport) string {
 			cid := c4Ident(lc.ID)
 			fmt.Fprintf(&b, "\n  view %s_%s of %s.%s {\n", sysID, cid, ref, cid)
 			fmt.Fprintf(&b, "    title %s\n", c4Quote(lc.Name+" — Component Focus"))
-			fmt.Fprintf(&b, "    description %s\n", c4Quote(fmt.Sprintf("Focused view for %s (%d files, %d symbols)", lc.ID, lc.FileCount, lc.SymbolCount)))
+			fmt.Fprintf(&b, "    description %s\n", c4Quote("Focused view for "+lc.ID))
 			fmt.Fprintf(&b, "    include %s.%s\n", ref, cid)
 			b.WriteString("    autoLayout LeftRight\n")
 			b.WriteString("  }\n")

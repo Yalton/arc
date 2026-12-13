@@ -3,10 +3,8 @@
 model {
   voice = system 'voice' {
     daemon = component 'Daemon' {
-      technology '0 files, 0 symbols'
     }
     extension = component 'Extension' {
-      technology '0 files, 0 symbols'
     }
   }
 
