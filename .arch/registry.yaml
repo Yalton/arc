@@ -84,7 +84,7 @@ concepts:
     aliases: [check, placement, structure, size, flags, removals, leaks, secrets]
     env:
       - ARC_LEAKS_CONFIG # path of a file replacing the leaks check's built-in leaks.yaml (internal/gate/leaks_config.go)
-      - NO_LEAKS_NAMES # the owner's personal names for the leaks check, one per line, from a CI secret (internal/gate/leaks.go)
+      - NO_LEAKS_NAMES # the owner's personal names for the leaks check, one per line, from a CI secret, or the instance-wide Actions variable as fallback (internal/gate/leaks.go)
     reason: The enforcement point for pre-commit and CI; checks share one change-set model.
     rules:
       - Judge only the change set unless --all; pre-existing problems in untouched files pass.

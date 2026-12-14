@@ -28,5 +28,14 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           ARC_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'arch-approved') && '1' || '0' }}
           # The owner's personal names for the leaks check; never committed.
-          NO_LEAKS_NAMES: ${{ secrets.NO_LEAKS_NAMES }}
-        run: arc gate --base "origin/$BASE_REF"
+          # A secret set for the repository, organization or user wins; the
+          # instance-wide Actions variable of the same name is the fallback.
+          NO_LEAKS_NAMES: ${{ secrets.NO_LEAKS_NAMES || vars.NO_LEAKS_NAMES }}
+        run: |
+          # Variables are not masked in job logs; mask each name before
+          # anything can print it (arc itself never prints the names).
+          printf '%s\n' "$NO_LEAKS_NAMES" | tr -d '\r' | while IFS= read -r name; do
+            case "$name" in ''|'#'*) continue ;; esac
+            echo "::add-mask::$name"
+          done
+          arc gate --base "origin/$BASE_REF"
