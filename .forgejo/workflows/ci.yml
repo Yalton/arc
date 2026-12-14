@@ -38,7 +38,7 @@ jobs:
           NO_LEAKS_NAMES: ${{ secrets.NO_LEAKS_NAMES || vars.NO_LEAKS_NAMES }}
         run: |
           # Variables are not masked in job logs; mask each name first.
-          printf '%s\n' "$NO_LEAKS_NAMES" | tr -d '\r' | while IFS= read -r name; do
+          printf '%s\n' "$NO_LEAKS_NAMES" | tr -d '\r' | while read -r name; do
             case "$name" in ''|'#'*) continue ;; esac
             echo "::add-mask::$name"
           done
