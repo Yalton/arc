@@ -221,3 +221,7 @@ analyzers:
 
 # arc tracks its own work in beads; the snippet asks for the triage fields.
 beads: true
+
+# The gate's leaks check: this repository is public (mirrored to GitHub Yalton/arc).
+leaks:
+  visibility: public
