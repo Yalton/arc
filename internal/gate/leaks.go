@@ -233,7 +233,7 @@ func (s leakScan) names(getenv func(string) string) (*regexp.Regexp, *Finding) {
 	list := parseNameList(getenv(n.Env))
 	if len(list) == 0 {
 		return nil, &Finding{Severity: Info, Entry: "leaks:name",
-			Message: fmt.Sprintf("personal names not checked: %s is unset or empty (set it from the CI secret of the same name)", n.Env)}
+			Message: fmt.Sprintf("personal names not checked: %s is unset or empty (set it from the CI secret or Actions variable of the same name)", n.Env)}
 	}
 	// Longest first, so a name is not hidden by a shorter one it starts with.
 	sort.Slice(list, func(i, j int) bool { return len(list[i]) > len(list[j]) })

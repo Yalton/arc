@@ -1150,7 +1150,11 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   `leaks:name`), never the matched text. Private addresses and workstation
   paths stay with `standards` (`base:hardcoded-ip`, `base:hardcoded-host-path`).
   The CI workflow `arc init --ci` writes passes `NO_LEAKS_NAMES` from the
-  secret. arc binaries older than v0.3.13 reject the registry's `leaks` key
+  secret of that name and, when the secret is empty or unset, from the Actions
+  variable of that name, so one instance-wide variable (Forgejo and Gitea site
+  administration, Actions, Variables) covers every organization without a
+  secret in each. Variables are not masked in job logs, so the step first
+  emits an `::add-mask::` line for each name before arc runs. arc binaries older than v0.3.13 reject the registry's `leaks` key
   (unknown keys are errors), so set it only once the repository's CI pin
   is at v0.3.13 or later.
 - **`rules`:** runs approved `regex` rules from the local offline cache

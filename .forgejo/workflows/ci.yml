@@ -34,5 +34,12 @@ jobs:
           # A maintainer approves structural registry changes with this label.
           ARC_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'arch-approved') && '1' || '0' }}
           # The owner's personal names for the leaks check; never committed.
-          NO_LEAKS_NAMES: ${{ secrets.NO_LEAKS_NAMES }}
-        run: go run ./cmd/arc gate --base "origin/$BASE_REF"
+          # A secret wins; the instance-wide Actions variable is the fallback.
+          NO_LEAKS_NAMES: ${{ secrets.NO_LEAKS_NAMES || vars.NO_LEAKS_NAMES }}
+        run: |
+          # Variables are not masked in job logs; mask each name first.
+          printf '%s\n' "$NO_LEAKS_NAMES" | tr -d '\r' | while IFS= read -r name; do
+            case "$name" in ''|'#'*) continue ;; esac
+            echo "::add-mask::$name"
+          done
+          go run ./cmd/arc gate --base "origin/$BASE_REF"
