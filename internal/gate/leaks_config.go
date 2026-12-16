@@ -53,7 +53,7 @@ type leakClass struct {
 	Private  string        `yaml:"private"`
 	Patterns []leakPattern `yaml:"patterns"`
 	// Prefixes are workstation path prefixes (host-path) beyond the home
-	// directories in the patterns, e.g. /data/. Env names a variable whose
+	// directories in the patterns, e.g. the /data mount. Env names a variable whose
 	// lines add to them, one prefix per line, as the names list does; unset
 	// means the prefixes alone. Both are optional.
 	Prefixes []string `yaml:"prefixes"`
