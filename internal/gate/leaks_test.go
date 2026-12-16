@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -162,11 +163,20 @@ func TestLeaks_AllowListsAndBoundaries(t *testing.T) {
 func TestLeaks_TestFilesAndAllModeWarn(t *testing.T) {
 	ctx := leakCtx(true, nil, added("pkg/x_test.go", fakeGitHubToken, fakeEmail))
 	rep := runLeaks(t, ctx)
-	// warn_files soften secrets in tests; email has no warn_files and blocks.
-	want := "warning pkg/x_test.go:1 leaks:secret:github-pat\nerror pkg/x_test.go:2 leaks:email"
+	// In a public repository warn_files does not soften: secrets in test
+	// files block like anywhere else (arc-4ze).
+	want := "error pkg/x_test.go:1 leaks:secret:github-pat\nerror pkg/x_test.go:2 leaks:email"
 	if got := entries(rep); got != want {
 		t.Fatalf("findings:\n%s\nwant:\n%s", got, want)
 	}
+	// Private repositories keep today's behaviour: the warning stays.
+	ctx = leakCtx(false, nil, added("pkg/x_test.go", fakeGitHubToken))
+	ctx.Now = leaksNow // after warn_until, so the rule would block but for warn_files
+	rep = runLeaks(t, ctx)
+	if rep.Errors != 0 || rep.Warnings != 1 {
+		t.Fatalf("private test file: %d errors, %d warnings:\n%s", rep.Errors, rep.Warnings, entries(rep))
+	}
+	// --all still warns everywhere: the rule judges what a change adds.
 	ctx = leakCtx(true, nil, added("pkg/x.go", fakeGitHubToken))
 	ctx.All = true
 	rep = runLeaks(t, ctx)
@@ -224,7 +234,7 @@ func TestLeaks_DefaultConfigParses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Names == nil || cfg.Names.Env != "NO_LEAKS_NAMES" || len(cfg.Classes) != 4 {
+	if cfg.Names == nil || cfg.Names.Env != "NO_LEAKS_NAMES" || len(cfg.Classes) != 6 {
 		t.Fatalf("unexpected default config: %+v", cfg)
 	}
 	ids := map[string]bool{}
@@ -238,6 +248,27 @@ func TestLeaks_DefaultConfigParses(t *testing.T) {
 	}
 	if n := len(cfg.Classes[3].Patterns); n < 200 {
 		t.Errorf("secret class has %d patterns; want the gitleaks set (over 200)", n)
+	}
+	// The arc-4ze classes: private addresses and workstation paths, with
+	// commit-message scanning on private-ip, lan and email, and the path
+	// prefixes coming from the configuration and its environment variable.
+	byID := map[string]leakClass{}
+	for _, c := range cfg.Classes {
+		byID[c.ID] = c
+	}
+	ip := byID["private-ip"]
+	if ip.Public != leakBlock || ip.Private != leakAllow || !ip.Messages {
+		t.Errorf("private-ip: %+v", ip)
+	}
+	hp := byID["host-path"]
+	if hp.Public != leakBlock || hp.Private != leakAllow || hp.Env != "ARC_LEAKS_PATH_PREFIXES" ||
+		len(hp.Prefixes) != 1 || hp.Prefixes[0] != "/data/" || hp.Messages {
+		t.Errorf("host-path: %+v", hp)
+	}
+	for _, id := range []string{"lan", "email"} {
+		if !byID[id].Messages {
+			t.Errorf("%s class must judge commit messages", id)
+		}
 	}
 }
 
@@ -304,6 +335,128 @@ func TestLeaks_SecretRulePositives(t *testing.T) {
 	} {
 		if got := entries(runLeaks(t, leakCtx(true, nil, added("src/app.py", line)))); got != "" {
 			t.Errorf("placeholder %q flagged: %s", line[:6], got)
+		}
+	}
+}
+
+// The arc-4ze fixture values, assembled the same way as the secrets above so
+// this file itself carries no private address or workstation path for arc's
+// own gate.
+var (
+	fakePrivateIP = "192.168." + "77.1"
+	fakeULA       = "fd" + "7a:115c:a1e0::1"
+	fakeWorkPath  = "/data/" + "fast/Projects/app"
+	fakeHomePath  = "/home/" + "someone/project"
+	fakeWinPath   = `C:\Users\` + `someone\repo`
+	fakeSrvPath   = "/srv/" + "team/data"
+)
+
+func TestLeaks_PublicBlocksPrivateIPsAndPaths(t *testing.T) {
+	ctx := leakCtx(true, nil,
+		added("docs/notes.md",
+			"endpoint "+fakePrivateIP,
+			"v6 "+fakeULA,
+			"documentation ranges stay allowed: 192.0.2.1 and 203.0.113.9",
+		),
+		added("config/settings.json", `"path": "`+fakeWorkPath+`"`),
+		added("config/settings.yaml", "home: "+fakeHomePath),
+		added("cmd/app/main.go",
+			`// serve on `+fakePrivateIP+` for the lab`,
+			`root := "`+fakeWinPath+`"`,
+		),
+		added("pkg/x_test.go", "target "+fakeWorkPath),
+		added(".env.example", "HOST="+fakePrivateIP),
+	)
+	rep := runLeaks(t, ctx)
+	want := strings.Join([]string{
+		"error docs/notes.md:1 leaks:private-ip:ipv4",
+		"error docs/notes.md:2 leaks:private-ip:ipv6",
+		"error config/settings.json:1 leaks:host-path:prefix",
+		"error config/settings.yaml:1 leaks:host-path:home",
+		"error cmd/app/main.go:1 leaks:private-ip:ipv4",
+		"error cmd/app/main.go:2 leaks:host-path:home",
+		"error pkg/x_test.go:1 leaks:host-path:prefix",
+	}, "\n")
+	if got := entries(rep); got != want {
+		t.Fatalf("findings:\n%s\nwant:\n%s", got, want)
+	}
+	// No output may carry an address or a path.
+	if js, _ := json.Marshal(rep); strings.Contains(string(js), fakePrivateIP) ||
+		strings.Contains(string(js), fakeULA) || strings.Contains(string(js), fakeWorkPath) ||
+		strings.Contains(string(js), fakeHomePath) || strings.Contains(string(js), fakeWinPath) {
+		t.Fatalf("output carries a matched value:\n%s", js)
+	}
+}
+
+func TestLeaks_PrivateKeepsAddressesAndPathsWithStandards(t *testing.T) {
+	ctx := leakCtx(false, nil,
+		added("docs/notes.md", "endpoint "+fakePrivateIP, "v6 "+fakeULA),
+		added("config/settings.json", `"path": "`+fakeWorkPath+`"`),
+		added("cmd/app/main.go", `// on `+fakePrivateIP),
+	)
+	if got := entries(runLeaks(t, ctx)); got != "" {
+		t.Fatalf("private repository leaves addresses and paths to standards, got:\n%s", got)
+	}
+}
+
+func TestLeaks_PathPrefixesFromEnvironment(t *testing.T) {
+	// The environment's prefixes add to the configured /data/ one; a missing
+	// trailing separator is added by the loader.
+	env := map[string]string{"ARC_LEAKS_PATH_PREFIXES": "# workstation mounts\n/srv/team\n"}
+	ctx := leakCtx(true, env, added("a.go", `p := "`+fakeSrvPath+`"`, `q := "`+fakeWorkPath+`"`))
+	want := "error a.go:1 leaks:host-path:prefix\nerror a.go:2 leaks:host-path:prefix"
+	if got := entries(runLeaks(t, ctx)); got != want {
+		t.Fatalf("with the variable:\n%s\nwant:\n%s", got, want)
+	}
+	// Without it the configured prefixes still apply, and a path outside
+	// them passes.
+	ctx = leakCtx(true, nil, added("a.go", `p := "`+fakeSrvPath+`"`, `q := "`+fakeWorkPath+`"`, `r := "relative/data/path"`))
+	want = "error a.go:2 leaks:host-path:prefix"
+	if got := entries(runLeaks(t, ctx)); got != want {
+		t.Fatalf("without the variable:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Through git: in a public repository the full message of every commit from
+// the merge base to HEAD is judged; a private repository keeps not reading
+// them. Findings name the commit's short hash and the rule, never the text.
+func TestLeaks_CommitMessages(t *testing.T) {
+	t.Setenv("NO_LEAKS_NAMES", "")
+	t.Setenv(LeaksConfigEnv, "")
+	msg := "deploy to " + fakePrivateIP + " via " + fakeLanHost + " cc " + fakeEmail
+	for _, public := range []bool{true, false} {
+		reg := baseRegistry
+		if public {
+			reg += "leaks:\n  visibility: public\n"
+		}
+		r := newRepo(t, reg)
+		r.write("main.go", "package main\n")
+		r.render()
+		r.commitAll("base")
+		r.git("branch", "base")
+		r.write("main.go", "package main\n\n// ok\n")
+		r.git("add", "-A")
+		r.git("commit", "-q", "-m", msg)
+		rep := r.gate("base", "leaks")
+		got := entries(rep)
+		if public {
+			for _, want := range []string{"leaks:lan", "leaks:email", "leaks:private-ip:ipv4"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("public: no finding for %q in:\n%s", want, got)
+				}
+			}
+			if !regexp.MustCompile(`commit [0-9a-f]{8}`).MatchString(got) {
+				t.Errorf("public: findings must name the commit's short hash:\n%s", got)
+			}
+			for _, v := range []string{fakePrivateIP, fakeLanHost, fakeEmail} {
+				if strings.Contains(got, v) {
+					t.Errorf("public: output carries the message text:\n%s", got)
+				}
+			}
+			continue
+		}
+		if got != "" {
+			t.Errorf("private: commit messages must not be read, got:\n%s", got)
 		}
 	}
 }

@@ -46,19 +46,29 @@ type leakNames struct {
 }
 
 type leakClass struct {
-	ID           string        `yaml:"id"`
-	Says         string        `yaml:"says"`
-	Fix          string        `yaml:"fix"`
-	Public       string        `yaml:"public"`
-	Private      string        `yaml:"private"`
-	Patterns     []leakPattern `yaml:"patterns"`
-	RejectBefore string        `yaml:"reject_before"`
-	RejectAfter  string        `yaml:"reject_after"`
-	AllowValues  []string      `yaml:"allow_values"`
-	AllowPaths   []string      `yaml:"allow_paths"`
-	Stopwords    []string      `yaml:"stopwords"`
-	AllowFiles   []string      `yaml:"allow_files"`
-	WarnFiles    []string      `yaml:"warn_files"`
+	ID       string        `yaml:"id"`
+	Says     string        `yaml:"says"`
+	Fix      string        `yaml:"fix"`
+	Public   string        `yaml:"public"`
+	Private  string        `yaml:"private"`
+	Patterns []leakPattern `yaml:"patterns"`
+	// Prefixes are workstation path prefixes (host-path) beyond the home
+	// directories in the patterns, e.g. /data/. Env names a variable whose
+	// lines add to them, one prefix per line, as the names list does; unset
+	// means the prefixes alone. Both are optional.
+	Prefixes []string `yaml:"prefixes"`
+	Env      string   `yaml:"env"`
+	// Messages lets the class also judge commit message bodies (with --base
+	// in a public repository). Optional; false for most classes.
+	Messages bool `yaml:"messages"`
+
+	RejectBefore string   `yaml:"reject_before"`
+	RejectAfter  string   `yaml:"reject_after"`
+	AllowValues  []string `yaml:"allow_values"`
+	AllowPaths   []string `yaml:"allow_paths"`
+	Stopwords    []string `yaml:"stopwords"`
+	AllowFiles   []string `yaml:"allow_files"`
+	WarnFiles    []string `yaml:"warn_files"`
 
 	before, after *regexp.Regexp
 	allowValues   []*regexp.Regexp
@@ -178,7 +188,15 @@ func (c *leakClass) compile() error {
 	if err := checkGlobs("allow_files", c.AllowFiles); err != nil {
 		return err
 	}
-	return checkGlobs("warn_files", c.WarnFiles)
+	for i, p := range c.Prefixes {
+		if strings.TrimSpace(p) == "" {
+			return fmt.Errorf("prefixes[%d]: empty prefix", i)
+		}
+	}
+	if err := checkGlobs("warn_files", c.WarnFiles); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (p *leakPattern) compile() error {

@@ -4,9 +4,62 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestMessageLog(t *testing.T) {
+	root := newRepo(t)
+	if msgs, err := MessageLog(root, ""); err != nil || msgs != nil {
+		t.Fatalf("no commits: %+v, %v", msgs, err)
+	}
+	write(t, root, "a.txt", "1\n")
+	commitAll(t, root, "base")
+	base := strings.TrimSpace(git(t, root, "rev-parse", "HEAD"))
+	write(t, root, "a.txt", "2\n")
+	commitAll(t, root, "second\n\nwith a body line")
+	git(t, root, "checkout", "-q", "-b", "side", base)
+	write(t, root, "b.txt", "x\n")
+	commitAll(t, root, "side commit")
+	git(t, root, "checkout", "-q", "main")
+	git(t, root, "merge", "-q", "--no-ff", "-m", "merge side into main", "side")
+
+	msgs, err := MessageLog(root, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every commit since the base, merge commits included, newest first.
+	if len(msgs) != 3 {
+		t.Fatalf("MessageLog = %+v", msgs)
+	}
+	var bodies, hashes []string
+	merged := false
+	for _, m := range msgs {
+		bodies = append(bodies, m.Body)
+		hashes = append(hashes, m.Hash)
+		if strings.HasPrefix(m.Body, "merge side") {
+			merged = true
+		}
+	}
+	if !merged {
+		t.Errorf("the merge commit is missing: %+v", msgs)
+	}
+	if !strings.Contains(strings.Join(bodies, "\n"), "with a body line") {
+		t.Errorf("full bodies missing: %q", bodies)
+	}
+	for _, h := range hashes {
+		if len(h) != 40 {
+			t.Errorf("hash %q is not full length", h)
+		}
+	}
+	// The base itself is not in base..HEAD.
+	for _, h := range hashes {
+		if h == base {
+			t.Error("the base commit is in its own range")
+		}
+	}
+}
 
 func TestHistory(t *testing.T) {
 	root := newRepo(t)

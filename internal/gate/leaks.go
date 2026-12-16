@@ -14,13 +14,16 @@ import (
 )
 
 // checkLeaks scans the lines the change adds for secrets, email addresses,
-// phone numbers, .lan host names and the owner's personal names (SPEC.md,
-// "leaks"; the fleet rule no-leaks). What blocks depends on the
-// repository's visibility (registry leaks.visibility) and the class's
-// action in the configuration (leaks.yaml, or ARC_LEAKS_CONFIG). Findings
-// name the file, line and rule, never the matched text. Unlike the standards
-// check it reads every added line: comments, docs and data files leak too.
-// With --all nothing blocks: the rule judges what a change adds, so
+// phone numbers, .lan host names, private IP addresses, home and workstation
+// paths, and the owner's personal names (SPEC.md, "leaks"; the fleet rule
+// no-leaks). What blocks depends on the repository's visibility (registry
+// leaks.visibility) and the class's action in the configuration (leaks.yaml,
+// or ARC_LEAKS_CONFIG). In a public repository warn_files does not soften:
+// test files block like any other, and the full messages of the commits from
+// the merge base to HEAD are scanned for the classes that opt in (messages).
+// Findings name the file, line and rule, never the matched text. Unlike the
+// standards check it reads every added line: comments, docs and data files
+// leak too. With --all nothing blocks: the rule judges what a change adds, so
 // existing lines only warn.
 func checkLeaks(ctx *Context) ([]Finding, error) {
 	if ctx.Changes == nil {
@@ -40,12 +43,25 @@ func checkLeaks(ctx *Context) ([]Finding, error) {
 	if info != nil {
 		out = append(out, *info)
 	}
+	prefixes := make(map[string]*regexp.Regexp, len(cfg.Classes))
+	for i := range cfg.Classes {
+		if re := compilePrefixes(&cfg.Classes[i], getenv); re != nil {
+			prefixes[cfg.Classes[i].ID] = re
+		}
+	}
 	for _, fc := range ctx.Changes.Files {
 		if fc.Status == gitx.Deleted || len(fc.Added) == 0 || matchesAny(cfg.SkipFiles, fc.Path) {
 			continue
 		}
-		fs := s.file(fc, names)
+		fs := s.file(fc, names, prefixes)
 		sort.SliceStable(fs, func(i, j int) bool { return fs[i].Line < fs[j].Line })
+		out = append(out, fs...)
+	}
+	if s.public && ctx.Base && ctx.BaseRev != "" {
+		fs, err := s.commitMessages(prefixes)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, fs...)
 	}
 	return out, nil
@@ -58,7 +74,9 @@ type leakScan struct {
 }
 
 // severity turns a class policy into a finding severity for path; "" means
-// the class is allowed and not reported.
+// the class is allowed and not reported. warn_files soften a blocking class
+// only in private repositories: in a public one test files block like any
+// other file (arc-4ze).
 func (s leakScan) severity(public, private string, warnFiles []string, path string) Severity {
 	policy := private
 	if s.public {
@@ -70,13 +88,13 @@ func (s leakScan) severity(public, private string, warnFiles []string, path stri
 	case leakWarn:
 		return Warning
 	}
-	if s.ctx.All || path != "" && matchesAny(warnFiles, path) {
+	if s.ctx.All || !s.public && path != "" && matchesAny(warnFiles, path) {
 		return Warning
 	}
 	return Error
 }
 
-func (s leakScan) file(fc gitx.FileChange, names *regexp.Regexp) []Finding {
+func (s leakScan) file(fc gitx.FileChange, names *regexp.Regexp, prefixes map[string]*regexp.Regexp) []Finding {
 	var out []Finding
 	for i := range s.cfg.Classes {
 		c := &s.cfg.Classes[i]
@@ -97,6 +115,15 @@ func (s leakScan) file(fc gitx.FileChange, names *regexp.Regexp) []Finding {
 				}
 				out = append(out, Finding{Severity: sev, Path: fc.Path, Line: ln.Num, Entry: entry,
 					Message: fmt.Sprintf("%s (%s) on an added line; %s", c.Says, entry, c.Fix)})
+			}
+		}
+		if re := prefixes[c.ID]; re != nil {
+			entry := "leaks:" + c.ID + ":prefix"
+			for _, ln := range fc.Added {
+				if re.MatchString(ln.Text) {
+					out = append(out, Finding{Severity: sev, Path: fc.Path, Line: ln.Num, Entry: entry,
+						Message: fmt.Sprintf("%s (%s) on an added line; %s", c.Says, entry, c.Fix)})
+				}
 			}
 		}
 	}
@@ -230,7 +257,7 @@ func (s leakScan) names(getenv func(string) string) (*regexp.Regexp, *Finding) {
 	if n == nil || s.severity(n.Public, n.Private, nil, "") == "" {
 		return nil, nil
 	}
-	list := parseNameList(getenv(n.Env))
+	list := parseLineList(getenv(n.Env))
 	if len(list) == 0 {
 		return nil, &Finding{Severity: Info, Entry: "leaks:name",
 			Message: fmt.Sprintf("personal names not checked: %s is unset or empty (set it from the CI secret or Actions variable of the same name)", n.Env)}
@@ -248,8 +275,9 @@ func (s leakScan) names(getenv func(string) string) (*regexp.Regexp, *Finding) {
 	return regexp.MustCompile(`(?i)(?:` + strings.Join(alts, "|") + `)`), nil
 }
 
-// parseNameList reads one name per line, skipping blank and # lines.
-func parseNameList(text string) []string {
+// parseLineList reads one entry per line, skipping blank and # lines. It
+// serves the names list and the workstation path prefixes.
+func parseLineList(text string) []string {
 	var out []string
 	for _, l := range strings.Split(text, "\n") {
 		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
@@ -257,4 +285,89 @@ func parseNameList(text string) []string {
 		}
 	}
 	return out
+}
+
+// compilePrefixes builds the pattern of a class's workstation path prefixes:
+// the configuration's prefixes plus one per line from its environment
+// variable (unset or empty means the configuration's alone), each matched
+// with at least one path segment after it and a missing separator added, so
+// "/data" reads as "/data/". It returns nil when there are no prefixes.
+func compilePrefixes(c *leakClass, getenv func(string) string) *regexp.Regexp {
+	var alts []string
+	add := func(p string) {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			return
+		}
+		if !strings.HasSuffix(p, "/") && !strings.HasSuffix(p, "\\") {
+			p += "/"
+		}
+		alts = append(alts, regexp.QuoteMeta(p))
+	}
+	for _, p := range c.Prefixes {
+		add(p)
+	}
+	if c.Env != "" {
+		for _, p := range parseLineList(getenv(c.Env)) {
+			add(p)
+		}
+	}
+	if len(alts) == 0 {
+		return nil
+	}
+	// The prefix must stand at a path boundary, so a relative path such as
+	// assets/data/files/ is not read as an absolute one.
+	return regexp.MustCompile(`(?:^|[^\w./-])(?:` + strings.Join(alts, "|") + `)[A-Za-z0-9._-]+`)
+}
+
+// commitMessages scans the full message of every commit from the merge base
+// to HEAD in public repositories, for the classes that opt in with messages.
+// A finding names the commit's short hash and the rule, never the message or
+// a matched value. Private repositories do not read commit messages today
+// and keep that behaviour.
+func (s leakScan) commitMessages(prefixes map[string]*regexp.Regexp) ([]Finding, error) {
+	msgs, err := gitx.MessageLog(s.ctx.Root, s.ctx.BaseRev)
+	if err != nil {
+		return nil, fmt.Errorf("leaks: reading commit messages: %w", err)
+	}
+	var out []Finding
+	for _, m := range msgs {
+		short := m.Hash
+		if len(short) > 8 {
+			short = short[:8]
+		}
+		for i := range s.cfg.Classes {
+			c := &s.cfg.Classes[i]
+			if !c.Messages {
+				continue
+			}
+			sev := s.severity(c.Public, c.Private, nil, "")
+			if sev == "" {
+				continue
+			}
+			for _, ln := range strings.Split(m.Body, "\n") {
+				lower := strings.ToLower(ln)
+				for j := range c.Patterns {
+					p := &c.Patterns[j]
+					if !c.hit(p, "", ln, lower) {
+						continue
+					}
+					entry := "leaks:" + c.ID
+					if p.ID != c.ID {
+						entry += ":" + p.ID
+					}
+					out = append(out, Finding{Severity: sev, Path: "commit " + short, Entry: entry,
+						Message: fmt.Sprintf("%s (%s) in the message of commit %s; %s", c.Says, entry, short, c.Fix)})
+				}
+				// The class's prefixes judge message lines too, so a
+				// workstation path in a message is caught like in a file.
+				if re := prefixes[c.ID]; re != nil && re.MatchString(ln) {
+					entry := "leaks:" + c.ID + ":prefix"
+					out = append(out, Finding{Severity: sev, Path: "commit " + short, Entry: entry,
+						Message: fmt.Sprintf("%s (%s) in the message of commit %s; %s", c.Says, entry, short, c.Fix)})
+				}
+			}
+		}
+	}
+	return out, nil
 }

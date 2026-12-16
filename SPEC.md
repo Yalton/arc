@@ -505,7 +505,7 @@ unchanged.
 | `checks.*` | an external command reports a finding not in its baseline (compared as a multiset: a finding fails when its normalized form occurs more times than in the baseline); for the duplicate-code ids `dupl` and `jscpd` the message is `duplicates existing code: <line>; extend or reuse the existing code instead of copying` |
 | `reasons` | the change adds a non-draft concept (or turns a draft into one) without a `reason`; skipped when the comparison point has no registry (adoption); with `--all`, every non-draft concept needs one |
 | `approval` | `--base` only: the registry change is structural (below) and the pull request lacks the `arch-approved` label |
-| `leaks` | an added line carries a secret, email address, phone number, `.lan` host name or one of the owner's personal names, in a class the repository's visibility blocks (see "leaks") |
+| `leaks` | an added line carries a secret, email address, phone number, `.lan` host name, private IP address, home or workstation path or one of the owner's personal names, in a class the repository's visibility blocks (see "leaks"); in a public repository with `--base`, a commit message from the merge base to HEAD carrying one of the message classes does too |
 | `drafts` | warning only: draft concepts exist; in diff modes only when the change touches the registry or a draft's files (arc-fkf); `--all` lists every draft |
 | `baseline` | never fails: an info line when `.arch/baseline.json` has file entries for paths the repository no longer has, naming `arc baseline --builtin` to drop them without approval (arc-u6e) |
 
@@ -1130,15 +1130,26 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   keywords, paths and allowlists; left out are `generic-api-key`, which
   gitleaks scores with stopwords and line conditions, and the multi-line
   `kubernetes-secret-yaml`; `private-key` matches the key's header line),
-  `email`, `phone` and `lan`, each with a `public` and a `private` action: `block`,
+  `email`, `phone`, `lan`, `private-ip` (the RFC 1918 ranges, link-local
+  and unique-local IPv6; the RFC 5737 documentation ranges are public
+  addresses by definition and never match) and `host-path` (the home
+  directories `/home/`, `/Users/` and `C:\Users\`, plus the workstation
+  path prefixes in the class's `prefixes` list and the lines of its
+  `env` variable, one per line as the names list is read, `#` and blank
+  lines skipped; unset means the `prefixes` alone, which ship with
+  `/data/`), each with a `public` and a `private` action: `block`,
   `warn`, `allow`, or `rule` (warn before the config's `warn_until`, block
   from it). The repository's visibility is the registry's
   `leaks.visibility`, private when unset. The defaults follow the rulebook:
-  public repositories block every class; private ones allow `.lan` names
-  and apply `rule` to the rest. A finding in a file matching a class's
-  `warn_files` (test files, for `secret` and `lan`) warns where it would
-  block, and with `--all` nothing blocks (existing lines warn), since the
-  rule judges what a change adds. It judges the net change set, so a
+  public repositories block every class; private ones allow `.lan` names,
+  private addresses and workstation paths (the `standards` check's
+  `base:hardcoded-ip` and `base:hardcoded-host-path` keep covering those
+  there) and apply `rule` to the rest. A finding in a file matching a
+  class's `warn_files` (test files, for `secret` and `lan`) warns where it
+  would block, but only in private repositories: in a public one every
+  class blocks everywhere, test files included (arc-4ze). With `--all`
+  nothing blocks (existing lines warn), since the rule judges what a
+  change adds. It judges the net change set, so a
   secret added and removed again within one pull request passes, where
   gitleaks scanned each commit; rotate a secret that was ever pushed. Personal names are read, one per line
   (`#` and blank lines skipped), from the environment variable the config's
@@ -1147,9 +1158,18 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   empty the check prints the info line `personal names not checked:
   NO_LEAKS_NAMES is unset or empty ...` and goes on. A finding names the
   file, line and rule (`leaks:email`, `leaks:secret:github-pat`,
-  `leaks:name`), never the matched text. Private addresses and workstation
-  paths stay with `standards` (`base:hardcoded-ip`, `base:hardcoded-host-path`).
-  The CI workflow `arc init --ci` writes passes `NO_LEAKS_NAMES` from the
+  `leaks:private-ip:ipv4`, `leaks:host-path:prefix`, `leaks:name`), never
+  the matched text. In a public repository judged with `--base`, the full
+  message of every commit from the merge base to HEAD, merge commits
+  included, is scanned too for the classes that opt in with `messages:
+  true` (`lan`, `email` and `private-ip` by default); a finding names the
+  commit's short hash and the rule, never the message. Private repositories
+  do not read commit messages. The workstation path prefixes come from the
+  class's `env` variable (`ARC_LEAKS_PATH_PREFIXES`, one prefix per line,
+  added to the configured `prefixes`; a missing trailing separator is
+  added), never from code.
+  The CI workflow `arc init --ci` writes passes `NO_LEAKS_NAMES` and
+  `ARC_LEAKS_PATH_PREFIXES` from the
   secret of that name and, when the secret is empty or unset, from the Actions
   variable of that name, so one instance-wide variable (Forgejo and Gitea site
   administration, Actions, Variables) covers every organization without a

@@ -36,6 +36,9 @@ jobs:
           # The owner's personal names for the leaks check; never committed.
           # A secret wins; the instance-wide Actions variable is the fallback.
           NO_LEAKS_NAMES: ${{ secrets.NO_LEAKS_NAMES || vars.NO_LEAKS_NAMES }}
+          # Extra workstation path prefixes for the leaks check, one per
+          # line, beyond the built-in home directories and /data/.
+          ARC_LEAKS_PATH_PREFIXES: ${{ secrets.ARC_LEAKS_PATH_PREFIXES || vars.ARC_LEAKS_PATH_PREFIXES }}
         run: |
           # Variables are not masked in job logs; mask each name first.
           printf '%s\n' "$NO_LEAKS_NAMES" | tr -d '\r' | while read -r name; do
