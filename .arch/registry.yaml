@@ -85,6 +85,7 @@ concepts:
     env:
       - ARC_LEAKS_CONFIG # path of a file replacing the leaks check's built-in leaks.yaml (internal/gate/leaks_config.go)
       - NO_LEAKS_NAMES # the owner's personal names for the leaks check, one per line, from a CI secret, or the instance-wide Actions variable as fallback (internal/gate/leaks.go)
+      - ARC_LEAKS_PATH_PREFIXES # extra workstation path prefixes for the leaks check, one per line, added to the config's own prefixes (internal/gate/leaks.go)
     reason: The enforcement point for pre-commit and CI; checks share one change-set model.
     rules:
       - Judge only the change set unless --all; pre-existing problems in untouched files pass.

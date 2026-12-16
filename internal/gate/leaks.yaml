@@ -5,13 +5,16 @@
 #
 # Reference: the fleet rule no-leaks (yalt/rulebook fleet/rules.json, checks
 # no-leaks.mjs and fleet/no-leaks.json, owner decision on map-a6pe,
-# 2026-12-13). Private addresses and workstation paths are not checked here:
-# the standards check's base:hardcoded-ip and base:hardcoded-host-path cover them.
+# 2026-12-13). Private addresses and workstation paths are checked here for
+# public repositories (private-ip and host-path, arc-4ze); standards'
+# base:hardcoded-ip and base:hardcoded-host-path still cover private ones.
 #
 # Actions, per class and the repository's visibility (registry leaks.visibility,
 # private when unset): block, warn, allow, or rule (warn before warn_until,
 # block from that date). A finding in a file matched by warn_files warns where
-# it would block. Patterns are Go (RE2) regular expressions. RE2 has no
+# it would block, but only in private repositories; in a public one every
+# class blocks everywhere, test files included (arc-4ze). Patterns are Go
+# (RE2) regular expressions. RE2 has no
 # lookaround, so reject_before and reject_after are expressions the rest of
 # the line before or after a match may not match. allow_values and
 # stopwords are matched against the value (the matched text, or the secret's
@@ -45,6 +48,7 @@ classes:
     fix: use a name from config or the environment
     public: block
     private: allow
+    messages: true
     patterns:
       - id: lan
         pattern: '(?i)\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.lan\b'
@@ -69,6 +73,7 @@ classes:
     fix: use an example.com address, or read it from config
     public: block
     private: rule
+    messages: true
     patterns:
       - id: email
         pattern: '(?i)\b[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|dev|co|us|me|ai|app|edu|gov|info|biz|xyz|cloud|email|uk|de|ca|eu)\b'
@@ -965,3 +970,31 @@ classes:
       - id: zendesk-secret-key
         pattern: '(?i)[\w.-]{0,50}?(?:zendesk)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{40})(?:[\x60''"\s;]|\\[nr]|$)'
         keywords: ['zendesk']
+
+  # Private addresses and workstation paths (arc-4ze): public repositories
+  # block them on every added line, docs and tests included; private ones
+  # leave them to standards. RFC 5737 ranges never match; examples allowed.
+  - id: private-ip
+    says: private IP address
+    fix: read endpoints from config or the environment
+    public: block
+    private: allow
+    messages: true
+    allow_files: *examples
+    patterns:
+      - id: ipv4
+        pattern: '\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})\b'
+      - id: ipv6 # unique-local (fc00::/7) and link-local (fe80::/10)
+        pattern: '(?i)\b(?:f[cd][0-9a-f]{2}:[0-9a-f:]*|fe[89ab][0-9a-f]:(?:[0-9a-f]{0,4}:){1,7}[0-9a-f]{0,4})\b'
+  - id: host-path
+    says: home or workstation path
+    fix: use a relative path, config, or an environment variable
+    public: block
+    private: allow
+    allow_files: *examples
+    # prefixes plus env's lines, one per line (unset: prefixes alone).
+    prefixes: [/data/]
+    env: ARC_LEAKS_PATH_PREFIXES
+    patterns:
+      - id: home
+        pattern: '(?:/home/[A-Za-z0-9._-]+/|/Users/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+\\)'

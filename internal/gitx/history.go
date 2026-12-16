@@ -99,6 +99,42 @@ func Log(root, base string) ([]Commit, error) {
 	return commits, nil
 }
 
+// CommitMessage is one commit's full message, merges included.
+type CommitMessage struct {
+	Hash string
+	Body string
+}
+
+// MessageLog returns every commit in base..HEAD, merge commits included,
+// newest first, with its full message body (git log --format with %B). It
+// reads what the commits say, where Log reads what they touched; the leaks
+// check scans these messages in public repositories.
+func MessageLog(root, base string) ([]CommitMessage, error) {
+	if !HasHead(root) {
+		return nil, nil
+	}
+	rng := "HEAD"
+	if base != "" {
+		rng = base + "..HEAD"
+	}
+	out, err := run(root, nil, "log", "--no-color", "--format=%x01%H%x00%B%x00", rng)
+	if err != nil {
+		return nil, err
+	}
+	var msgs []CommitMessage
+	for _, rec := range strings.Split(string(out), "\x01") {
+		if rec == "" {
+			continue
+		}
+		hash, body, ok := strings.Cut(rec, "\x00")
+		if !ok || hash == "" {
+			return nil, fmt.Errorf("git log: malformed record %q", rec)
+		}
+		msgs = append(msgs, CommitMessage{Hash: hash, Body: strings.TrimRight(body, "\n")})
+	}
+	return msgs, nil
+}
+
 // TreeFiles returns the content of every regular file (mode 100644 or
 // 100755) in rev's tree for which keep returns true (every one when keep is
 // nil), keyed by repo-relative path. Symlinks and submodules are left out.

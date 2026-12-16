@@ -134,6 +134,10 @@ jobs:
           # A secret set for the repository, organization or user wins; the
           # instance-wide Actions variable of the same name is the fallback.
           NO_LEAKS_NAMES: ${{ secrets.NO_LEAKS_NAMES || vars.NO_LEAKS_NAMES }}
+          # Extra workstation path prefixes for the leaks check, one per
+          # line, beyond the built-in home directories and /data/ (the
+          # variable itself is not a secret; arc never prints it).
+          ARC_LEAKS_PATH_PREFIXES: ${{ secrets.ARC_LEAKS_PATH_PREFIXES || vars.ARC_LEAKS_PATH_PREFIXES }}
         run: |
           # Variables are not masked in job logs; mask each name before
           # anything can print it (arc itself never prints the names). read
