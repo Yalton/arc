@@ -102,6 +102,10 @@ type Concept struct {
 	// show (HTTP, D-Bus, cron). They count for AUDIT-DEAD and are drawn in
 	// the LikeC4 map; the other graph audits stay import-based.
 	TalksTo []TalksTo `yaml:"talks_to,omitempty"`
+	// Tests lists globs of test files that exercise the concept when arc
+	// cannot link them itself (AUDIT-UNTESTED-COMPONENTS). Unlike paths they
+	// grant no ownership, so several concepts may list the same files.
+	Tests []string `yaml:"tests,omitempty"`
 }
 
 // Concept kinds accepted in Concept.Kind; the empty kind is an ordinary concept.

@@ -83,3 +83,81 @@ func TestUntestedSeesTopLevelPythonTests(t *testing.T) {
 		t.Errorf("untested = %q, want only extension", got)
 	}
 }
+
+// Integration tests in a separate test project reach API features over
+// HTTP and infrastructure through a namespace no concept is named after
+// (arc-2o6). A route the tests request and a namespace they import both
+// count; a feature no test reaches stays flagged.
+func TestUntestedSeesRoutesAndNamespacesFromTestProject(t *testing.T) {
+	got := untestedIDs(t, map[string]string{
+		"src/Shop.Api/Features/Orders/OrderEndpoints.cs": "namespace Shop.Api.Features.Orders;\n" +
+			"var g = app.MapGroup(\"/shops/{shopId:guid}/orders\");\ng.MapGet(\"/\", List);\n",
+		"src/Shop.Api/Features/Billing/InvoiceEndpoints.cs": "namespace Shop.Api.Features.Billing;\n" +
+			"app.MapGet(\"/shops/{shopId}/invoices/{invoiceId}\", Get);\n",
+		"src/Shop.Api/Features/Reports/ReportEndpoints.cs": "namespace Shop.Api.Features.Reports;\n" +
+			"app.MapGet(\"/shops/{shopId}/reports\", List);\n",
+		"deploy/Shop.Deploy/StackBuilder.cs": "namespace Acme.Cloud.Stacks;\npublic class StackBuilder {}\n",
+		"tests/Shop.IntegrationTests/OrderFlowTests.cs": "using Xunit;\n" +
+			"await client.PostAsync($\"/shops/{shopId}/orders\", body);\n" +
+			"await client.GetAsync($\"http://localhost/shops/{shopId}/invoices/{id}?expand=lines\");\n",
+		"tests/Shop.IntegrationTests/SynthCheck.cs": "using Acme.Cloud.Stacks;\nnew StackBuilder();\n",
+	}, []registry.Concept{
+		concept("orders", "src/Shop.Api/Features/Orders/**"),
+		concept("billing", "src/Shop.Api/Features/Billing/**"),
+		concept("reports", "src/Shop.Api/Features/Reports/**"),
+		concept("infra", "deploy/**"),
+	})
+	if len(got) != 1 || got[0] != "reports" {
+		t.Errorf("untested = %q, want only reports", got)
+	}
+}
+
+// A request is charged to the most specific route it hits: a test of a
+// nested route does not prove the shorter parent route of another feature.
+func TestUntestedRouteCreditsMostSpecific(t *testing.T) {
+	got := untestedIDs(t, map[string]string{
+		"src/Orders/Api.ts": "router.get('/orders', list)\n",
+		"src/Items/Api.ts":  "router.get('/orders/:orderId/items', items)\n",
+		"tests/items.ts":    "await request(app).get(`/orders/${id}/items`)\n",
+	}, []registry.Concept{concept("orders", "src/Orders/**"), concept("items", "src/Items/**")})
+	if len(got) != 1 || got[0] != "orders" {
+		t.Errorf("untested = %q, want only orders", got)
+	}
+}
+
+// A route two components declare proves neither; non-code test files
+// (recorded responses, API snapshots) and parameter-only routes prove
+// nothing.
+func TestUntestedRouteNegatives(t *testing.T) {
+	got := untestedIDs(t, map[string]string{
+		"src/A/a.py":                 "@app.get('/catalog/{id}')\ndef a(): pass\n",
+		"src/B/b.py":                 "@app.get('/catalog/{id}')\ndef b(): pass\n",
+		"src/C/c.go":                 "package c\nfunc init() { http.HandleFunc(\"/{id}\", h) }\n",
+		"src/D/d.go":                 "package d\nfunc init() { http.HandleFunc(\"/ledger\", h) }\n",
+		"tests/api_check.py":         "client.get('/catalog/7')\nclient.get('/x/1')\n",
+		"tests/recorded/ledger.json": "{\"url\": \"/ledger\"}\n",
+	}, []registry.Concept{concept("a", "src/A/**"), concept("b", "src/B/**"), concept("c", "src/C/**"), concept("d", "src/D/**")})
+	want := []string{"a", "b", "c", "d"}
+	if len(got) != len(want) {
+		t.Fatalf("untested = %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("untested = %q, want %q", got, want)
+		}
+	}
+}
+
+// A concept's tests globs map test files to it when nothing else links them.
+func TestUntestedHonoursDeclaredTests(t *testing.T) {
+	c := concept("jobs", "src/Jobs/**")
+	c.Tests = []string{"qa/**/*.feature"}
+	got := untestedIDs(t, map[string]string{
+		"src/Jobs/Runner.cs":       "namespace Shop.Jobs;\n",
+		"src/Mail/Sender.cs":       "namespace Shop.Mail;\n",
+		"qa/specs/nightly.feature": "Feature: nightly\n",
+	}, []registry.Concept{c, concept("mail", "src/Mail/**")})
+	if len(got) != 1 || got[0] != "mail" {
+		t.Errorf("untested = %q, want only mail", got)
+	}
+}

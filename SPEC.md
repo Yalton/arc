@@ -107,6 +107,7 @@ concepts:
     kind: entrypoint                      # optional: entrypoint | data | deploy
     talks_to:                             # optional runtime links (not imports)
       - {to: scheduler, via: "HTTP /api/jobs"}   # to: concept id; via: how
+    tests: ["e2e/goals/**"]               # optional: test files arc cannot link itself
 
   - id: shared
     name: Shared utilities
@@ -215,6 +216,9 @@ Validation rules (`arc validate`, also run by `gate`):
 - `concepts[].kind`, when set, is `entrypoint`, `data` or `deploy`; each
   `talks_to` entry has a `to` naming another existing concept (not the
   concept itself, no `to` twice in one concept) and a non-empty `via`;
+- every `concepts[].tests` glob is valid and matches at least one file.
+  `tests` grants no ownership and is left out of the overlap check: several
+  concepts may list the same test files;
 - `beads`, when present, is a boolean (default `false`);
 - `leaks.visibility`, when set, is `public` or `private`;
 - `modules`: unknown keys in an entry are errors, like everywhere else; `id`
@@ -1046,6 +1050,7 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   - `AUDIT-LAYERS` (error): edges violating `boundaries` (`from` -> `deny`).
   - `AUDIT-HUBS` (warning): concepts with fan-in > 3x median (and > 3), or fan-out > 3x median (and > 4). Entry points (`kind: entrypoint`, a conventional entry id, or a script with a shebang line, as for `AUDIT-DEAD`) are not judged on fan-out: wiring the other components together is their job; their fan-in still is (arc-qvi).
   - `AUDIT-DEAD` (warning): non-entry concepts with source files arc reads imports from and 0 incoming/outgoing concept edges. Concepts holding only assets, data or docs are not judged. Not judged either: concepts with a `kind` (`entrypoint`, `data`, `deploy`), concepts with a conventional entry id (`cli`, `cmd`, `main`, `app`, `entry`, `entrypoint`, `bin`), concepts holding a source file that starts with a shebang line (`#!`: a script run directly, arc-jt6), and concepts at either end of a `talks_to` link (HTTP, D-Bus, cron: links imports do not show). `talks_to` feeds only AUDIT-DEAD and the LikeC4 map; `AUDIT-CYCLES`, `AUDIT-LAYERS`, `AUDIT-HUBS` and `boundaries` stay import-based.
+  - `AUDIT-UNTESTED-COMPONENTS` (warning, an analyzer): concepts with code files and no test linked to them. Test files count even when the registry ignores them. A test file covers the owner of its path or directory, the owner of the code file it is named after (`FooTests.cs`, `test_foo.py`, `foo.spec.ts`), concepts whose id or path names appear on its import lines, the concepts its imports resolve to (as for the graph audits; a C# `using` reaches the directories declaring the namespace; Go test files are left to the earlier rules), and the concepts whose HTTP routes its string literals request. Routes are the string literals on route-declaring lines (`MapGet`/`MapGroup`, `[Route]`/`[HttpGet]`, `router.get`, `@app.get`, `HandleFunc`, `path(`, `@GetMapping`) that hold a slash, or any literal in a `[Route]`/`[Http…]` attribute, with parameters (`{id}`, `:id`, `<int:id>`) as wildcards; a route needs a static segment other than `api` or a version. A request literal is charged only to the most specific route it hits, and a route declared by more than one concept credits none. Test project references are not used: they would mark every concept of the referenced project tested. Where nothing links a concept to its tests, its `tests` globs do; Rust files with `#[cfg(test)]` test themselves (arc-zhu, arc-2o6).
 - Emits marker-delimited LikeC4 (`// arc:likec4:begin` … `// arc:likec4:end`)
   to `architecture/<system>.c4` (preserving manual notes outside the markers).
   An existing file with content but no markers is a hand-written map: sync

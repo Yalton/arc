@@ -128,6 +128,7 @@ func (v *validator) globs() {
 	check("ignore", v.r.Ignore, false)
 	for _, c := range v.r.Concepts {
 		check("concepts["+c.ID+"].paths", c.Paths, true)
+		check("concepts["+c.ID+"].tests", c.Tests, true)
 	}
 	for _, b := range v.r.Boundaries {
 		if len(b.From) == 0 || len(b.Deny) == 0 {
