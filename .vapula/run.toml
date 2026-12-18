@@ -1,6 +1,0 @@
-# Full test runs go to the compute pool:
-#   vapula run --wait 1800 -- sh -c 'go build ./... && go test ./... && go vet ./...'
-image    = "run-go:local"
-requires = ["go"]
-cpus     = 4
-timeout  = 1800

@@ -35,7 +35,6 @@ ignore:
   - ".gitignore"
   - ".fleet.json"
   - ".deploy.json"
-  - ".vapula/**"
   - "architecture/**"
   - "likec4.config.json"
   - "go.mod"
