@@ -42,3 +42,15 @@ func scriptDetector(root string) func(string) bool {
 		return re.Match(data)
 	}
 }
+
+// lineCounter returns the number of lines of a repo-relative file under
+// root, 0 when it cannot be read.
+func lineCounter(root string) func(string) int {
+	return func(rel string) int {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			return 0
+		}
+		return bytes.Count(data, []byte("\n"))
+	}
+}

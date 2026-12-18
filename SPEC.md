@@ -372,8 +372,23 @@ Rerunning init with a newer arc moves the pin. The file's first line
 is an arc marker comment: rerun refreshes a marked file and refuses to touch
 an unmarked one.
 
-`--scan` proposes one `draft: true` concept per top-level package directory,
-with `paths` filled in. Drafts are meant to be refined by a human or an
+`--scan` proposes one `draft: true` concept per top-level package directory
+(per second-level directory under a conventional root such as `src/`,
+`internal/` or `packages/`), with `paths` filled in. A feature container
+inside such a directory, up to three levels down (a directory named
+`features`, `feature`, `domains`, `areas` or `slices`, case-insensitive,
+with at least two subdirectories holding code: `src/App.Api/Features/*` in
+.NET, `src/features/*` or `web/src/features/*` in a React app), gives one
+draft per feature subdirectory; the enclosing directory's draft then owns
+the rest through globs that never reach into a feature (`dir/*` for loose
+files, `dir/**` per sibling subtree), so drafts still never overlap
+(arc-e1s). A draft glob whose files include no program code (by extension:
+data, fonts, images, HTML templates, JSON fixtures) is not proposed as a
+concept: it is written to `ignore` under a comment and named in a notice,
+so asset and data folders neither become concepts nor fail placement.
+When an unsplit draft has four or more subdirectories each holding 300 or
+more lines of code, init prints a notice naming them, since that is the
+sign the draft is several concepts. Drafts are meant to be refined by a human or an
 architect agent; `gate` warns while drafts exist. A draft holding a script
 run directly that has no shebang line (Python with an
 `if __name__ == "__main__"` guard, Go `package main`, JavaScript checking
