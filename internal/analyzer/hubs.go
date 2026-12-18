@@ -29,11 +29,11 @@ func (hubsAnalyzer) Meta() Meta {
 }
 
 // isEntry reports whether a concept is an entry point: kind entrypoint, a
-// conventional entry id, or a script with a shebang line. An entry point
+// conventional entry id, or a script run directly (runDirectly). An entry point
 // wires the rest together, so a high fan-out is its job; fan-in is still
 // judged (arc-qvi).
-func isEntry(in Input, g *compGraph, id, kind string) bool {
-	return kind == registry.KindEntrypoint || isEntryPointConcept(id) || hasShebang(in, g.CompFiles[id])
+func isEntry(in Input, g *compGraph, id, kind string, scripts map[string]bool) bool {
+	return kind == registry.KindEntrypoint || isEntryPointConcept(id) || runDirectly(in, g.CompFiles[id], scripts)
 }
 
 // Run judges dependencies only: fan-in and fan-out against the median.
@@ -71,7 +71,11 @@ func (hubsAnalyzer) Run(in Input) ([]Finding, error) {
 	}
 
 	var out []Finding
+	var scripts map[string]bool // read only when a fan-out is over the threshold
 	for i, c := range g.Concepts {
+		if fanOuts[i] > outThresh && scripts == nil {
+			scripts = packageScripts(in)
+		}
 		switch {
 		case fanIns[i] > inThresh:
 			out = append(out, Finding{
@@ -81,7 +85,7 @@ func (hubsAnalyzer) Run(in Input) ([]Finding, error) {
 				Metric:    fanIns[i],
 				Message:   fmt.Sprintf("god-hub %q has fan-in %.0f (>%.1fx median %.1f); split or extract narrow interfaces", c.ID, fanIns[i], mult, medIn),
 			})
-		case fanOuts[i] > outThresh && !isEntry(in, g, c.ID, c.Kind):
+		case fanOuts[i] > outThresh && !isEntry(in, g, c.ID, c.Kind, scripts):
 			out = append(out, Finding{
 				Code:      "AUDIT-HUBS",
 				Component: c.ID,

@@ -136,7 +136,7 @@ func ensureRegistry(root string, opts Options, res *Result) (*registry.Registry,
 		if err != nil {
 			return nil, fmt.Errorf("scan: %w", err)
 		}
-		sr := scan(files, scanEnv{ignore: registry.DefaultIgnore, isScript: scriptDetector(root), lines: lineCounter(root)})
+		sr := scan(files, scanEnv{ignore: registry.DefaultIgnore, isScript: scriptDetector(root, files), lines: lineCounter(root), htmlEntry: htmlEntry(root)})
 		concepts, dataDirs = sr.drafts, sr.dataDirs
 		res.notice("--scan proposed %d draft concept(s); finish each with 'arc concept promote <id> --summary ... --reason ...'", len(concepts))
 		if len(dataDirs) > 0 {
