@@ -1186,7 +1186,8 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   keywords, paths and allowlists; left out are `generic-api-key`, which
   gitleaks scores with stopwords and line conditions, and the multi-line
   `kubernetes-secret-yaml`; `private-key` matches the key's header line),
-  `email`, `phone`, `lan`, `private-ip` (the RFC 1918 ranges, link-local
+  `email`, `phone` (fictional 555 numbers pass: the 555 exchange and the
+  unassigned 555 area code, arc-age), `lan`, `private-ip` (the RFC 1918 ranges, link-local
   and unique-local IPv6; the RFC 5737 documentation ranges are public
   addresses by definition and never match) and `host-path` (the home
   directories `/home/`, `/Users/` and `C:\Users\`, plus the workstation
