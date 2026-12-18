@@ -3,6 +3,7 @@ package audit
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -123,14 +124,14 @@ func (r *Report) Text() string {
 		w.WriteString("\nOversized files / functions:\n")
 		for i, f := range r.OversizedFiles {
 			if i == MaxNewShown {
-				fmt.Fprintf(&w, "  ... and %d more oversized file(s)\n", len(r.OversizedFiles)-MaxNewShown)
+				fmt.Fprintf(&w, "  ... and %d more oversized file(s) in %s\n", len(r.OversizedFiles)-MaxNewShown, dirSummary(r.OversizedFiles[i:]))
 				break
 			}
 			fmt.Fprintf(&w, "  file  %s: %d lines (limit %d)\n", f.Path, f.Lines, f.Limit)
 		}
 		for i, fn := range r.OversizedFuncs {
 			if i == MaxNewShown {
-				fmt.Fprintf(&w, "  ... and %d more oversized function(s)\n", len(r.OversizedFuncs)-MaxNewShown)
+				fmt.Fprintf(&w, "  ... and %d more oversized function(s) in %s\n", len(r.OversizedFuncs)-MaxNewShown, dirSummary(r.OversizedFuncs[i:]))
 				break
 			}
 			fmt.Fprintf(&w, "  func  %s:%d %s: %d lines (limit %d)\n", fn.Path, fn.Line, fn.Name, fn.Lines, fn.Limit)
@@ -207,4 +208,36 @@ func readRegular(root, rel string) ([]byte, bool, error) {
 	}
 	data, err := os.ReadFile(p)
 	return data, err == nil, err
+}
+
+// maxSummaryDirs caps the folders dirSummary names.
+const maxSummaryDirs = 8
+
+// dirSummary names the folders of the size items the text report does not
+// list, most items first, so oversized files past the first few are still
+// located rather than hidden (arc-hnn): "src/a (12), src/b (3)".
+func dirSummary(items []SizeItem) string {
+	count := map[string]int{}
+	for _, it := range items {
+		count[path.Dir(it.Path)]++
+	}
+	dirs := make([]string, 0, len(count))
+	for d := range count {
+		dirs = append(dirs, d)
+	}
+	sort.Slice(dirs, func(i, j int) bool {
+		if count[dirs[i]] != count[dirs[j]] {
+			return count[dirs[i]] > count[dirs[j]]
+		}
+		return dirs[i] < dirs[j]
+	})
+	var parts []string
+	for i, d := range dirs {
+		if i == maxSummaryDirs {
+			parts = append(parts, fmt.Sprintf("%d more folder(s)", len(dirs)-maxSummaryDirs))
+			break
+		}
+		parts = append(parts, fmt.Sprintf("%s (%d)", d, count[d]))
+	}
+	return strings.Join(parts, ", ")
 }
