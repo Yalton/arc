@@ -375,7 +375,7 @@ func (r *Report) addRegistry(o Options, now time.Time) {
 		if _, ok := o.Reg.ModuleOf(f); ok {
 			continue
 		}
-		if !o.Reg.IsIgnored(f) && o.Reg.Owner(f) == nil && !o.Reg.IsToolConfig(f) {
+		if !o.Reg.IsIgnored(f) && o.Reg.Owner(f) == nil && !o.Reg.IsToolConfig(f) && !registry.IsTest(f) {
 			r.Unowned = append(r.Unowned, f)
 		}
 	}

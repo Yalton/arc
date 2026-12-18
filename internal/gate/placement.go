@@ -7,7 +7,8 @@ import (
 )
 
 // checkPlacement fails every added file brief.Place reports unowned: not a
-// module, ignored, owned or tool configuration. Only the change set is
+// module, ignored, owned, tool configuration or test code
+// (registry.IsTest, which covers e2e/ and cypress/ helpers). Only the change set is
 // judged, so pre-existing unowned files pass.
 func checkPlacement(ctx *Context) ([]Finding, error) {
 	var out []Finding

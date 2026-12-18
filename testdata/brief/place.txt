@@ -6,3 +6,6 @@ internal/api2/helpers.go: unowned. Closest: shared (internal/util), goal (intern
 internal/queue/v2/goal.go: unowned. Closest: queue (internal/queue), goal (internal/workgraph), shared (internal/util). Extend one, or add a concept with 'arc concept add <id> --summary ... --reason ... --path <glob>'.
 cmd/sched2/main.go: unowned. Closest: scheduler (cmd/sched). Extend one, or add a concept with 'arc concept add <id> --summary ... --reason ... --path <glob>'.
 zzz/x.go: unowned. No close concept. Add one with 'arc concept add <id> --summary ... --reason ... --path <glob>'.
+e2e/support/setup.ts: test code (needs no owner)
+web/cypress/support/commands.ts: test code (needs no owner)
+internal/workgraph/e2e/flow.go: goal

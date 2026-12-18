@@ -435,6 +435,15 @@ adapter directories `.claude/**`, `.codex/**` and `.opencode/**`, the
 shared agent-skill directory `.agents/**`, and `.gitmodules`. A path under a module (checked first) reports status
 `module` with the module id, as `<path>: module <id> (installed; use, never
 edit)`, exit 0 (`brief.Place` returns `StatusModule`).
+Test code no concept owns (any file `registry.IsTest` recognises: specs,
+test-runner configuration, and everything under a `test/`, `tests/`,
+`testdata/`, `__tests__/`, `e2e/` or `cypress/` directory, such as e2e
+global setup and page objects) reports `test`, as `<path>: test code (needs
+no owner)`, exit 0 (`brief.Place` returns `StatusTest`, arc-clo). Placement
+and the audit's unowned list skip it with or without `ignore_defaults`, but
+unlike an ignored file it stays subject to the other checks (size and leaks
+still judge it; structure skips test code as before). An owner
+wins: a concept whose paths cover a test file still owns it.
 
 ### `arc brief [<path>... | --bead <id> | --concept <id>]`
 
@@ -542,7 +551,7 @@ unchanged.
 | Check | Fails when |
 |---|---|
 | `registry` | registry invalid, or rendered `ARCHITECTURE.md` block stale |
-| `placement` | an added non-ignored file is owned by no concept |
+| `placement` | an added non-ignored file is owned by no concept and is neither tool configuration nor test code |
 | `structure` | the diff adds a `CREATE TABLE` name not in any `storage`, or reads a new env var name (Go `os.Getenv`/`LookupEnv`, Python `os.environ`/`getenv`, JS `process.env`) not in any `env` or `flags`. Test files and test-runner configuration are skipped, and standard variables (`CI`, `PATH`, `HOME`, `TMPDIR`, `NODE_ENV`, `GITHUB_ACTIONS` and the like) need no registration (arc-azp) |
 | `boundaries` | an import in a changed file crosses a `deny` boundary (Go via `go list -json`; Python and TS/JS via import-line parsing) |
 | `flags` | a flag is past `expires` |
