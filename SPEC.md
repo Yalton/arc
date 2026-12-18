@@ -412,10 +412,15 @@ sign the draft is several concepts. Drafts are meant to be refined by a human or
 architect agent; `gate` warns while drafts exist. A draft holding a script
 run directly that has no shebang line (Python with an
 `if __name__ == "__main__"` guard, Go `package main`, JavaScript checking
-`require.main === module` or `import.meta.main`) is proposed with
+`require.main === module` or `import.meta.main`), or a file a
+`package.json` script runs (`node tools/gen.mjs`, `tsx scripts/x.ts`,
+arc-8qb), is proposed with
 `kind: entrypoint` and a comment naming the script, so `AUDIT-DEAD` does not
 flag it; the owner confirms or removes it with the rest of the draft
-(arc-jt6).
+(arc-jt6). An `index.html` no draft owns (the root page of a Vite app) is added
+to the paths of the draft owning the module its `<script type="module"
+src>` loads, and root-level tool configuration (`vite.config.ts`) is not
+counted among the root files left unowned (arc-8qb).
 
 ### `arc place <path>...`
 
@@ -1048,8 +1053,8 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
 - Runs four deterministic graph audits and computes a 0–100 health score:
   - `AUDIT-CYCLES` (error): strongly connected components with >= 2 concepts.
   - `AUDIT-LAYERS` (error): edges violating `boundaries` (`from` -> `deny`).
-  - `AUDIT-HUBS` (warning): concepts with fan-in > 3x median (and > 3), or fan-out > 3x median (and > 4). Entry points (`kind: entrypoint`, a conventional entry id, or a script with a shebang line, as for `AUDIT-DEAD`) are not judged on fan-out: wiring the other components together is their job; their fan-in still is (arc-qvi).
-  - `AUDIT-DEAD` (warning): non-entry concepts with source files arc reads imports from and 0 incoming/outgoing concept edges. Concepts holding only assets, data or docs are not judged. Not judged either: concepts with a `kind` (`entrypoint`, `data`, `deploy`), concepts with a conventional entry id (`cli`, `cmd`, `main`, `app`, `entry`, `entrypoint`, `bin`), concepts holding a source file that starts with a shebang line (`#!`: a script run directly, arc-jt6), and concepts at either end of a `talks_to` link (HTTP, D-Bus, cron: links imports do not show). `talks_to` feeds only AUDIT-DEAD and the LikeC4 map; `AUDIT-CYCLES`, `AUDIT-LAYERS`, `AUDIT-HUBS` and `boundaries` stay import-based.
+  - `AUDIT-HUBS` (warning): concepts with fan-in > 3x median (and > 3), or fan-out > 3x median (and > 4). Entry points (`kind: entrypoint`, a conventional entry id, or a script run directly, as for `AUDIT-DEAD`) are not judged on fan-out: wiring the other components together is their job; their fan-in still is (arc-qvi).
+  - `AUDIT-DEAD` (warning): non-entry concepts with source files arc reads imports from and 0 incoming/outgoing concept edges. Concepts holding only assets, data or docs are not judged. Not judged either: concepts with a `kind` (`entrypoint`, `data`, `deploy`), concepts with a conventional entry id (`cli`, `cmd`, `main`, `app`, `entry`, `entrypoint`, `bin`), concepts holding a source file that starts with a shebang line (`#!`: a script run directly, arc-jt6) or that a `package.json` script runs (arc-8qb), and concepts at either end of a `talks_to` link (HTTP, D-Bus, cron: links imports do not show). `talks_to` feeds only AUDIT-DEAD and the LikeC4 map; `AUDIT-CYCLES`, `AUDIT-LAYERS`, `AUDIT-HUBS` and `boundaries` stay import-based.
   - `AUDIT-UNTESTED-COMPONENTS` (warning, an analyzer): concepts with code files and no test linked to them. Test files count even when the registry ignores them. A test file covers the owner of its path or directory, the owner of the code file it is named after (`FooTests.cs`, `test_foo.py`, `foo.spec.ts`), concepts whose id or path names appear on its import lines, the concepts its imports resolve to (as for the graph audits; a C# `using` reaches the directories declaring the namespace; Go test files are left to the earlier rules), and the concepts whose HTTP routes its string literals request. Routes are the string literals on route-declaring lines (`MapGet`/`MapGroup`, `[Route]`/`[HttpGet]`, `router.get`, `@app.get`, `HandleFunc`, `path(`, `@GetMapping`) that hold a slash, or any literal in a `[Route]`/`[Http…]` attribute, with parameters (`{id}`, `:id`, `<int:id>`) as wildcards; in a controller, `[controller]` is the class name and a relative method route sits under the class's `[Route]` template. A route needs a static segment other than `api` or a version, and must match from the start of the request path, after any leading `api` or version segments, so a relative route (`/{id}/items`) never matches a request for another resource that only ends the same way. Literals on import lines and relative paths (`../x`) are not requests. A request literal is charged only to the most specific route it hits, and a route declared by more than one concept credits none. Test project references are not used: they would mark every concept of the referenced project tested. Where nothing links a concept to its tests, its `tests` globs do; Rust files with `#[cfg(test)]` test themselves (arc-zhu, arc-2o6).
 - Emits marker-delimited LikeC4 (`// arc:likec4:begin` … `// arc:likec4:end`)
   to `architecture/<system>.c4` (preserving manual notes outside the markers).

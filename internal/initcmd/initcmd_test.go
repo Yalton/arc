@@ -339,3 +339,41 @@ func TestScanMarksScripts(t *testing.T) {
 		t.Errorf("kinds = %v, want %v", got, want)
 	}
 }
+
+// TestScanMarksPackageScriptsAndOwnsIndexHTML guards arc-8qb: a folder of
+// scripts that package.json scripts run (node, tsx) is an entry point,
+// one no script runs is not, and the root index.html of a Vite app is
+// owned by the draft holding the module it loads.
+func TestScanMarksPackageScriptsAndOwnsIndexHTML(t *testing.T) {
+	root := newRepo(t)
+	write(t, root, "package.json", `{"scripts": {"icons": "node tools/gen-icons.mjs --out public", "check": "vitest run && tsx ./tools/check-links.ts"}}`)
+	write(t, root, "tools/gen-icons.mjs", "import fs from 'node:fs'\nfs.writeFileSync('x', '')\n")
+	write(t, root, "tools/check-links.ts", "console.log('ok')\n")
+	write(t, root, "helpers/format.mjs", "export const f = 1\n")
+	write(t, root, "index.html", "<!doctype html>\n<div id=\"root\"></div>\n<script type=\"module\" src=\"/src/main.tsx\"></script>\n")
+	write(t, root, "vite.config.ts", "export default {}\n")
+	write(t, root, "src/main.tsx", "import './App'\n")
+	write(t, root, "src/App.tsx", "export default 1\n")
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "-m", "init")
+	res, err := Run(root, Options{Scan: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := validate(t, root)
+	kinds, paths := map[string]string{}, map[string]string{}
+	for _, c := range reg.Concepts {
+		kinds[c.ID], paths[c.ID] = c.Kind, strings.Join(c.Paths, ",")
+	}
+	if kinds["tools"] != "entrypoint" || kinds["helpers"] != "" {
+		t.Errorf("kinds = %v, want tools entrypoint and helpers none", kinds)
+	}
+	if c := reg.Owner("index.html"); c == nil || c.ID != "src" {
+		t.Errorf("index.html owner = %v, want src; paths %v", c, paths)
+	}
+	for _, n := range res.Notices {
+		if strings.Contains(n, "root-level file") {
+			t.Errorf("unexpected notice %q", n)
+		}
+	}
+}
