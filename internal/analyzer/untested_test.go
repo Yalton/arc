@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/Yalton/arc/internal/registry"
@@ -288,5 +289,70 @@ func TestRouteGroupComposition(t *testing.T) {
 		if x.owners[key]["orphan"] {
 			t.Errorf("unresolved builder added route %s", key)
 		}
+	}
+}
+
+// Browser end-to-end tests navigate by page URL and import no feature
+// code (arc-cj2). Client-side routes (React Router objects and <Route>
+// elements, nested under their parents) link a navigation to the concept
+// owning the page component the route renders, not to the router file. A
+// page route and an HTTP route with the same path do not cancel each
+// other, and an HTTP route is not credited by a navigation.
+func TestUntestedLinksE2ENavigationToPages(t *testing.T) {
+	got := untestedIDs(t, map[string]string{
+		"tsconfig.json": `{"compilerOptions": {"baseUrl": ".", "paths": {"@/*": ["src/*"]}}}`,
+		"src/app/router.tsx": "import { createBrowserRouter } from 'react-router-dom'\n" +
+			"import { Layout } from './Layout'\nimport { CartPage } from '../features/cart/CartPage'\n" +
+			"import CatalogPage from '@/features/catalog'\n" +
+			"const OrdersPage = lazy(() => import('../features/orders/OrdersPage'))\n" +
+			"export const router = createBrowserRouter([\n  {\n    path: '/',\n    element: <Layout />,\n    children: [\n" +
+			"      { path: 'cart', element: <CartPage /> },\n" +
+			"      { path: 'catalog/:slug', element: <CatalogPage /> },\n" +
+			"      { path: 'orders', element: <OrdersPage /> },\n" +
+			"      { path: 'wishlist', lazy: () => import('../features/wishlist/route') },\n" +
+			"    ],\n  },\n])\n",
+		"src/app/Layout.tsx": "export function Layout() { return null }\n",
+		"src/app/AdminRoutes.tsx": "import { ReportsPage } from '../features/reports/ReportsPage'\n" +
+			"export const AdminRoutes = () => (\n  <Routes>\n    <Route path=\"/admin\" element={<AdminLayout />}>\n" +
+			"      <Route path=\"reports\" element={<ReportsPage />} />\n    </Route>\n  </Routes>\n)\n",
+		"src/features/cart/CartPage.tsx":       "export function CartPage() { return null }\n",
+		"src/features/catalog/index.ts":        "export { default } from './CatalogPage'\n",
+		"src/features/catalog/CatalogPage.tsx": "export default function CatalogPage() { return null }\n",
+		"src/features/orders/OrdersPage.tsx":   "export default function OrdersPage() { return null }\n",
+		"src/features/wishlist/route.tsx":      "export function Component() { return null }\n",
+		"src/features/reports/ReportsPage.tsx": "export function ReportsPage() { return null }\n",
+		"server/routes.ts":                     "router.get('/orders', listOrders)\n",
+		"e2e/shop.spec.ts": "import { test } from '@playwright/test'\n" +
+			"test('shop', async ({ page, baseURL }) => {\n  await page.goto('/cart')\n" +
+			"  await page.goto(`/catalog/${slug}`)\n  await page.goto(`${baseURL}/orders?tab=open`)\n" +
+			"  await page.goto('/admin/reports')\n  await page.getByRole('link', { name: 'Wishlist' }).click()\n})\n",
+	}, []registry.Concept{
+		concept("shell", "src/app/**"),
+		concept("cart", "src/features/cart/**"),
+		concept("catalog", "src/features/catalog/**"),
+		concept("orders", "src/features/orders/**"),
+		concept("wishlist", "src/features/wishlist/**"),
+		concept("reports", "src/features/reports/**"),
+		concept("api", "server/**"),
+	})
+	want := []string{"api", "shell", "wishlist"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("untested = %q, want %q", got, want)
+	}
+}
+
+// File-based routes (Next.js app and pages routers, route folders) are
+// page routes too.
+func TestUntestedLinksE2ENavigationToFileRoutes(t *testing.T) {
+	got := untestedIDs(t, map[string]string{
+		"app/orders/[orderId]/page.tsx": "export default function Page() { return null }\n",
+		"app/(shop)/blog/page.tsx":      "export default function Page() { return null }\n",
+		"pages/help/faq.tsx":            "export default function Faq() { return null }\n",
+		"cypress/e2e/orders.cy.ts":      "cy.visit('/orders/12')\ncy.visit('/help/faq')\n",
+	}, []registry.Concept{
+		concept("orders", "app/orders/**"), concept("blog", "app/(shop)/**"), concept("help", "pages/**"),
+	})
+	if strings.Join(got, ",") != "blog" {
+		t.Errorf("untested = %q, want only blog", got)
 	}
 }

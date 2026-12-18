@@ -153,7 +153,8 @@ func markImportedByTests(in Input, testFiles []string, hasTest map[string]bool) 
 // markRoutesHitByTests credits the components whose declared HTTP routes a
 // test file requests. Code files of every component are indexed, with
 // route groups composed across files, so a test is charged to the most
-// specific route it hits.
+// specific route it hits. Navigations (page.goto, cy.visit) are matched
+// against the frontend's page routes instead (arc-cj2).
 func markRoutesHitByTests(in Input, testFiles []string, hasTest map[string]bool) {
 	var tests []string
 	for _, f := range testFiles {
@@ -187,8 +188,12 @@ func markRoutesHitByTests(in Input, testFiles []string, hasTest map[string]bool)
 			bodies = append(bodies, data)
 		}
 	}
+	pages := pageIndex(in)
 	for _, data := range bodies {
 		for _, id := range idx.covered(data, b) {
+			hasTest[id] = true
+		}
+		for _, id := range pages.match(navigations(data, b)) {
 			hasTest[id] = true
 		}
 	}
