@@ -86,6 +86,11 @@ func TestPlace(t *testing.T) {
 			{ID: "scheduler", Prefix: "cmd/sched"},
 		}}},
 		{"zzz/x.go", PlaceResult{Path: "zzz/x.go", Status: StatusUnowned}},
+		// Test code no concept owns needs no owner (arc-clo), including
+		// helpers in e2e/ and cypress/; an owner still wins.
+		{"e2e/support/setup.ts", PlaceResult{Path: "e2e/support/setup.ts", Status: StatusTest}},
+		{"web/cypress/support/commands.ts", PlaceResult{Path: "web/cypress/support/commands.ts", Status: StatusTest}},
+		{"internal/workgraph/e2e/flow.go", PlaceResult{Path: "internal/workgraph/e2e/flow.go", Status: StatusOwned, Concept: "goal"}},
 	}
 	var msgs []string
 	for _, c := range cases {
