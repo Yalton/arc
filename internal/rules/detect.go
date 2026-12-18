@@ -3,10 +3,14 @@ package rules
 import (
 	"encoding/json"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/Yalton/arc/internal/imports"
+	"github.com/Yalton/arc/internal/registry"
 )
 
 // StackProfile is the deterministic output of 'arc detect' (Tier 1, zero LLM).
@@ -63,39 +67,40 @@ func DetectStack(root string) StackProfile {
 		tags["lang:go"] = true
 	}
 
-	// 3. Godot + C# / GDScript
+	// 3. Godot + .NET / GDScript
+	files, _ := registry.RepoFiles(root)
 	if exists("project.godot") {
 		tags["fw:godot-4"] = true
-		if matches, _ := filepath.Glob(filepath.Join(root, "*.csproj")); len(matches) > 0 {
-			tags["lang:csharp"] = true
-		}
-		if gdMatches, _ := filepath.Glob(filepath.Join(root, "**/*.gd")); len(gdMatches) > 0 {
-			tags["lang:gdscript"] = true
-		}
-		if gdTop, _ := filepath.Glob(filepath.Join(root, "*.gd")); len(gdTop) > 0 {
-			tags["lang:gdscript"] = true
+		for _, f := range files {
+			if strings.HasSuffix(strings.ToLower(f), ".gd") {
+				tags["lang:gdscript"] = true
+				break
+			}
 		}
 	}
-	if csprojs, _ := filepath.Glob(filepath.Join(root, "*.csproj")); len(csprojs) > 0 {
-		tags["lang:csharp"] = true
-		for _, p := range csprojs {
-			if data, err := os.ReadFile(p); err == nil {
-				s := string(data)
-				if strings.Contains(s, "Microsoft.NET.Sdk.Web") || strings.Contains(s, "Microsoft.AspNetCore") {
-					tags["fw:aspnet"] = true
-				}
-				if strings.Contains(s, "Godot.NET.Sdk") {
-					tags["fw:godot-4"] = true
-				}
-				for _, m := range csprojRefRe.FindAllStringSubmatch(s, -1) {
-					dep := m[1]
-					if !knownMappedDeps[strings.ToLower(dep)] {
-						if m[2] != "" {
-							unmapped[dep+"@"+m[2]] = true
-						} else {
-							unmapped[dep] = true
-						}
-					}
+	// .NET projects at any depth, and those a .sln/.slnx lists (arc-7r5).
+	for _, p := range imports.DotnetProjects(root, files) {
+		if strings.EqualFold(path.Ext(p), ".csproj") {
+			tags["lang:csharp"] = true
+		}
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+		if err != nil {
+			continue
+		}
+		s := string(data)
+		if strings.Contains(s, "Microsoft.NET.Sdk.Web") || strings.Contains(s, "Microsoft.AspNetCore") {
+			tags["fw:aspnet"] = true
+		}
+		if strings.Contains(s, "Godot.NET.Sdk") {
+			tags["fw:godot-4"] = true
+		}
+		for _, m := range csprojRefRe.FindAllStringSubmatch(s, -1) {
+			dep := m[1]
+			if !knownMappedDeps[strings.ToLower(dep)] {
+				if m[2] != "" {
+					unmapped[dep+"@"+m[2]] = true
+				} else {
+					unmapped[dep] = true
 				}
 			}
 		}
