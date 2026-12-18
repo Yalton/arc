@@ -128,13 +128,19 @@ func (x *routeIndex) covered(data []byte, b *requestBuilder) []string {
 	if len(x.routes) == 0 {
 		return nil
 	}
-	var ids []string
 	var lits []string
 	for _, line := range strings.Split(string(data), "\n") {
 		if !isImportLine(strings.TrimSpace(line)) {
 			lits = append(lits, b.requests(line)...)
 		}
 	}
+	return x.match(lits)
+}
+
+// match returns the components whose routes the request strings hit, each
+// string crediting only its best match.
+func (x *routeIndex) match(lits []string) []string {
+	var ids []string
 	for _, lit := range lits {
 		segs := requestSegments(lit)
 		if len(segs) == 0 {
