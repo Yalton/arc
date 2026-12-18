@@ -19,6 +19,10 @@ const (
 	// StatusConfig is tool configuration no concept owns, which needs no
 	// owner (registry.ToolConfig); other checks still judge it.
 	StatusConfig = "config"
+	// StatusTest is test code no concept owns (registry.IsTest: specs, test
+	// directories such as e2e/ and cypress/ and their helpers), which needs
+	// no owner (arc-clo); other checks still judge it.
+	StatusTest = "test"
 )
 
 // MaxSuggestions is how many closest concepts place reports for an unowned path.
@@ -42,7 +46,8 @@ type Suggestion struct {
 
 // Place reports the owner of path (repo-relative, slash-separated). A module
 // path is reported first, then ignore, which wins over ownership, then
-// tool configuration no concept owns (StatusConfig). For
+// tool configuration no concept owns (StatusConfig), then test code no
+// concept owns (StatusTest). For
 // unowned paths, up to MaxSuggestions concepts are ranked by the number of leading path segments shared with any of the
 // concept's glob literal prefixes, then by how many path segment tokens
 // equal an alias, then registry order. Concepts scoring zero on both are
@@ -60,6 +65,8 @@ func Place(reg *registry.Registry, p string) PlaceResult {
 		r.Concept = reg.Owner(p).ID
 	case reg.IsToolConfig(p):
 		r.Status = StatusConfig
+	case registry.IsTest(p):
+		r.Status = StatusTest
 	default:
 		r.Status = StatusUnowned
 		r.Closest = closest(reg, p)
@@ -77,6 +84,8 @@ func PlaceMessage(r PlaceResult) string {
 		return r.Path + ": ignored"
 	case StatusConfig:
 		return r.Path + ": tool configuration (needs no owner)"
+	case StatusTest:
+		return r.Path + ": test code (needs no owner)"
 	case StatusModule:
 		return r.Path + ": module " + r.Module + " (installed; use, never edit)"
 	}

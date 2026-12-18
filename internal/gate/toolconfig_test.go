@@ -77,3 +77,21 @@ func TestEnvRegistrationSkipsTestsAndStandardVars(t *testing.T) {
 		t.Errorf("tool configuration needs no owner, but the message asks for one:\n%s", got)
 	}
 }
+
+// TestTestHelpersNeedNoOwner guards arc-clo: helpers in test directories
+// (e2e/, cypress/, tests/) need no owner in placement, while other unowned
+// files still fail it.
+func TestTestHelpersNeedNoOwner(t *testing.T) {
+	r := newRepo(t, toolConfigRegistry)
+	r.write("src/main.ts", "export const x = 1\n")
+	r.write("e2e/global-setup.ts", "export default async () => {}\n")
+	r.write("e2e/pages/login-page.ts", "export class LoginPage {}\n")
+	r.write("web/cypress/support/commands.ts", "export {}\n")
+	r.write("tests/helpers/factory.py", "def make():\n    return 1\n")
+	r.write("scripts/seed.ts", "export {}\n")
+	rep := r.gate("all", "placement")
+	got := findings(rep)
+	if rep.Errors != 1 || !strings.Contains(got, "[placement] scripts/seed.ts") {
+		t.Fatalf("errors %d, want only scripts/seed.ts:\n%s", rep.Errors, got)
+	}
+}
