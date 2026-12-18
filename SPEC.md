@@ -1179,7 +1179,14 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   is at v0.3.13 or later.
 - **`rules`:** runs approved `regex` rules from the local offline cache
   (`rules-bundle.json` in arc's cache directory) in `<1ms` without network I/O; `arc hook`
-  similarly enforces approved `path` rules offline.
+  similarly enforces approved `path` rules offline. Starter packs apply
+  by the stack tags `arc detect` prints (`base`, `lang:*`, `fw:*`,
+  `type:*`), read from manifests only. .NET projects are found at any
+  depth among the repository files (`*.csproj`, `*.fsproj`, `*.vbproj`
+  outside `bin/`, `obj/`, `packages/`, `node_modules/`) and from the
+  project paths a `.sln` or XML `.slnx` solution lists; a `.csproj` gives
+  `lang:csharp`, and a project on `Microsoft.NET.Sdk.Web` or referencing
+  `Microsoft.AspNetCore` gives `fw:aspnet` (arc-7r5).
 
 ## Beads integration details
 

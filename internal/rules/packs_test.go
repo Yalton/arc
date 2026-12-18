@@ -74,3 +74,43 @@ func TestBuiltInPacks_GodotCSharpAndBaseModels(t *testing.T) {
 		}
 	}
 }
+
+// TestDetectStack_NestedDotnetSolution guards arc-7r5: a .slnx solution at
+// the root with its projects under src/ is detected as C# and ASP.NET.
+func TestDetectStack_NestedDotnetSolution(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, body string) {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Shop.slnx", `<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Shop.Api/Shop.Api.csproj" />
+    <Project Path="src/Shop.Domain/Shop.Domain.csproj" />
+  </Folder>
+</Solution>`)
+	write("src/Shop.Api/Shop.Api.csproj", `<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup><PackageReference Include="Serilog" Version="4.0.0" /></ItemGroup>
+</Project>`)
+	write("src/Shop.Domain/Shop.Domain.csproj", `<Project Sdk="Microsoft.NET.Sdk"></Project>`)
+	write("src/Shop.Api/bin/Debug/Stale.csproj", `<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Stale" /></ItemGroup></Project>`)
+
+	prof := DetectStack(root)
+	has := map[string]bool{}
+	for _, tag := range prof.Tags {
+		has[tag] = true
+	}
+	for _, want := range []string{"base", "lang:csharp", "fw:aspnet"} {
+		if !has[want] {
+			t.Errorf("missing tag %q in %v", want, prof.Tags)
+		}
+	}
+	if len(prof.UnmappedDeps) != 1 || prof.UnmappedDeps[0] != "Serilog@4.0.0" {
+		t.Errorf("UnmappedDeps = %v, want [Serilog@4.0.0] (bin/ is build output)", prof.UnmappedDeps)
+	}
+}
