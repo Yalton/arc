@@ -161,3 +161,32 @@ func TestUntestedHonoursDeclaredTests(t *testing.T) {
 		t.Errorf("untested = %q, want only mail", got)
 	}
 }
+
+// Controller attribute routes sit under the class's [Route] template, with
+// [controller] as the class name. A relative route never matches a request
+// for another resource that only ends the same way, and import specifiers
+// are not requests.
+func TestUntestedAttributeRoutesAndRelativeRoutes(t *testing.T) {
+	got := untestedIDs(t, map[string]string{
+		"src/Api/Controllers/CatalogController.cs": "namespace Shop.Api.Controllers;\n" +
+			"[ApiController]\n[Route(\"api/[controller]\")]\npublic class CatalogController {\n" +
+			"    [HttpGet(\"search\")] public void Search() {}\n}\n",
+		"src/Api/Controllers/StockController.cs": "namespace Shop.Api.Controllers.Stock;\n" +
+			"[Route(\"api/[controller]\")]\npublic class StockController {\n" +
+			"    [HttpGet(\"levels\")] public void Levels() {}\n}\n",
+		"src/Lists/routes.ts":       "router.get('/wishlists', list)\n",
+		"src/Wish/routes.ts":        "group.get('/{id}/wishlists', items)\n",
+		"tests/catalog.spec.ts":     "await client.get('/api/catalog/search?q=x')\nawait client.get('/reviews/levels')\n",
+		"tests/imports.spec.ts":     "import { x } from '../lib/wishlists'\nawait client.get('/users/7/wishlists')\n",
+		"tests/fixtures/notes.json": "{}\n",
+	}, []registry.Concept{
+		concept("catalog", "src/Api/Controllers/CatalogController.cs"),
+		concept("stock", "src/Api/Controllers/StockController.cs"),
+		concept("lists", "src/Lists/**"),
+		concept("wish", "src/Wish/**"),
+	})
+	want := []string{"lists", "stock", "wish"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Errorf("untested = %q, want %q", got, want)
+	}
+}
