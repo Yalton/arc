@@ -34,6 +34,9 @@ var (
 	stringLit  = regexp.MustCompile("\"((?:[^\"\\\\\\n]|\\\\.)*)\"|'((?:[^'\\\\\\n]|\\\\.)*)'|`([^`]*)`")
 	routeChars = regexp.MustCompile(`^[A-Za-z0-9_\-.~{}:*<>\[\]/$=+]+$`)
 	versionSeg = regexp.MustCompile(`^v[0-9]+$`)
+
+	controllerClass = regexp.MustCompile(`\bclass\s+(\w+?)Controller\b`)
+	classDecl       = regexp.MustCompile(`(?:^|\s)class\s+\w`)
 )
 
 // route is one declared route, as path segments: a static segment in lower
@@ -51,16 +54,37 @@ type routeIndex struct {
 
 func newRouteIndex() *routeIndex { return &routeIndex{owners: map[string]map[string]bool{}} }
 
-// addFile records the routes code file f of component id declares.
+// addFile records the routes a code file of component id declares. In an
+// ASP.NET controller, [controller] is the class name and a method's
+// relative attribute route sits under the class's [Route] template.
 func (x *routeIndex) addFile(id string, data []byte) {
-	for _, line := range strings.Split(string(data), "\n") {
-		attr := strings.Contains(line, "[Route(") || strings.Contains(line, "[Http")
+	text := string(data)
+	controller := "[controller]"
+	if m := controllerClass.FindStringSubmatch(text); m != nil {
+		controller = strings.ToLower(m[1])
+	}
+	prefix, inClass := "", false
+	for _, line := range strings.Split(text, "\n") {
+		if classDecl.MatchString(line) {
+			inClass = true
+		}
+		attr := strings.Contains(line, "[Route(") || strings.Contains(line, "[Http") || strings.Contains(line, ", Route(")
 		if !attr && !hasRouteMarker(line) {
 			continue
 		}
 		for _, lit := range literals(line) {
 			if !routeChars.MatchString(lit) || !(strings.Contains(lit, "/") || attr) {
 				continue
+			}
+			if attr {
+				lit = strings.ReplaceAll(lit, "[controller]", controller)
+				switch {
+				case !inClass && strings.Contains(line, "Route("):
+					prefix = lit
+				case strings.HasPrefix(lit, "/") || strings.HasPrefix(lit, "~/"):
+				case prefix != "":
+					lit = prefix + "/" + lit
+				}
 			}
 			x.add(id, routeSegments(lit))
 		}
@@ -104,7 +128,13 @@ func (x *routeIndex) covered(data []byte) []string {
 		return nil
 	}
 	var ids []string
-	for _, lit := range literals(string(data)) {
+	var lits []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if !isImportLine(strings.TrimSpace(line)) {
+			lits = append(lits, literals(line)...)
+		}
+	}
+	for _, lit := range lits {
 		segs := requestSegments(lit)
 		if len(segs) == 0 {
 			continue
@@ -112,7 +142,7 @@ func (x *routeIndex) covered(data []byte) []string {
 		var best *route
 		for i := range x.routes {
 			r := &x.routes[i]
-			if !containsRun(segs, r.segs) {
+			if !matchesRoute(segs, r.segs) {
 				continue
 			}
 			if best == nil || r.static > best.static || r.static == best.static && len(r.segs) > len(best.segs) {
@@ -167,7 +197,7 @@ func routeSegments(r string) []string {
 // host, query and fragment are dropped and interpolated segments ({id},
 // ${id}) become "*". Literals without a slash are not requests.
 func requestSegments(lit string) []string {
-	if !strings.Contains(lit, "/") || strings.ContainsAny(lit, " \t") {
+	if !strings.Contains(lit, "/") || strings.ContainsAny(lit, " \t") || strings.HasPrefix(lit, ".") {
 		return nil
 	}
 	if i := strings.Index(lit, "://"); i >= 0 {
@@ -198,10 +228,12 @@ func requestSegments(lit string) []string {
 	return out
 }
 
-// containsRun reports whether route segments r occur as a contiguous run in
-// request segments s. A route parameter matches any segment; a static route
-// segment matches only the same text.
-func containsRun(s, r []string) bool {
+// matchesRoute reports whether request segments s start with route
+// segments r, after any leading generic segments (api, v1) a base path adds.
+// A route parameter matches any segment; a static route segment matches
+// only the same text, so a relative route (/{id}/items, search) never
+// matches a request for another resource that merely ends the same way.
+func matchesRoute(s, r []string) bool {
 	for i := 0; i+len(r) <= len(s); i++ {
 		ok := true
 		for j, seg := range r {
@@ -212,6 +244,9 @@ func containsRun(s, r []string) bool {
 		}
 		if ok {
 			return true
+		}
+		if s[i] != "api" && !versionSeg.MatchString(s[i]) {
+			return false
 		}
 	}
 	return false
