@@ -173,8 +173,23 @@ test files and fixtures for Go, Python, JS/TS, C# and GDScript; `vendor/`,
 `.forgejo/`, `.vapula/` and similar), `.gitignore`, `.fleet.json`,
 `.deploy.json`; lockfiles at any depth and minified bundles; root build
 manifests (`Dockerfile*`, compose files, `Makefile`, `go.mod`,
-`pyproject.toml`, `Cargo.toml`, `package.json`, `*.csproj`,
-`project.godot`) and Godot `.uid`/`.import` files. `arc init` writes the
+`pyproject.toml`, `Cargo.toml`, `package.json`, `project.godot`) and Godot
+`.uid`/`.import` files; and at any depth (arc-7ni) .NET solution, project
+and tool manifests (`*.csproj`, `*.fsproj`, `*.vbproj`, `*.sln`, `*.slnx`,
+`Directory.Build.props`/`.targets`, `Directory.Packages.props`,
+`global.json`, `nuget.config`, `.config/dotnet-tools.json`,
+`Properties/launchSettings.json`), nested `package.json` and
+`tsconfig*.json`, and editor, lint, format and runtime-version files
+(`.editorconfig`, `.dockerignore`, `.devcontainer/`, `.vscode/`, `.husky/`,
+`.nvmrc`, `.node-version`, `.npmrc`, `.tool-versions`, `.python-version`,
+`.prettierrc*`, `.eslintrc*`, `.oxlintrc.json`, `.stylelintrc*` and their
+ignore files). The same key makes tool configuration need no owner
+(`registry.ToolConfig`: `*.config.{ts,mts,cts,js,mjs,cjs}` at any depth,
+`appsettings*.json`, `.storybook/`): `place` reports such a file, when no
+concept owns it, as `config` (`<path>: tool configuration (needs no
+owner)`, exit 0), and placement and the audit's unowned list skip it, but
+unlike an ignored file every other check still judges it, so an env var a
+`vite.config.ts` reads is still reported by `structure`. `arc init` writes the
 key, so a new registry stays short. A registry without it is unaffected:
 older registries carry their own copy of the list. Turning it on widens the
 ignore list, so it needs approval like any other widening. arc binaries
@@ -499,6 +514,11 @@ With no mode flag it judges uncommitted work against `HEAD`: staged and
 unstaged changes plus untracked, non-ignored files. The pre-commit hook uses
 `--staged`; CI uses `--base`. Gate takes no path arguments (exit 2 names
 them and points to `place`/`brief`); giving two mode flags is also exit 2.
+With `--all` the text output is a review of the whole tree: findings are
+listed by check with defects first (`leaks`, `boundaries`, `structure`,
+`analyzers`, `standards`, `rules`, `size`, ...) and `placement` last, and
+the summary line counts them per check (`gate: 3 error(s), 2 warning(s)
+(leaks 1, analyzers 2, placement 2)`); `--json` keeps run order (arc-7ni).
 
 A check still running after 5 s prints `arc gate: <check>: still running
 after 5s` on stderr, and its run time when it ends, so a slow gate does not
@@ -967,7 +987,7 @@ For each bead (`--new`: open beads without an `arch:*` label):
 most recent arc triage note has the same label and reasons (the brief in it
 changes with the date). arc never closes, reprioritizes or deletes beads.
 
-### `arc audit [--since 7d] [--prompt] [--file-beads]`
+### `arc audit [--since 7d] [--gate] [--prompt] [--file-beads]`
 
 Deterministic drift report:
 
@@ -985,6 +1005,15 @@ Deterministic drift report:
 - expired flags, overdue removals, removals whose bead is closed but paths
   remain;
 - external check findings, including baselined ones (with counts).
+
+`--gate` also runs, over the whole tree as `arc gate --all` would, the gate
+checks whose findings the report does not already carry: `registry`,
+`structure` (env var and table registration), `boundaries`, `modules`,
+`standards`, `leaks`, `rules` and `likec4`. They print in a `Gate checks`
+section in review order with a count per check, and under `gate` in
+`--json`; like every audit finding they never change the exit code.
+Without `--gate` the text ends with a note that those checks did not run
+(arc-7ni).
 
 `--prompt` prints the architect prompt with the report embedded, for any agent
 to run. `--file-beads` (beads only) creates one bead per expired flag and

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Yalton/arc/internal/analyzer"
 	"github.com/Yalton/arc/internal/audit"
 	"github.com/Yalton/arc/internal/gate"
 	"github.com/Yalton/arc/internal/gitx"
@@ -65,25 +66,9 @@ func runGate(out *output, args []string) int {
 	if err != nil {
 		return out.fail(exitUsage, "gate: "+err.Error())
 	}
-	ctx := &gate.Context{
-		Root: r.root, Reg: r.reg, Files: r.files, All: *all, Staged: *staged,
-		Base: *base != "", Approved: os.Getenv(gate.ApprovedEnv) == "1", Now: time.Now().UTC(),
-		AnalyzerOverrides: overrides,
-		Progress:          os.Stderr,
-		Verbose:           *verbose,
-		Timeout:           *timeout,
-		ExpectedLikeC4: func() (string, string, error) {
-			res := audit.ResolveLikeC4(r.root, r.reg)
-			if res.Skip() {
-				return "", "", nil
-			}
-			g, err := audit.BuildGraph(r.root, r.reg, r.files)
-			if err != nil {
-				return "", "", err
-			}
-			return res.Path, audit.RenderLikeC4(r.reg, g), nil
-		},
-	}
+	ctx := gateContext(r, overrides)
+	ctx.All, ctx.Staged, ctx.Base = *all, *staged, *base != ""
+	ctx.Verbose, ctx.Timeout = *verbose, *timeout
 	baseRev := "HEAD" // where the registry is compared from (reasons check)
 	switch {
 	case *base != "":
@@ -113,19 +98,49 @@ func runGate(out *output, args []string) int {
 		return out.fail(exitUsage, "gate: "+err.Error())
 	}
 	var b strings.Builder
-	for _, f := range rep.Findings {
+	findings := rep.Findings
+	if *all {
+		// A whole-tree run is a review: defects before bookkeeping (arc-7ni).
+		findings = gate.ReviewOrder(findings)
+	}
+	for _, f := range findings {
 		b.WriteString(f.String() + "\n")
 	}
 	if rep.Errors == 0 && rep.Warnings == 0 {
 		b.WriteString("gate: ok")
 	} else {
 		fmt.Fprintf(&b, "gate: %d error(s), %d warning(s)", rep.Errors, rep.Warnings)
+		if *all {
+			fmt.Fprintf(&b, " (%s)", gate.CheckSummary(rep.Findings))
+		}
 	}
 	out.result(b.String(), rep)
 	if rep.Errors > 0 {
 		return exitViolations
 	}
 	return exitOK
+}
+
+// gateContext returns the gate context for r shared by every mode; the
+// caller sets the mode and the change set.
+func gateContext(r *repo, overrides map[string]analyzer.RuleConfig) *gate.Context {
+	return &gate.Context{
+		Root: r.root, Reg: r.reg, Files: r.files,
+		Approved: os.Getenv(gate.ApprovedEnv) == "1", Now: time.Now().UTC(),
+		AnalyzerOverrides: overrides,
+		Progress:          os.Stderr,
+		ExpectedLikeC4: func() (string, string, error) {
+			res := audit.ResolveLikeC4(r.root, r.reg)
+			if res.Skip() {
+				return "", "", nil
+			}
+			g, err := audit.BuildGraph(r.root, r.reg, r.files)
+			if err != nil {
+				return "", "", err
+			}
+			return res.Path, audit.RenderLikeC4(r.reg, g), nil
+		},
+	}
 }
 
 // baseRegistry loads the registry as of rev, or nil when rev has none

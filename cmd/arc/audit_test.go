@@ -152,3 +152,41 @@ func TestAuditFileBeadsWithoutBeads(t *testing.T) {
 		t.Errorf("--prompt --file-beads: code %d stderr %q", code, errOut)
 	}
 }
+
+// TestAuditGate guards arc-7ni: --gate adds the whole-tree gate checks the
+// drift report lacks, as information (exit 0); a plain audit says they did
+// not run.
+func TestAuditGate(t *testing.T) {
+	auditRepo(t)
+	if err := os.WriteFile(filepath.FromSlash("internal/goal/env.go"),
+		[]byte("package goal\n\nimport \"os\"\n\nvar Mode = os.Getenv(\"GOAL_MODE\")\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := runArc("audit")
+	if code != exitOK || !strings.Contains(out, "gate-only checks not run") {
+		t.Fatalf("plain: code %d stderr %q out %q", code, errOut, out)
+	}
+	code, out, errOut = runArc("audit", "--gate")
+	if code != exitOK || !strings.Contains(out, "Gate checks (whole tree") ||
+		!strings.Contains(out, `[structure] internal/goal/env.go:5: env var "GOAL_MODE" is not registered`) ||
+		strings.Contains(out, "gate-only checks not run") {
+		t.Fatalf("--gate: code %d stderr %q out %q", code, errOut, out)
+	}
+	code, out, _ = runArc("audit", "--gate", "--json")
+	var rep struct {
+		Gate struct {
+			Checks   []string
+			Findings []struct{ Check, Message string }
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil || code != exitOK {
+		t.Fatalf("code %d: %v: %s", code, err, out)
+	}
+	found := false
+	for _, f := range rep.Gate.Findings {
+		found = found || f.Check == "structure" && strings.Contains(f.Message, "GOAL_MODE")
+	}
+	if !found || len(rep.Gate.Checks) != len(auditGateChecks) {
+		t.Errorf("gate = %+v", rep.Gate)
+	}
+}

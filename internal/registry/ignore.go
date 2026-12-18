@@ -85,11 +85,65 @@ var DefaultIgnore = []string{
 	"Cargo.toml",
 	"package.json",
 	"tsconfig*.json",
-	"*.csproj",
-	"*.sln",
 	"project.godot",
+	// .NET solution, project and tool manifests at any depth (arc-7ni)
+	"**/*.csproj",
+	"**/*.fsproj",
+	"**/*.vbproj",
+	"**/*.sln",
+	"**/*.slnx",
+	"**/Directory.Build.props",
+	"**/Directory.Build.targets",
+	"**/Directory.Packages.props",
+	"**/global.json",
+	"**/nuget.config",
+	"**/NuGet.Config",
+	".config/dotnet-tools.json",
+	"**/Properties/launchSettings.json",
+	// nested JS manifests, editor, lint, format and runtime-version files
+	"**/package.json",
+	"**/tsconfig*.json",
+	"**/.editorconfig",
+	"**/.dockerignore",
+	".devcontainer/**",
+	".vscode/**",
+	".husky/**",
+	".nvmrc",
+	".node-version",
+	".npmrc",
+	".tool-versions",
+	".python-version",
+	".prettierrc*",
+	".prettierignore",
+	".eslintrc*",
+	".eslintignore",
+	".oxlintrc.json",
+	".stylelintrc*",
 	"**/*.uid",
 	"**/*.import",
+}
+
+// ToolConfig lists configuration written as code or settings (bundler,
+// test-runner and Storybook config, ASP.NET appsettings) that a registry
+// with ignore_defaults: true does not require an owner for (arc-7ni). Unlike
+// ignored files they are still judged by every other check, so an env var
+// a vite.config.ts reads is still reported by structure.
+var ToolConfig = []string{
+	"**/*.config.ts",
+	"**/*.config.mts",
+	"**/*.config.cts",
+	"**/*.config.js",
+	"**/*.config.mjs",
+	"**/*.config.cjs",
+	"**/appsettings*.json",
+	".storybook/**",
+	"**/.storybook/**",
+}
+
+// IsToolConfig reports whether path is tool configuration that needs no
+// owner (ToolConfig), which applies only with ignore_defaults: true.
+func (r *Registry) IsToolConfig(path string) bool {
+	return r.IgnoreDefaults && matchAny(ToolConfig, path)
 }
 
 // IgnorePatterns returns every glob that exempts a file in r: the built-in

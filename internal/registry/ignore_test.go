@@ -31,3 +31,23 @@ func TestIgnoreDefaultsOptIn(t *testing.T) {
 		}
 	}
 }
+
+// TestToolConfig guards arc-7ni: tool configuration needs no owner only in
+// a registry with ignore_defaults, and nested .NET and JS manifests are
+// ignored by default.
+func TestToolConfig(t *testing.T) {
+	r := &Registry{IgnoreDefaults: true}
+	for _, p := range []string{"vite.config.ts", "web/playwright.config.ts", "src/Api/appsettings.Production.json", ".storybook/preview.tsx"} {
+		if !r.IsToolConfig(p) || r.IsIgnored(p) {
+			t.Errorf("%s: want tool config, not ignored", p)
+		}
+	}
+	for _, p := range []string{"src/Api/Api.csproj", "App.slnx", "src/Directory.Build.props", ".devcontainer/devcontainer.json", "web/package.json"} {
+		if !r.IsIgnored(p) {
+			t.Errorf("%s: want ignored by default", p)
+		}
+	}
+	if (&Registry{}).IsToolConfig("vite.config.ts") || r.IsToolConfig("src/config.ts") {
+		t.Error("tool config needs ignore_defaults and a *.config.* name")
+	}
+}
