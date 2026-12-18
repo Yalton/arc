@@ -100,7 +100,7 @@ model {
     description 'imports (2)'
   }
   arc.cli -[uses]-> arc.analyzer {
-    description 'imports (1)'
+    description 'imports (2)'
   }
   arc.cli -[uses]-> arc.audit {
     description 'imports (3)'
@@ -112,7 +112,7 @@ model {
     description 'imports (1)'
   }
   arc.cli -[uses]-> arc.gate {
-    description 'imports (2)'
+    description 'imports (3)'
   }
   arc.cli -[uses]-> arc.gitx {
     description 'imports (3)'
