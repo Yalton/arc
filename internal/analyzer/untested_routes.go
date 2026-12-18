@@ -119,11 +119,12 @@ func (x *routeIndex) add(id string, segs []string) {
 }
 
 // covered returns the components whose routes the string literals of test
-// file data request. Each literal credits only its best match (the most
+// file data request, with URLs built from constants, concatenation and
+// helpers put together by b. Each literal credits only its best match (the most
 // identifying static segments, then the longest route), so a test of
 // /shops/{id}/orders/{o}/items does not also prove /shops/{id}/orders; a
 // route declared by several components credits none of them.
-func (x *routeIndex) covered(data []byte) []string {
+func (x *routeIndex) covered(data []byte, b *requestBuilder) []string {
 	if len(x.routes) == 0 {
 		return nil
 	}
@@ -131,7 +132,7 @@ func (x *routeIndex) covered(data []byte) []string {
 	var lits []string
 	for _, line := range strings.Split(string(data), "\n") {
 		if !isImportLine(strings.TrimSpace(line)) {
-			lits = append(lits, literals(line)...)
+			lits = append(lits, b.requests(line)...)
 		}
 	}
 	for _, lit := range lits {

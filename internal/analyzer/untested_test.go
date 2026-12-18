@@ -190,3 +190,103 @@ func TestUntestedAttributeRoutesAndRelativeRoutes(t *testing.T) {
 		t.Errorf("untested = %q, want %q", got, want)
 	}
 }
+
+// A feature that adds a relative group under a parent group declared in
+// another file is reached at the composed route: the parent group is a
+// variable passed to the feature's Map method, or comes from a shared
+// extension method (arc-ql7). Tests that build the URL by concatenation,
+// from a string constant or through a helper still hit it; a feature no
+// test reaches stays flagged.
+func TestUntestedComposesRouteGroupsAcrossFiles(t *testing.T) {
+	got := untestedIDs(t, map[string]string{
+		"src/Shop.Api/Program.cs": "var app = builder.Build();\n" +
+			"var shop = app.MapGroup(\"/shops/{shopId:guid}\")\n    .RequireAuthorization();\n" +
+			"shop.MapCoupons();\nGiftEndpoints.MapGifts(shop);\napp.MapReturns();\n",
+		"src/Shop.Api/Common/ShopRoutes.cs": "namespace Shop.Api.Common;\npublic static class ShopRoutes {\n" +
+			"    public static RouteGroupBuilder MapShopGroup(this IEndpointRouteBuilder app) =>\n" +
+			"        app.MapGroup(\"/shops/{shopId}\");\n}\n",
+		"src/Shop.Api/Features/Coupons/CouponEndpoints.cs": "namespace Shop.Api.Features.Coupons;\n" +
+			"public static class CouponEndpoints {\n" +
+			"    public static RouteGroupBuilder MapCoupons(this RouteGroupBuilder group) {\n" +
+			"        var coupons = group.MapGroup(\"coupons\").WithTags(\"Coupons\");\n" +
+			"        coupons.MapGet(\"/\", List);\n        coupons.MapPost(\"{couponId}/redeem\", Redeem);\n" +
+			"        return group;\n    }\n}\n",
+		"src/Shop.Api/Features/Returns/ReturnEndpoints.cs": "namespace Shop.Api.Features.Returns;\n" +
+			"public static class ReturnEndpoints {\n" +
+			"    public static void MapReturns(this IEndpointRouteBuilder app) {\n" +
+			"        var returns = app.MapShopGroup().MapGroup(\"/returns\");\n" +
+			"        returns.MapGet(\"/{returnId}\", (Guid returnId) => { return Results.Ok(); });\n    }\n}\n",
+		"src/Shop.Api/Features/Gifts/GiftEndpoints.cs": "namespace Shop.Api.Features.Gifts;\n" +
+			"public static class GiftEndpoints {\n" +
+			"    public static void MapGifts(RouteGroupBuilder group) {\n" +
+			"        group.MapGroup(\"gifts\").MapGet(\"/\", List);\n    }\n}\n",
+		"tests/Shop.IntegrationTests/ShopApiTests.cs": "using Xunit;\npublic class ShopApiTests {\n" +
+			"    private const string ShopsBase = \"/shops/\";\n" +
+			"    private static string ShopUrl => $\"/shops/{ShopId}\";\n" +
+			"    private static string Url(string rest) => $\"/shops/{ShopId}/{rest}\";\n" +
+			"    [Fact] public async Task Coupons() {\n" +
+			"        await client.GetAsync(ShopsBase + shopId + \"/coupons\");\n" +
+			"        await client.PostAsync(Url(\"coupons/7/redeem\"), null);\n" +
+			"        await client.GetAsync($\"{ShopUrl}/returns/{returnId}\");\n    }\n}\n",
+	}, []registry.Concept{
+		concept("shell", "src/Shop.Api/Program.cs"),
+		concept("common", "src/Shop.Api/Common/**"),
+		concept("coupons", "src/Shop.Api/Features/Coupons/**"),
+		concept("returns", "src/Shop.Api/Features/Returns/**"),
+		concept("gifts", "src/Shop.Api/Features/Gifts/**"),
+	})
+	want := []string{"common", "gifts", "shell"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Errorf("untested = %q, want %q", got, want)
+	}
+}
+
+// Each way of building a URL is enough on its own: concatenation with a
+// constant, a helper with a literal argument, and an interpolated constant.
+func TestUntestedRequestBuilders(t *testing.T) {
+	code := map[string]string{
+		"src/Coupons/routes.ts": "router.get('/shops/:shopId/coupons', list)\n",
+	}
+	for name, test := range map[string]string{
+		"concat":   "const SHOPS = '/shops/'\nawait request(app).get(SHOPS + shop.id + '/coupons')\n",
+		"helper":   "const url = (rest: string) => `/shops/${shopId}/${rest}`\nawait request(app).get(url('coupons'))\n",
+		"constant": "const SHOP = `/shops/${shopId}`\nawait request(app).get(`${SHOP}/coupons`)\n",
+	} {
+		files := map[string]string{"tests/coupons.test.ts": test}
+		for k, v := range code {
+			files[k] = v
+		}
+		if got := untestedIDs(t, files, []registry.Concept{concept("coupons", "src/Coupons/**")}); len(got) != 0 {
+			t.Errorf("%s: untested = %q, want none", name, got)
+		}
+	}
+}
+
+// Composed routes are owned by the file that declares the leaf; a builder
+// parameter whose callers are unknown adds no route, so its relative
+// literal keeps the anchored match.
+func TestRouteGroupComposition(t *testing.T) {
+	g := newGroupComposer()
+	g.addFile("shell", []byte("var shop = app.MapGroup(\"/shops/{shopId}\");\nGiftEndpoints.MapGifts(shop);\nMapCoupons(shop);\n"))
+	g.addFile("gifts", []byte("public static void MapGifts(RouteGroupBuilder group) {\n    group.MapGroup(\"gifts\").MapGet(\"{giftId}\", Get);\n}\n"))
+	g.addFile("coupons", []byte("static void MapCoupons(RouteGroupBuilder g) { g.MapPost(\"coupons/{id}/redeem\", R); }\n"))
+	g.addFile("orphan", []byte("static void MapStock(this RouteGroupBuilder g) { g.MapGet(\"stock\", L); }\n"))
+	g.addFile("goapi", []byte("func registerOrders(rg *gin.RouterGroup) {\n\torders := rg.Group(\"/orders\")\n\torders.GET(\"/:id\", get)\n}\n"+
+		"func main() {\n\tv1 := r.Group(\"/v1/shops/:shopId\")\n\tregisterOrders(v1)\n}\n"))
+	x := newRouteIndex()
+	g.compose(x)
+	want := map[string]string{
+		"shops/*/gifts": "gifts", "shops/*/gifts/*": "gifts", "shops/*/coupons/*/redeem": "coupons",
+		"v1/shops/*/orders": "goapi", "v1/shops/*/orders/*": "goapi",
+	}
+	for key, id := range want {
+		if !x.owners[key][id] {
+			t.Errorf("route %s not owned by %s; routes: %v", key, id, x.owners)
+		}
+	}
+	for key := range x.owners {
+		if x.owners[key]["orphan"] {
+			t.Errorf("unresolved builder added route %s", key)
+		}
+	}
+}
