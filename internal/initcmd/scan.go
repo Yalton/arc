@@ -1,6 +1,8 @@
 package initcmd
 
 import (
+	"fmt"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,68 +24,128 @@ var conventionalRoots = map[string]bool{
 // draft is one concept proposed by --scan.
 type draft struct {
 	id, name string
-	path     string // single glob owning the directory
-	parent   string // conventional root, "" for top-level directories
-	base     string // directory name the id derives from
-	script   string // a file run directly without a shebang; "" if none
+	paths    []string // globs owning the draft's files; never overlapping another draft's
+	parent   string   // conventional root or split directory, "" for top-level directories
+	base     string   // directory name the id derives from
+	script   string   // a file run directly without a shebang; "" if none
+	wide     []string // subdirectories big enough to be concepts of their own (splitHints)
+}
+
+// scanEnv is what scan may ask about a file beyond its path. Both
+// functions may be nil.
+type scanEnv struct {
+	ignore   []string
+	isScript func(string) bool // a file run directly without a shebang
+	lines    func(string) int  // line count of a file, for the split hint
+}
+
+// scanResult is what --scan proposes.
+type scanResult struct {
+	drafts    []draft  // sorted by first path
+	rootFiles int      // non-ignored root-level files left unowned
+	dataDirs  []string // globs of directories holding no code, proposed as ignore entries
+	hints     []string // notices naming drafts that look like several concepts
 }
 
 // scan proposes draft concepts for files (repo-relative) that are not
-// ignored. It returns them sorted by path, plus the number of non-ignored
-// root-level files left unowned. isScript, when non-nil, reports files run
-// directly; a draft holding one is proposed as kind: entrypoint.
-func scan(files, ignore []string, isScript func(string) bool) ([]draft, int) {
-	ignored := func(f string) bool {
-		for _, p := range ignore {
-			if registry.Match(p, f) {
-				return true
-			}
-		}
-		return false
-	}
-	byPath := map[string]draft{}
-	rootFiles := 0
+// ignored. A directory is one draft, except that a feature container
+// inside it (see splitFeatures) gives one draft per feature; a directory
+// holding no code file is proposed as an ignore entry instead. A script
+// run directly makes its draft kind: entrypoint.
+func scan(files []string, env scanEnv) scanResult {
+	var res scanResult
+	groups := map[string][]string{} // group glob prefix -> files
+	parents := map[string]string{}
 	for _, f := range files {
-		if ignored(f) {
+		if matchAny(env.ignore, f) {
 			continue
 		}
 		parts := strings.Split(f, "/")
 		if len(parts) == 1 {
-			rootFiles++
+			res.rootFiles++
 			continue
 		}
 		top := parts[0]
 		if strings.HasPrefix(top, ".") {
 			continue
 		}
-		var d draft
 		switch {
 		case !conventionalRoots[strings.ToLower(top)]:
-			d = draft{path: globEscape(top) + "/**", base: top}
+			groups[top] = append(groups[top], f)
 		case len(parts) == 2:
 			// Files directly in the conventional root: '*' does not cross
 			// '/', so this cannot overlap the second-level concepts.
-			d = draft{path: globEscape(top) + "/*", base: top}
+			groups[top+"/*"] = append(groups[top+"/*"], f)
 		case strings.HasPrefix(parts[1], "."):
 			continue
 		default:
-			d = draft{path: globEscape(top) + "/" + globEscape(parts[1]) + "/**", base: parts[1], parent: top}
+			g := top + "/" + parts[1]
+			groups[g] = append(groups[g], f)
+			parents[g] = top
 		}
-		if prev, ok := byPath[d.path]; ok {
-			d.script = prev.script
-		}
-		if d.script == "" && isScript != nil && isScript(f) {
-			d.script = f
-		}
-		byPath[d.path] = d
 	}
-	out := make([]draft, 0, len(byPath))
-	for _, d := range byPath {
-		out = append(out, d)
+	for g, fs := range groups {
+		if strings.HasSuffix(g, "/*") {
+			dir := strings.TrimSuffix(g, "/*")
+			res.add(draft{paths: []string{globEscape(dir) + "/*"}, base: dir}, fs, env)
+			continue
+		}
+		res.splitGroup(g, parents[g], fs, env)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
-	assignIDs(out)
-	return out, rootFiles
+	sort.Slice(res.drafts, func(i, j int) bool { return res.drafts[i].paths[0] < res.drafts[j].paths[0] })
+	sort.Strings(res.dataDirs)
+	assignIDs(res.drafts)
+	for _, d := range res.drafts {
+		if len(d.wide) > 0 {
+			res.hints = append(res.hints, fmt.Sprintf("--scan draft %s (%s) holds %d subdirectories with %d+ lines of code each (%s); consider one concept per subdirectory",
+				d.id, d.paths[0], len(d.wide), hintMinLines, strings.Join(d.wide, ", ")))
+		}
+	}
+	return res
+}
+
+// add keeps d when its files hold code, and proposes its globs as ignore
+// entries when they hold none (data, fixtures, fonts, images).
+func (res *scanResult) add(d draft, fs []string, env scanEnv) {
+	if !anyCode(fs) {
+		res.dataDirs = append(res.dataDirs, d.paths...)
+		return
+	}
+	if env.isScript != nil {
+		for _, f := range fs {
+			if env.isScript(f) {
+				d.script = f
+				break
+			}
+		}
+	}
+	res.drafts = append(res.drafts, d)
+}
+
+// codeExts are the extensions of files a person writes as program code;
+// a directory with none of them is data or assets, not architecture.
+var codeExts = map[string]bool{
+	".go": true, ".py": true, ".js": true, ".jsx": true, ".ts": true, ".tsx": true,
+	".mjs": true, ".cjs": true, ".mts": true, ".cts": true, ".vue": true, ".svelte": true,
+	".cs": true, ".fs": true, ".vb": true, ".gd": true, ".rs": true, ".c": true, ".h": true,
+	".cc": true, ".cpp": true, ".hpp": true, ".java": true, ".kt": true, ".kts": true,
+	".scala": true, ".swift": true, ".m": true, ".rb": true, ".php": true, ".lua": true,
+	".ex": true, ".exs": true, ".erl": true, ".dart": true, ".zig": true, ".sh": true,
+	".bash": true, ".ps1": true, ".sql": true, ".tf": true, ".hs": true, ".ml": true,
+	".clj": true, ".r": true, ".jl": true, ".nim": true,
+}
+
+func isCode(f string) bool {
+	return codeExts[strings.ToLower(path.Ext(f))] && !registry.IsNotSource(f)
+}
+
+func anyCode(fs []string) bool {
+	for _, f := range fs {
+		if isCode(f) {
+			return true
+		}
+	}
+	return false
 }
 
 // assignIDs derives ids from directory names; names shared by several

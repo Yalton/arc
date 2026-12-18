@@ -253,7 +253,7 @@ func TestScanOutsideGit(t *testing.T) {
 }
 
 func TestSkeletonParsesWithDrafts(t *testing.T) {
-	text := skeleton(`we"ird`, []draft{{id: "a", name: "A", path: "a/**"}}, false)
+	text := skeleton(`we"ird`, []draft{{id: "a", name: "A", paths: []string{"a/**"}}}, nil, false)
 	reg, err := registry.Parse([]byte(text))
 	if err != nil {
 		t.Fatal(err)
@@ -266,7 +266,7 @@ func TestSkeletonParsesWithDrafts(t *testing.T) {
 // TestSkeletonIsShort guards arc-yhi: a fresh registry holds only what a new
 // repository needs, with the ignore defaults built in.
 func TestSkeletonIsShort(t *testing.T) {
-	text := skeleton("demo", nil, false)
+	text := skeleton("demo", nil, nil, false)
 	if n := strings.Count(text, "\n"); n > 40 {
 		t.Errorf("skeleton has %d lines, want at most 40:\n%s", n, text)
 	}

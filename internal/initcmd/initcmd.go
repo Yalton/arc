@@ -130,19 +130,26 @@ func ensureRegistry(root string, opts Options, res *Result) (*registry.Registry,
 		return nil, err
 	}
 	var concepts []draft
+	var dataDirs []string
 	if opts.Scan {
 		files, err := registry.RepoFiles(root)
 		if err != nil {
 			return nil, fmt.Errorf("scan: %w", err)
 		}
-		var rootFiles int
-		concepts, rootFiles = scan(files, registry.DefaultIgnore, scriptDetector(root))
+		sr := scan(files, scanEnv{ignore: registry.DefaultIgnore, isScript: scriptDetector(root), lines: lineCounter(root)})
+		concepts, dataDirs = sr.drafts, sr.dataDirs
 		res.notice("--scan proposed %d draft concept(s); finish each with 'arc concept promote <id> --summary ... --reason ...'", len(concepts))
-		if rootFiles > 0 {
-			res.notice("--scan left %d root-level file(s) unowned", rootFiles)
+		if len(dataDirs) > 0 {
+			res.notice("--scan proposed %d folder(s) holding no code as ignore entries: %s", len(dataDirs), strings.Join(dataDirs, ", "))
+		}
+		for _, h := range sr.hints {
+			res.notice("%s", h)
+		}
+		if sr.rootFiles > 0 {
+			res.notice("--scan left %d root-level file(s) unowned", sr.rootFiles)
 		}
 	}
-	text := skeleton(systemName(root), concepts, opts.Beads)
+	text := skeleton(systemName(root), concepts, dataDirs, opts.Beads)
 	reg, err := registry.Parse([]byte(text))
 	if err != nil {
 		return nil, fmt.Errorf("internal error: generated registry does not parse: %w", err)
