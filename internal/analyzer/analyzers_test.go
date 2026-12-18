@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -258,5 +259,43 @@ func TestDeadCodeHonoursRuntimeLinksAndKinds(t *testing.T) {
 	}
 	if len(fs) != 1 || fs[0].Component != "stray" {
 		t.Errorf("findings = %+v, want only stray", fs)
+	}
+}
+
+// TestDeadCodeSkipsPackageScripts guards arc-8qb: a component holding a
+// file a package.json script runs (node tools/x.mjs) is an entry point.
+func TestDeadCodeSkipsPackageScripts(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"package.json":        `{"scripts": {"icons": "node tools/gen-icons.mjs"}}`,
+		"tools/gen-icons.mjs": "import fs from 'node:fs'\n",
+		"stray/s.mjs":         "export const s = 1\n",
+		"src/a.mjs":           "export const a = 1\n",
+	}
+	var list []string
+	for p, c := range files {
+		fp := filepath.Join(root, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(fp), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fp, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		list = append(list, p)
+	}
+	reg := &registry.Registry{Version: 1, System: registry.System{Name: "s"}, Concepts: []registry.Concept{
+		{ID: "tools", Paths: []string{"tools/**"}}, {ID: "stray", Paths: []string{"stray/**"}}, {ID: "src", Paths: []string{"src/**"}},
+	}}
+	fs, err := Default.Get("dead-code").Run(Input{Root: root, Reg: reg, Files: list})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range fs {
+		got = append(got, f.Component)
+	}
+	sort.Strings(got)
+	if strings.Join(got, ",") != "src,stray" {
+		t.Errorf("dead = %v, want src and stray", got)
 	}
 }

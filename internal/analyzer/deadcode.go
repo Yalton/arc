@@ -36,6 +36,7 @@ func (deadCodeAnalyzer) Run(in Input) ([]Finding, error) {
 	}
 	var out []Finding
 	runtime := in.Reg.RuntimeLinked()
+	scripts := packageScripts(in)
 	for _, c := range g.Concepts {
 		// A component with no code arc can parse (assets, data, licenses)
 		// cannot import anything, so it is not judged.
@@ -43,8 +44,9 @@ func (deadCodeAnalyzer) Run(in Input) ([]Finding, error) {
 			continue
 		}
 		// A script with a shebang line is run directly (cron, shell, by
-		// hand), so nothing importing it is expected (arc-jt6).
-		if hasShebang(in, g.CompFiles[c.ID]) {
+		// hand), as is a file a package.json script runs, so nothing
+		// importing it is expected (arc-jt6, arc-8qb).
+		if runDirectly(in, g.CompFiles[c.ID], scripts) {
 			continue
 		}
 		// Metric is constant: a dead component is judged by presence, so
@@ -91,4 +93,25 @@ func hasSource(files []string) bool {
 		}
 	}
 	return false
+}
+
+// packageScripts returns the files package.json scripts run (arc-8qb).
+func packageScripts(in Input) map[string]bool {
+	read := in.ReadFile
+	if read == nil {
+		read = defaultReadFile(in.Root)
+	}
+	return imports.PackageScriptFiles(in.Files, imports.ReadFunc(read))
+}
+
+// runDirectly reports whether files hold a script run directly: one that
+// starts with a shebang line, or one a package.json script runs (in
+// scripts, from packageScripts).
+func runDirectly(in Input, files []string, scripts map[string]bool) bool {
+	for _, f := range files {
+		if scripts[f] {
+			return true
+		}
+	}
+	return hasShebang(in, files)
 }

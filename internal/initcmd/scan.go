@@ -37,6 +37,9 @@ type scanEnv struct {
 	ignore   []string
 	isScript func(string) bool // a file run directly without a shebang
 	lines    func(string) int  // line count of a file, for the split hint
+	// htmlEntry returns the module an index.html loads ("" if none), so
+	// the page joins the draft that owns its code (arc-8qb).
+	htmlEntry func(string) string
 }
 
 // scanResult is what --scan proposes.
@@ -56,13 +59,20 @@ func scan(files []string, env scanEnv) scanResult {
 	var res scanResult
 	groups := map[string][]string{} // group glob prefix -> files
 	parents := map[string]string{}
+	var pages []string
 	for _, f := range files {
 		if matchAny(env.ignore, f) {
 			continue
 		}
 		parts := strings.Split(f, "/")
+		if path.Base(f) == "index.html" && env.htmlEntry != nil {
+			pages = append(pages, f)
+		}
 		if len(parts) == 1 {
-			res.rootFiles++
+			// Tool configuration (vite.config.ts) needs no owner.
+			if !matchAny(registry.ToolConfig, f) {
+				res.rootFiles++
+			}
 			continue
 		}
 		top := parts[0]
@@ -92,6 +102,7 @@ func scan(files []string, env scanEnv) scanResult {
 		}
 		res.splitGroup(g, parents[g], fs, env)
 	}
+	res.claimPages(pages, env)
 	sort.Slice(res.drafts, func(i, j int) bool { return res.drafts[i].paths[0] < res.drafts[j].paths[0] })
 	sort.Strings(res.dataDirs)
 	assignIDs(res.drafts)
@@ -102,6 +113,37 @@ func scan(files []string, env scanEnv) scanResult {
 		}
 	}
 	return res
+}
+
+// claimPages adds each index.html no draft owns to the paths of the draft
+// owning the module it loads (<script type="module" src="/src/main.tsx">),
+// so a Vite app's page is owned with its code (arc-8qb).
+func (res *scanResult) claimPages(pages []string, env scanEnv) {
+	for _, page := range pages {
+		if res.owner(page) != nil {
+			continue
+		}
+		entry := env.htmlEntry(page)
+		if entry == "" {
+			continue
+		}
+		if d := res.owner(entry); d != nil {
+			d.paths = append(d.paths, globEscape(page))
+			if !strings.Contains(page, "/") {
+				res.rootFiles--
+			}
+		}
+	}
+}
+
+// owner returns the draft whose paths match f, nil if none.
+func (res *scanResult) owner(f string) *draft {
+	for i := range res.drafts {
+		if matchAny(res.drafts[i].paths, f) {
+			return &res.drafts[i]
+		}
+	}
+	return nil
 }
 
 // add keeps d when its files hold code, and proposes its globs as ignore

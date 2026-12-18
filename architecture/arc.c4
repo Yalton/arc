@@ -195,6 +195,9 @@ model {
   arc.initcmd -[uses]-> arc.hook {
     description 'imports (1)'
   }
+  arc.initcmd -[uses]-> arc.imports {
+    description 'imports (1)'
+  }
   arc.initcmd -[uses]-> arc.registry {
     description 'imports (4)'
   }
@@ -241,7 +244,7 @@ views {
   view slice_2 {
     title 'arc — L4 Components (2/11)'
     description 'Audit, Symbols, Brief and place, Beads integration, Harness hooks, Import extraction and their direct dependencies'
-    include arc.audit, arc.symbols, arc.brief, arc.beads, arc.hook, arc.imports, arc.rules
+    include arc.audit, arc.symbols, arc.brief, arc.beads, arc.hook, arc.imports, arc.initcmd
     autoLayout TopBottom
   }
 
@@ -304,7 +307,7 @@ views {
   view slice_11 {
     title 'arc — L4 Components (11/11)'
     description 'Import links not drawn on the other views'
-    include arc.rules, arc.registry, arc.symbols
+    include arc.rules, arc.imports, arc.registry, arc.symbols
     autoLayout TopBottom
   }
 }
