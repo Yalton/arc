@@ -245,3 +245,22 @@ concepts:
 		t.Fatalf("got:\n%s", strings.Join(got, "\n"))
 	}
 }
+
+// A concept's tests globs must match files, but grant no ownership: two
+// concepts may list the same test file without an overlap problem.
+func TestConceptTestsGlobs(t *testing.T) {
+	r, err := Parse([]byte("version: 1\nconcepts:\n" +
+		"  - {id: api, paths: [\"internal/api/**\"], tests: [\"internal/workgraph/goal_test.go\"]}\n" +
+		"  - {id: queue, paths: [\"internal/queue/**\"], tests: [\"internal/workgraph/goal_test.go\", \"qa/**\"]}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps := r.Validate(fixtureFiles)
+	if len(ps) != 1 {
+		t.Fatalf("problems = %v, want only the unmatched qa/** glob", ps)
+	}
+	wantProblem(t, ps, `concepts[queue].tests: glob "qa/**" matches no files`)
+	if c := r.Owner("internal/workgraph/goal_test.go"); c != nil {
+		t.Errorf("tests glob made %s the owner of a test file", c.ID)
+	}
+}
