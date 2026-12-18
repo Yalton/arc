@@ -34,6 +34,18 @@ var (
 	}
 )
 
+// standardEnv lists variables set by the operating system, shell, CI
+// runners or the language runtime. Reading them is not part of a system's
+// structure, so they never need registering (arc-azp).
+var standardEnv = map[string]bool{
+	"CI": true, "PATH": true, "HOME": true, "USER": true, "USERNAME": true, "LOGNAME": true, "SHELL": true,
+	"TERM": true, "PWD": true, "TMPDIR": true, "TMP": true, "TEMP": true, "LANG": true, "LC_ALL": true,
+	"TZ": true, "HOSTNAME": true, "EDITOR": true, "NO_COLOR": true, "FORCE_COLOR": true,
+	"USERPROFILE": true, "APPDATA": true, "LOCALAPPDATA": true,
+	"XDG_CONFIG_HOME": true, "XDG_DATA_HOME": true, "XDG_CACHE_HOME": true, "XDG_STATE_HOME": true, "XDG_RUNTIME_DIR": true,
+	"GITHUB_ACTIONS": true, "GITLAB_CI": true, "NODE_ENV": true, "GOPATH": true, "PYTHONPATH": true, "VIRTUAL_ENV": true,
+}
+
 // envPatterns returns the env-var read patterns for a file's language,
 // chosen by extension; nil for other languages.
 func envPatterns(p string) []*regexp.Regexp {
@@ -42,7 +54,7 @@ func envPatterns(p string) []*regexp.Regexp {
 		return goEnvRe
 	case ".py":
 		return pyEnvRe
-	case ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs":
+	case ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts":
 		return jsEnvRe
 	}
 	return nil
@@ -75,8 +87,10 @@ func unquoteIdent(s string) string {
 // checkStructure fails added lines that create a table no concept lists in
 // storage, or read an env var no concept lists in env and no flag names.
 // Only added lines are scanned, so names that appear only in removed or
-// unchanged lines never fire. Ignored files (tests, docs, fixtures) are
-// skipped: tables and env vars they mention are not real structure.
+// unchanged lines never fire. Ignored files (docs, fixtures), test files
+// and test-runner configuration (registry.IsTest) are skipped: tables and
+// env vars they mention are not real structure. Standard variables
+// (standardEnv) need no registration.
 func checkStructure(ctx *Context) ([]Finding, error) {
 	tables := map[string]bool{}
 	envs := map[string]bool{}
@@ -91,6 +105,9 @@ func checkStructure(ctx *Context) ([]Finding, error) {
 	for _, f := range ctx.Reg.Flags {
 		envs[f.Name] = true
 	}
+	for e := range standardEnv {
+		envs[e] = true
+	}
 
 	var out []Finding
 	for _, fc := range ctx.Changes.Files {
@@ -99,6 +116,12 @@ func checkStructure(ctx *Context) ([]Finding, error) {
 		}
 		owner := ctx.Reg.Owner(fc.Path)
 		envRes := envPatterns(fc.Path)
+		if registry.IsTest(fc.Path) {
+			// Test code and test-runner configuration: what they create
+			// and read is test setup, not the system's structure.
+			continue
+		}
+		toolConfig := owner == nil && ctx.Reg.IsToolConfig(fc.Path)
 		seen := map[string]bool{}
 		for _, ln := range fc.Added {
 			for _, m := range createTableRe.FindAllStringSubmatch(ln.Text, -1) {
@@ -120,7 +143,7 @@ func checkStructure(ctx *Context) ([]Finding, error) {
 						continue
 					}
 					seen["e:"+name] = true
-					out = append(out, envFinding(owner, fc.Path, ln.Num, name))
+					out = append(out, envFinding(owner, toolConfig, fc.Path, ln.Num, name))
 				}
 			}
 		}
@@ -142,12 +165,15 @@ func tableFinding(owner *registry.Concept, p string, line int, name string) Find
 	return f
 }
 
-func envFinding(owner *registry.Concept, p string, line int, name string) Finding {
+func envFinding(owner *registry.Concept, toolConfig bool, p string, line int, name string) Finding {
 	f := Finding{Path: p, Line: line, Entry: "concepts"}
-	if owner != nil {
+	switch {
+	case toolConfig:
+		f.Message = fmt.Sprintf("env var %q is not registered. This file is tool configuration and needs no owner: add the variable to the env of the concept it configures, or to flags in %s.", name, registry.Path)
+	case owner != nil:
 		f.Entry = fmt.Sprintf("concepts[%s].env", owner.ID)
 		f.Message = fmt.Sprintf("env var %q is not registered. Add it to the owning concept's env (owner: %s) or to flags in %s.", name, owner.ID, registry.Path)
-	} else {
+	default:
 		f.Message = fmt.Sprintf("env var %q is not registered. Add it to the owning concept's env (this file has no owner; add it to a concept's paths first) or to flags in %s.", name, registry.Path)
 	}
 	return f

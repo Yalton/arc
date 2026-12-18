@@ -190,7 +190,9 @@ ignore files). The same key makes tool configuration need no owner
 concept owns it, as `config` (`<path>: tool configuration (needs no
 owner)`, exit 0), and placement and the audit's unowned list skip it, but
 unlike an ignored file every other check still judges it, so an env var a
-`vite.config.ts` reads is still reported by `structure`. `arc init` writes the
+`vite.config.ts` reads is still reported by `structure` (asking for it in
+`flags` or the `env` of the concept it configures, not for an owner);
+test-runner configuration (`playwright.config.ts`) counts as a test file. `arc init` writes the
 key, so a new registry stays short. A registry without it is unaffected:
 older registries carry their own copy of the list. Turning it on widens the
 ignore list, so it needs approval like any other widening. arc binaries
@@ -536,7 +538,7 @@ unchanged.
 |---|---|
 | `registry` | registry invalid, or rendered `ARCHITECTURE.md` block stale |
 | `placement` | an added non-ignored file is owned by no concept |
-| `structure` | the diff adds a `CREATE TABLE` name not in any `storage`, or reads a new env var name (Go `os.Getenv`/`LookupEnv`, Python `os.environ`/`getenv`, JS `process.env`) not in any `env` or `flags` |
+| `structure` | the diff adds a `CREATE TABLE` name not in any `storage`, or reads a new env var name (Go `os.Getenv`/`LookupEnv`, Python `os.environ`/`getenv`, JS `process.env`) not in any `env` or `flags`. Test files and test-runner configuration are skipped, and standard variables (`CI`, `PATH`, `HOME`, `TMPDIR`, `NODE_ENV`, `GITHUB_ACTIONS` and the like) need no registration (arc-azp) |
 | `boundaries` | an import in a changed file crosses a `deny` boundary (Go via `go list -json`; Python and TS/JS via import-line parsing) |
 | `flags` | a flag is past `expires` |
 | `removals` | a removal is past `remove_by`; or its paths no longer exist but the entry remains (delete the entry) |
@@ -715,8 +717,10 @@ b.js (1-9)` is rewritten to it, and its `Found N clones.` and `time:`
 summary lines are dropped). Formats verified with dupl (mibk/dupl, latest
 as of 2026-10) and jscpd 5.4.2; other lines are kept as they are. A clone
 with either side in a test file (Go `_test.go`, Python `test_*.py` and
-`*_test.py`, JS/TS `.test.*` and `.spec.*`, or under a `test`, `tests`,
-`testdata` or `__tests__` directory) or in a file the registry ignores is
+`*_test.py`, JS/TS `.test.*`, `.spec.*` and `.cy.*`, test-runner
+configuration such as `playwright.config.ts`, `vitest.config.mts` or
+`jest.config.js`, or under a `test`, `tests`, `testdata`, `__tests__`,
+`e2e` or `cypress` directory) or in a file the registry ignores is
 dropped, in the gate, `arc baseline` and `audit` alike: table-driven tests
 repeat by design. So is a clone with both sides under module paths
 (third-party code). dupl reports a group of N copies as N pairs, so the

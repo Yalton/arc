@@ -6,8 +6,17 @@ import (
 )
 
 // testDirs are directory names whose contents count as tests (compared
-// case-insensitively, so C# Tests/ folders count).
-var testDirs = map[string]bool{"test": true, "tests": true, "testdata": true, "__tests__": true}
+// case-insensitively, so C# Tests/ folders count). e2e/ and cypress/ hold
+// browser end-to-end specs and their helpers (arc-azp).
+var testDirs = map[string]bool{"test": true, "tests": true, "testdata": true, "__tests__": true, "e2e": true, "cypress": true}
+
+// testRunnerConfigs are the stems of test-runner configuration files
+// (playwright.config.ts, vitest.workspace.mts, karma.conf.js): test setup,
+// not the system's structure (arc-azp).
+var testRunnerConfigs = map[string]bool{
+	"playwright.config": true, "playwright-ct.config": true, "vitest.config": true, "vitest.workspace": true,
+	"jest.config": true, "cypress.config": true, "karma.conf": true, "wdio.conf": true,
+}
 
 // IsTest reports whether a repo-relative path is test code or test data,
 // by common naming conventions (Go, Python, JS/TS, Rust, C#, GDScript) and
@@ -32,7 +41,8 @@ func IsTest(p string) bool {
 	case ".cs":
 		return strings.HasSuffix(stem, "Test") || strings.HasSuffix(stem, "Tests")
 	case ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts":
-		return strings.HasSuffix(stem, ".test") || strings.HasSuffix(stem, ".spec")
+		return strings.HasSuffix(stem, ".test") || strings.HasSuffix(stem, ".spec") || strings.HasSuffix(stem, ".cy") ||
+			testRunnerConfigs[strings.ToLower(stem)]
 	}
 	return false
 }
