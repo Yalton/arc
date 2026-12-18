@@ -151,8 +151,9 @@ func markImportedByTests(in Input, testFiles []string, hasTest map[string]bool) 
 }
 
 // markRoutesHitByTests credits the components whose declared HTTP routes a
-// test file requests. Code files of every component are indexed, so a test
-// is charged to the most specific route it hits.
+// test file requests. Code files of every component are indexed, with
+// route groups composed across files, so a test is charged to the most
+// specific route it hits.
 func markRoutesHitByTests(in Input, testFiles []string, hasTest map[string]bool) {
 	var tests []string
 	for _, f := range testFiles {
@@ -163,7 +164,7 @@ func markRoutesHitByTests(in Input, testFiles []string, hasTest map[string]bool)
 	if len(tests) == 0 {
 		return
 	}
-	idx := newRouteIndex()
+	idx, groups := newRouteIndex(), newGroupComposer()
 	for _, f := range in.Files {
 		if isTestFile(f) || in.Reg.IsIgnored(f) || !routeExts[strings.ToLower(path.Ext(f))] {
 			continue
@@ -174,13 +175,21 @@ func markRoutesHitByTests(in Input, testFiles []string, hasTest map[string]bool)
 		}
 		if data, ok := readFile(in, f); ok {
 			idx.addFile(c.ID, data)
+			groups.addFile(c.ID, data)
 		}
 	}
+	groups.compose(idx)
+	b := newRequestBuilder()
+	var bodies [][]byte
 	for _, f := range tests {
 		if data, ok := readFile(in, f); ok {
-			for _, id := range idx.covered(data) {
-				hasTest[id] = true
-			}
+			b.learn(data)
+			bodies = append(bodies, data)
+		}
+	}
+	for _, data := range bodies {
+		for _, id := range idx.covered(data, b) {
+			hasTest[id] = true
 		}
 	}
 }
