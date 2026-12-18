@@ -63,7 +63,7 @@ func (configScatterAnalyzer) Run(in Input) ([]Finding, error) {
 			if strings.HasPrefix(t, "//") || strings.HasPrefix(t, "#") {
 				continue
 			}
-			if m := envReadRe.FindString(ln); m != "" {
+			if m := scatteredRead(f, ln); m != "" {
 				out = append(out, Finding{
 					Code:      "AUDIT-SCATTERED-CONFIG",
 					Component: compID,
@@ -76,4 +76,26 @@ func (configScatterAnalyzer) Run(in Input) ([]Finding, error) {
 		}
 	}
 	return out, nil
+}
+
+// scatteredRead returns the first env or settings read in line that is not
+// a read of a standard variable (IsStandardEnv, arc-knj), or "". A read
+// whose name is computed, or in a language EnvReads does not name, counts.
+func scatteredRead(file, line string) string {
+	locs := envReadRe.FindAllStringIndex(line, -1)
+	if len(locs) == 0 {
+		return ""
+	}
+	standard := map[int]bool{}
+	for _, rd := range EnvReads(file, line) {
+		if IsStandardEnv(rd.Name) {
+			standard[rd.Start] = true
+		}
+	}
+	for _, loc := range locs {
+		if !standard[loc[0]] {
+			return line[loc[0]:loc[1]]
+		}
+	}
+	return ""
 }

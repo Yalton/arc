@@ -552,7 +552,7 @@ unchanged.
 |---|---|
 | `registry` | registry invalid, or rendered `ARCHITECTURE.md` block stale |
 | `placement` | an added non-ignored file is owned by no concept and is neither tool configuration nor test code |
-| `structure` | the diff adds a `CREATE TABLE` name not in any `storage`, or reads a new env var name (Go `os.Getenv`/`LookupEnv`, Python `os.environ`/`getenv`, JS `process.env`) not in any `env` or `flags`. Test files and test-runner configuration are skipped, and standard variables (`CI`, `PATH`, `HOME`, `TMPDIR`, `NODE_ENV`, `GITHUB_ACTIONS` and the like) need no registration (arc-azp) |
+| `structure` | the diff adds a `CREATE TABLE` name not in any `storage`, or reads a new env var name (Go `os.Getenv`/`LookupEnv`, Python `os.environ`/`getenv`, JS `process.env`) not in any `env` or `flags`. Test files and test-runner configuration are skipped, and standard variables (`CI`, `PATH`, `HOME`, `TMPDIR`, `NODE_ENV`, `GITHUB_ACTIONS` and the like) need no registration (arc-azp); the `scattered-config` analyzer shares that list and does not report a line whose only env reads are standard variables (arc-knj) |
 | `boundaries` | an import in a changed file crosses a `deny` boundary (Go via `go list -json`; Python and TS/JS via import-line parsing) |
 | `flags` | a flag is past `expires` |
 | `removals` | a removal is past `remove_by`; or its paths no longer exist but the entry remains (delete the entry) |
