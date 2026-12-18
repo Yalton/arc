@@ -143,8 +143,9 @@ func TestLeaks_AllowListsAndBoundaries(t *testing.T) {
 			`b := "noreply@forge.org"`,
 			`c := "git@forge.com:owner/repo.git"`,
 			`d := "(312) 555-0199"`,
-			`e := "v1.312.867.5309"`, // version-like: a dot before the match
-			`f := "13128675309123"`,  // digits run on
+			`d2 := "(555) 234-0101, 555.678.0199, +1 555-321-4321"`, // area code 555
+			`e := "v1.312.867.5309"`,                                // version-like: a dot before the match
+			`f := "13128675309123"`,                                 // digits run on
 			`g := "printer.example.lan"`,
 			`h := "plan"`,
 			`i := "https://user:tok@forge.com/x/y"`,

@@ -89,7 +89,7 @@ classes:
 
   - id: phone
     says: phone number
-    fix: use a 555 number, or read it from config
+    fix: use a 555 number (area code 555, or exchange 555 such as 555-0100), or read it from config
     public: block
     private: rule
     patterns:
@@ -97,7 +97,7 @@ classes:
         pattern: '(?:\+1[ .-]?)?\(?[2-9]\d{2}\)?[ .-][2-9]\d{2}[ .-]\d{4}'
     reject_before: '[0-9.]$'
     reject_after: '^[0-9.]'
-    allow_values: ['555[ .-]\d{4}$']
+    allow_values: ['555[ .-]\d{4}$', '^(?:\+1[ .-]?)?\(?555\)?[ .-]'] # 555 exchange; unassigned 555 area code
     allow_files: *examples
 
   # The secret rules of gitleaks v8.30.1 (github.com/gitleaks/gitleaks,
