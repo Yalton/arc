@@ -68,7 +68,8 @@ func checkSize(ctx *Context) ([]Finding, error) {
 }
 
 // sizeMetrics reads a file the size check judges and returns its line count
-// and function spans; ok is false for modules, binaries and missing files.
+// and function spans; ok is false for modules, binaries, generated files
+// (registry.SkipsGenerated) and missing files.
 func sizeMetrics(ctx *Context, path string) (lines int, spans []funcSpan, ok bool, err error) {
 	if _, inModule := ctx.Reg.ModuleOf(path); inModule {
 		return 0, nil, false, nil
@@ -76,6 +77,9 @@ func sizeMetrics(ctx *Context, path string) (lines int, spans []funcSpan, ok boo
 	data, ok, err := ctx.ReadFile(path)
 	if err != nil || !ok || bytes.IndexByte(data, 0) >= 0 {
 		return 0, nil, false, err
+	}
+	if ctx.Reg.SkipsGenerated(path, data) {
+		return 0, nil, false, nil
 	}
 	if ctx.Reg.Limits.FunctionLines > 0 {
 		spans = functionSpans(path, data)

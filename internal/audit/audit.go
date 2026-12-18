@@ -76,6 +76,11 @@ type Report struct {
 	OversizedFiles       []SizeItem         `json:"oversized_files"`
 	OversizedFuncs       []SizeItem         `json:"oversized_functions"`
 	Notices              []string           `json:"notices"`
+	// GeneratedFiles are the generated files (registry.IsGenerated) left
+	// out of the LOC and size figures; limits.include_generated counts them.
+	GeneratedFiles []string `json:"generated_files"`
+
+	generated map[string]bool
 }
 
 // ConceptLOC is a concept's non-test line count at the window start and
@@ -170,6 +175,7 @@ func Build(o Options) (*Report, error) {
 		ExpiredFlags: []FlagItem{}, OverdueRemovals: []RemovalItem{}, ClosedBeadRemovals: []RemovalItem{},
 		Checks: []CheckResult{}, ArchitectureFindings: []analyzer.Finding{},
 		OversizedFiles: []SizeItem{}, OversizedFuncs: []SizeItem{}, Notices: []string{},
+		GeneratedFiles: []string{}, generated: map[string]bool{},
 	}
 	if rep.Base, err = gitx.CommitBefore(o.Root, from); err != nil {
 		return nil, err
@@ -186,6 +192,7 @@ func Build(o Options) (*Report, error) {
 	rep.addRemovalBeads(o)
 	rep.addChecks(o)
 	rep.addSizes(o)
+	rep.noteGenerated()
 	if fs, err := analyzer.Default.RunAll(analyzer.Input{
 		Root:  o.Root,
 		Reg:   o.Reg,
@@ -218,7 +225,11 @@ func (r *Report) addSizes(o Options) {
 			continue
 		}
 		data, err := os.ReadFile(p)
-		if err != nil || bytes.IndexByte(data, 0) >= 0 {
+		if err != nil || bytes.IndexByte(data, 0) >= 0 || registry.IsNotSource(f) {
+			continue
+		}
+		if o.Reg.SkipsGenerated(f, data) {
+			r.generated[f] = true
 			continue
 		}
 		if fileLim > 0 {
@@ -259,6 +270,19 @@ func (r *Report) addSizes(o Options) {
 	sort.Slice(r.OversizedFuncs, func(i, j int) bool { return r.OversizedFuncs[i].Lines > r.OversizedFuncs[j].Lines })
 }
 
+// noteGenerated lists the generated files left out of the LOC and size
+// figures, with a notice saying how to count them (arc-hnn).
+func (r *Report) noteGenerated() {
+	for f := range r.generated {
+		r.GeneratedFiles = append(r.GeneratedFiles, f)
+	}
+	sort.Strings(r.GeneratedFiles)
+	if n := len(r.GeneratedFiles); n > 0 {
+		r.Notices = append(r.Notices, fmt.Sprintf("LOC and size figures skip %d generated file(s) (EF Core migrations, Designer files, generator headers) such as %s; set limits.include_generated: true to count them",
+			n, r.GeneratedFiles[0]))
+	}
+}
+
 // addLOC counts non-test lines per concept in the working tree and at Base.
 func (r *Report) addLOC(o Options) error {
 	nowLOC := map[string]int{}
@@ -271,9 +295,14 @@ func (r *Report) addLOC(o Options) error {
 		if err != nil {
 			return err
 		}
-		if ok {
-			nowLOC[c.ID] += len(gitx.ContentLines(data))
+		if !ok {
+			continue
 		}
+		if o.Reg.SkipsGenerated(f, data) {
+			r.generated[f] = true
+			continue
+		}
+		nowLOC[c.ID] += len(gitx.ContentLines(data))
 	}
 	oldLOC := map[string]int{}
 	if r.Base != "" {
@@ -283,7 +312,9 @@ func (r *Report) addLOC(o Options) error {
 			return err
 		}
 		for f, data := range old {
-			oldLOC[o.Reg.Owner(f).ID] += len(gitx.ContentLines(data))
+			if !o.Reg.SkipsGenerated(f, data) {
+				oldLOC[o.Reg.Owner(f).ID] += len(gitx.ContentLines(data))
+			}
 		}
 	}
 	r.Concepts = []ConceptLOC{}

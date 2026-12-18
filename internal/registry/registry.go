@@ -196,6 +196,10 @@ func (m Module) EditDenial(rel string) string {
 type Limits struct {
 	FileLines     int `yaml:"file_lines"`
 	FunctionLines int `yaml:"function_lines"`
+	// IncludeGenerated counts generated files (IsGenerated) in the size
+	// check and the audit's size and LOC figures; by default they are
+	// skipped and the audit says how many (arc-hnn).
+	IncludeGenerated bool `yaml:"include_generated,omitempty"`
 }
 
 type Check struct {
