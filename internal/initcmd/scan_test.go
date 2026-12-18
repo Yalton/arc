@@ -16,7 +16,7 @@ func TestScanSplitsFeatureFolders(t *testing.T) {
 		"Shop.slnx",
 		"src/Shop.Api/Program.cs",
 		"src/Shop.Api/Shop.Api.csproj",
-		"src/Shop.Api/Properties/launchSettings.json",
+		"src/Shop.Api/Data/Fonts/body.ttf",
 		"src/Shop.Api/Shared/Auth.cs",
 		"src/Shop.Api/Features/FeatureMap.cs",
 		"src/Shop.Api/Features/Orders/OrdersEndpoints.cs",
@@ -55,8 +55,8 @@ func TestScanSplitsFeatureFolders(t *testing.T) {
 		t.Errorf("concepts:\n got %q\nwant %q", got, want)
 	}
 	wantIgnore := []string{
+		"src/Shop.Api/Data/**",
 		"src/Shop.Api/Features/Templates/**",
-		"src/Shop.Api/Properties/**",
 		"src/assets/**",
 		"src/temp_db/**",
 		"web/*",

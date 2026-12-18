@@ -85,7 +85,7 @@ flags you pass.
 | `arc serve` | Run the single-binary daemon (embedded Web UI with interactive SVG graph & rule approval queue, SQLite store, Streamable HTTP `/mcp` or `--stdio`) |
 | `arc baseline <check>` | Accept the current findings of an external check |
 | `arc triage [--new]` | Check beads against the registry (when [beads](https://github.com/gastownhall/beads) is installed) |
-| `arc audit [--prompt]` | Drift report, or a prompt for an architect agent |
+| `arc audit [--gate] [--prompt]` | Drift report (with `--gate`, plus the whole-tree gate checks), or a prompt for an architect agent |
 | `arc module` | Register, inspect, or remove locked third-party modules |
 
 Every command accepts `--json`. Exit codes: `0` ok, `1` violations, `2`

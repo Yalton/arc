@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"io"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/Yalton/arc/internal/analyzer"
 	"github.com/Yalton/arc/internal/audit"
 	"github.com/Yalton/arc/internal/beads"
+	"github.com/Yalton/arc/internal/gate"
 	"github.com/Yalton/arc/internal/registry"
 	"github.com/Yalton/arc/internal/server"
 )
@@ -18,7 +20,19 @@ import (
 type auditOutput struct {
 	*audit.Report
 	FileBeads *fileBeadsOutput `json:"file_beads,omitempty"`
+	// Gate holds the whole-tree gate checks run with --gate (arc-7ni).
+	Gate *gate.Report `json:"gate,omitempty"`
 }
+
+// auditGateChecks are the gate checks --gate runs over the whole tree: the
+// ones whose findings the drift report does not already carry (it has
+// placement as unowned files, size, analyzers, flags, removals, drafts and
+// the registry's external checks).
+var auditGateChecks = []string{"registry", "structure", "boundaries", "modules", "standards", "leaks", "rules", "likec4"}
+
+// gateNotRun is the notice a plain audit prints, so a reader knows the
+// report is not the whole picture.
+const gateNotRun = "gate-only checks not run (env var and table registration, boundaries, module wiring, standards, leaks, rules, LikeC4 sync); add --gate, or run 'arc gate --all'"
 
 type fileBeadsOutput struct {
 	Notice string        `json:"notice,omitempty"`
@@ -35,6 +49,7 @@ func runAudit(out *output, args []string) int {
 	since := fs.String("since", audit.DefaultSince, "history window: <N>d or <N>w")
 	prompt := fs.Bool("prompt", false, "print the architect prompt with the report embedded")
 	fileBeads := fs.Bool("file-beads", false, "file a bead per expired flag and overdue removal")
+	withGate := fs.Bool("gate", false, "also run the gate-only checks over the whole tree")
 	if err := fs.Parse(args); err != nil {
 		return out.fail(exitUsage, "audit: "+err.Error())
 	}
@@ -77,14 +92,20 @@ func runAudit(out *output, args []string) int {
 	if err != nil {
 		return out.fail(exitUsage, "audit: "+err.Error())
 	}
+	var gateRep *gate.Report
+	if *withGate {
+		if gateRep, err = auditGate(r, overrides); err != nil {
+			return out.fail(exitUsage, "audit: gate: "+err.Error())
+		}
+	}
 	if *prompt {
 		// arc never runs a model (SPEC.md, Principle 1); the caller does.
-		text := audit.Prompt(rep, r.reg, now)
+		text := audit.Prompt(rep, r.reg, now) + gateText(gateRep)
 		out.result(text, map[string]string{"prompt": text})
 		return exitOK
 	}
-	res := auditOutput{Report: rep}
-	text := rep.Text()
+	res := auditOutput{Report: rep, Gate: gateRep}
+	text := rep.Text() + gateText(gateRep)
 	code := exitOK
 	if *fileBeads {
 		res.FileBeads = &fileBeadsOutput{Notice: notice, Filed: []audit.Filed{}}
@@ -111,6 +132,39 @@ func runAudit(out *output, args []string) int {
 	}
 	out.result(text, res)
 	return code
+}
+
+// auditGate runs auditGateChecks over the whole tree, as 'arc gate --all'
+// would. Its findings are information like the rest of the audit: they
+// never change the exit code.
+func auditGate(r *repo, overrides map[string]analyzer.RuleConfig) (*gate.Report, error) {
+	ctx := gateContext(r, overrides)
+	ctx.All = true
+	var err error
+	if ctx.Changes, err = gate.WholeTree(r.root, r.files); err != nil {
+		return nil, err
+	}
+	return gate.Run(ctx, auditGateChecks)
+}
+
+// gateText renders the --gate section: findings in review order and a
+// count per check; without --gate, a line saying those checks did not run
+// (--json omits the gate key instead).
+func gateText(rep *gate.Report) string {
+	if rep == nil {
+		return "\n\nNote: " + gateNotRun
+	}
+	var b strings.Builder
+	b.WriteString("\n\nGate checks (whole tree, as 'arc gate --all'; " + strings.Join(rep.Checks, ", ") + "):\n")
+	for _, f := range gate.ReviewOrder(rep.Findings) {
+		b.WriteString("  " + f.String() + "\n")
+	}
+	if len(rep.Findings) == 0 {
+		b.WriteString("  none")
+	} else {
+		fmt.Fprintf(&b, "  %d error(s), %d warning(s) (%s)", rep.Errors, rep.Warnings, gate.CheckSummary(rep.Findings))
+	}
+	return b.String()
 }
 
 // removalBeads reports whether any removal names a bead, so beads is only
