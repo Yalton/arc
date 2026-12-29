@@ -98,7 +98,10 @@ func findChrome() string {
 func TestUIStoredValuesNeverRunAsScript(t *testing.T) {
 	chrome := findChrome()
 	if chrome == "" {
-		t.Skip("no Chromium found; set ARC_TEST_CHROME to run the browser test")
+		if os.Getenv("ARC_TEST_BROWSER") == "require" {
+			t.Fatal("ARC_TEST_BROWSER=require but no Chromium found; install it or set ARC_TEST_CHROME")
+		}
+		t.Skip("skipping the browser test: no Chromium found (looked for chromium, chromium-browser, google-chrome, google-chrome-stable); install one or set ARC_TEST_CHROME to its path")
 	}
 	store, err := OpenStore(":memory:")
 	if err != nil {
@@ -136,6 +139,8 @@ func TestUIStoredValuesNeverRunAsScript(t *testing.T) {
 	cmd := exec.CommandContext(ctx, chrome,
 		"--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
 		"--user-data-dir="+t.TempDir(), "--virtual-time-budget=10000", "--dump-dom", ts.URL+"/")
+	// Chromium refuses its sandbox as root (CI containers); the page is the
+	// test's own local server, so run it unsandboxed only there.
 	if os.Getuid() == 0 {
 		cmd.Args = append(cmd.Args[:1], append([]string{"--no-sandbox"}, cmd.Args[1:]...)...)
 	}

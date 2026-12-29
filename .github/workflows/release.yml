@@ -7,11 +7,37 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
+      - name: Require green CI on the tagged commit
+        # Releases only a commit whose ci workflow passed on GitHub. Waits up
+        # to 25 minutes for a run still in progress; no run at all fails, so
+        # push the commit to main and let ci finish before tagging it.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          for i in $(seq 1 50); do
+            latest=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&per_page=1" \
+              --jq '.workflow_runs[0] // {} | "\(.status // "none") \(.conclusion // "") \(.html_url // "")"')
+            set -- $latest
+            case "$1" in
+              none) echo "::error::no ci run for $SHA; push it to main and wait for ci before tagging"; exit 1 ;;
+              completed)
+                if [ "${2:-}" = success ]; then echo "ci passed: ${3:-}"; exit 0; fi
+                echo "::error::ci on $SHA concluded ${2:-unknown}: ${3:-}"; exit 1 ;;
+            esac
+            echo "ci on $SHA is $1; waiting"
+            sleep 30
+          done
+          echo "::error::ci on $SHA did not finish in time"; exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:

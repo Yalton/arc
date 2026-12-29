@@ -9,6 +9,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,7 +24,17 @@ jobs:
           git config --global user.email "ci@localhost"
       - name: Vet
         run: go vet ./...
+      - name: Let Chromium use its sandbox
+        # Ubuntu 24.04 blocks unprivileged user namespaces through AppArmor,
+        # and Chromium's sandbox needs them. The browser UI test runs sandboxed.
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - name: Unit tests
+        env:
+          # The runner has Chromium: fail instead of skipping the browser test.
+          ARC_TEST_BROWSER: require
         run: go test -count=1 ./...
       - name: arc gate (whole tree)
         run: go run ./cmd/arc gate --all

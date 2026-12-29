@@ -9,6 +9,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,6 +24,14 @@ jobs:
           git config --global user.email "ci@localhost"
       - name: Vet
         run: go vet ./...
+      - name: Say whether the browser UI test runs
+        # internal/server's browser test skips without Chromium; GitHub's
+        # ci requires it (ARC_TEST_BROWSER=require), so it still gates main.
+        run: |
+          for c in chromium chromium-browser google-chrome google-chrome-stable; do
+            if command -v "$c" >/dev/null; then echo "browser UI test runs with $c"; exit 0; fi
+          done
+          echo "::notice::browser UI test skipped here: no Chromium on this runner; GitHub's ci runs it"
       - name: Unit tests
         run: go test -count=1 ./...
       - name: arc gate (whole tree)
