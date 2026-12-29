@@ -217,6 +217,7 @@ func TestCheckStandards_HardcodedIPSkipsReservedBlocks(t *testing.T) {
 	host := "10.1." + "2.3"
 	subnet := "192.168." + "50.0/24"
 	single := "172.16." + "4.5/32"
+	wrongPrefix := "10.0." + "0.0/80"
 	ctx := &Context{
 		Root: t.TempDir(),
 		Reg:  &registry.Registry{},
@@ -230,7 +231,7 @@ func TestCheckStandards_HardcodedIPSkipsReservedBlocks(t *testing.T) {
 				{Num: 4, Text: `const lab = '` + subnet + `'`},
 				{Num: 5, Text: `const one = '` + single + `'`},
 				{Num: 6, Text: `const both = ['10.0.0.0/8', '` + host + `']`},
-				{Num: 7, Text: `const wide = '10.0.0.0/80'`},
+				{Num: 7, Text: `const wide = '` + wrongPrefix + `'`},
 			},
 		}}},
 	}
