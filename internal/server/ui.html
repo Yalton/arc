@@ -161,8 +161,8 @@
     <span>MCP <code>/mcp</code></span>
     <a href="/healthz">health</a>
     <span id="auth-badge" class="tag">checking…</span>
-    <button id="btn-signin" onclick="document.getElementById('login-dlg').showModal()">Admin sign-in</button>
-    <button id="btn-signout" style="display:none" onclick="adminLogout()">Sign out</button>
+    <button id="btn-signin" data-action="show-dialog" data-dialog="login-dlg">Admin sign-in</button>
+    <button id="btn-signout" style="display:none" data-action="logout">Sign out</button>
   </div>
 </header>
 <main>
@@ -171,7 +171,7 @@
   <section>
     <div class="section-head">
       <div><h2>Repositories</h2><p>Each repository runs <code>arc sync</code> to report its architecture and findings here. Pick one to see its map and checks. The ring is a health score out of 100; the least healthy are listed first.</p></div>
-      <button onclick="loadAll()">Refresh</button>
+      <button data-action="refresh">Refresh</button>
     </div>
     <div id="repos" class="repo-list"></div>
   </section>
@@ -185,13 +185,13 @@
       </div>
       <div class="actions">
         <a id="embed-link" href="#" target="_blank"><button>Embed view ↗</button></a>
-        <button id="btn-remove" class="reject" style="display:none" onclick="removeRepo()">Remove…</button>
-        <button onclick="closeDrawer()">Close</button>
+        <button id="btn-remove" class="reject" style="display:none" data-action="remove-repo">Remove…</button>
+        <button data-action="close-drawer">Close</button>
       </div>
     </div>
     <div class="tabs">
-      <button id="tab-map" class="tab-btn active" onclick="switchTab('map')">Architecture</button>
-      <button id="tab-rules" class="tab-btn" onclick="switchTab('checks')">Checks<span id="checks-count"></span></button>
+      <button id="tab-map" class="tab-btn active" data-action="tab" data-tab="map">Architecture</button>
+      <button id="tab-rules" class="tab-btn" data-action="tab" data-tab="checks">Checks<span id="checks-count"></span></button>
     </div>
     <div id="panel-map"></div>
     <div id="panel-rules" style="display:none"></div>
@@ -211,11 +211,11 @@
 <dialog id="login-dlg">
   <h3 style="margin-top:0">Admin sign-in</h3>
   <p>Admins can change check settings and approve rules. Use the server's <code>ARC_ADMIN_TOKEN</code>.</p>
-  <form class="form-grid" onsubmit="adminLogin(event)">
+  <form id="login-form" class="form-grid">
     <label>Admin token <input id="login-tok" type="password" required /></label>
     <div class="actions">
       <button type="submit" class="approve">Sign in</button>
-      <button type="button" onclick="document.getElementById('login-dlg').close()">Cancel</button>
+      <button type="button" data-action="close-dialog" data-dialog="login-dlg">Cancel</button>
     </div>
   </form>
 </dialog>
@@ -224,15 +224,15 @@
   <h3 style="margin-top:0">Accept current findings?</h3>
   <p>This records every finding <span id="bl-repo"></span> has today as known. After that, the gate fails only on new findings, so an existing codebase can adopt arc without fixing everything first. The known findings stay listed here.</p>
   <div class="actions">
-    <button class="primary" onclick="baselineRepo()">Accept findings</button>
-    <button onclick="document.getElementById('baseline-dlg').close()">Cancel</button>
+    <button class="primary" data-action="baseline">Accept findings</button>
+    <button data-action="close-dialog" data-dialog="baseline-dlg">Cancel</button>
   </div>
 </dialog>
 
 <dialog id="new-rule-dlg">
   <h3 style="margin-top:0">Propose a rule</h3>
   <p>A proposed rule waits for admin approval before any repository enforces it.</p>
-  <form class="form-grid" onsubmit="submitNewRule(event)">
+  <form id="new-rule-form" class="form-grid">
     <label>Title <input id="nr-title" required placeholder="No raw SQL outside store" /></label>
     <label>Kind
       <select id="nr-kind">
@@ -250,7 +250,7 @@
     <label>Project types (comma-separated; empty means all) <input id="nr-types" placeholder="game, web-service" /></label>
     <div class="actions">
       <button type="submit" class="approve">Propose rule</button>
-      <button type="button" onclick="document.getElementById('new-rule-dlg').close()">Cancel</button>
+      <button type="button" data-action="close-dialog" data-dialog="new-rule-dlg">Cancel</button>
     </div>
   </form>
 </dialog>
@@ -258,7 +258,7 @@
 <dialog id="pull-pack-dlg">
   <h3 style="margin-top:0">Add a rule for <span id="pp-dep-label"></span></h3>
   <p>A rule for a dependency must cite its official docs and come with one snippet it catches and one it allows.</p>
-  <form class="form-grid" onsubmit="submitPullPack(event)">
+  <form id="pull-pack-form" class="form-grid">
     <input id="pp-dep" type="hidden" />
     <label>Rule title <input id="pp-title" required placeholder="Avoid ungrounded Typeless serializer" /></label>
     <label>Kind
@@ -275,7 +275,7 @@
     <label>Snippet the rule must allow <input id="pp-neg" required placeholder="safe code" /></label>
     <div class="actions">
       <button type="submit" class="approve">Check and propose</button>
-      <button type="button" onclick="document.getElementById('pull-pack-dlg').close()">Cancel</button>
+      <button type="button" data-action="close-dialog" data-dialog="pull-pack-dlg">Cancel</button>
     </div>
   </form>
 </dialog>
@@ -380,7 +380,7 @@ function renderRepos(list) {
   el.innerHTML = list.map(r => {
     const n = r.finding_count || 0;
     const sum = isPlaceholder(r.summary) ? '<div class="sum none">No description yet</div>' : `<div class="sum">${esc(r.summary)}</div>`;
-    return `<button class="repo ${r.name === currentRepo ? 'selected' : ''}" data-name="${esc(r.name)}" onclick="viewRepo(this.dataset.name)">
+    return `<button class="repo ${r.name === currentRepo ? 'selected' : ''}" data-action="view-repo" data-name="${esc(r.name)}">
       ${ring(r.health_score)}
       <div><div class="name">${esc(r.name)} <span class="tag">${esc(r.project_type || 'no type')}</span></div>${sum}</div>
       <div class="side"><div class="issues">${n ? n + (n === 1 ? ' finding' : ' findings') : 'No findings'}</div><div>updated ${ago(r.updated_at)}</div></div>
@@ -408,7 +408,7 @@ function findingItem(f, noSeverity) {
   const long = String(f.message || '').length > 220;
   const where = f.path && !String(f.message || '').includes(f.path) ? `<span class="where">${esc(f.path)}${f.line ? ':' + f.line : ''}</span>` : '';
   const sev = noSeverity ? '' : `<span class="chip ${esc(f.severity)}">${esc(f.severity)}</span> `;
-  return `<li>${sev}${where}${long ? `<span class="clamp" title="Click to show all" onclick="this.classList.toggle('open')">${esc(f.message)}</span>` : `<span>${esc(f.message)}</span>`}</li>`;
+  return `<li>${sev}${where}${long ? `<span class="clamp" title="Click to show all" data-action="toggle-open">${esc(f.message)}</span>` : `<span>${esc(f.message)}</span>`}</li>`;
 }
 
 async function viewRepo(name, tab) {
@@ -428,7 +428,7 @@ async function viewRepo(name, tab) {
   document.getElementById('embed-link').href = '/api/repos/' + encodeURIComponent(name) + '/embed';
   const tags = (matrix.stack_tags || []).map(t => `<span class="pill">${esc(t)}</span>`).join('');
   const unmapped = (matrix.unmapped_deps || []).length
-    ? `<div style="margin-top:8px;font-size:12px;color:var(--muted)">Dependencies without rules: ${(matrix.unmapped_deps || []).map(d => `<span class="tag">${esc(d)}${isAdmin ? ` <button class="link" onclick="openPullPack('${esc(d)}')">add rule</button>` : ''}</span>`).join(' ')}</div>`
+    ? `<div style="margin-top:8px;font-size:12px;color:var(--muted)">Dependencies without rules: ${(matrix.unmapped_deps || []).map(d => `<span class="tag">${esc(d)}${isAdmin ? ` <button class="link" data-action="pull-pack" data-dep="${esc(d)}">add rule</button>` : ''}</span>`).join(' ')}</div>`
     : '';
   document.getElementById('stack-pills').innerHTML = tags + unmapped;
 
@@ -449,14 +449,14 @@ function modeChip(mode) { return `<span class="chip ${esc(mode)}">${MODE_TEXT[mo
 function settingsBlock(r) {
   if (!isAdmin || !openSettings.has(r.id)) return '';
   const th = Object.entries(r.thresholds || {}).map(([k, v]) =>
-    `<label>${esc(THRESHOLD_LABELS[k] || k.replace(/_/g, ' '))}<input type="number" step="any" value="${esc(v)}" onchange="setRuleThreshold('${esc(r.id)}','${esc(k)}',this.value)" /></label>`).join('');
+    `<label>${esc(THRESHOLD_LABELS[k] || k.replace(/_/g, ' '))}<input type="number" step="any" value="${esc(v)}" data-rule="${esc(r.id)}" data-threshold="${esc(k)}" /></label>`).join('');
   return `<div class="settings">
     <label>When this check finds something
-      <span class="seg">${['block', 'warn', 'off'].map(m => `<button class="m-${m} ${r.mode === m ? 'on' : ''}" onclick="setRuleMode('${esc(r.id)}','${m}')">${MODE_TEXT[m]}</button>`).join('')}</span>
+      <span class="seg">${['block', 'warn', 'off'].map(m => `<button class="m-${m} ${r.mode === m ? 'on' : ''}" data-action="rule-mode" data-rule="${esc(r.id)}" data-mode="${m}">${MODE_TEXT[m]}</button>`).join('')}</span>
     </label>${th}</div>`;
 }
 function settingsToggle(r) {
-  return isAdmin ? `<button class="link" onclick="toggleSettings('${esc(r.id)}')">${openSettings.has(r.id) ? 'Hide settings' : 'Settings'}</button>` : '';
+  return isAdmin ? `<button class="link" data-action="toggle-settings" data-rule="${esc(r.id)}">${openSettings.has(r.id) ? 'Hide settings' : 'Settings'}</button>` : '';
 }
 function toggleSettings(id) {
   openSettings.has(id) ? openSettings.delete(id) : openSettings.add(id);
@@ -505,8 +505,8 @@ function renderMatrix(matrix) {
   const offList = off.length ? `<details ${[...openSettings].some(id => (matrixRowsById[id] || {}).mode === 'off') ? 'open' : ''}><summary>${off.length} turned off</summary><div class="passing">${off.map(passRow).join('')}</div></details>` : '';
 
   const admin = isAdmin ? `<div class="admin-actions">
-      <div class="row"><span>Adopting arc on an existing codebase? Accept today's findings so only new ones fail the gate.</span><button onclick="openBaseline()">Accept current findings…</button></div>
-      <div class="row"><span>Need a check arc doesn't have? Propose a pattern rule; it waits for approval.</span><button onclick="document.getElementById('new-rule-dlg').showModal()">Propose a rule…</button></div>
+      <div class="row"><span>Adopting arc on an existing codebase? Accept today's findings so only new ones fail the gate.</span><button data-action="open-baseline">Accept current findings…</button></div>
+      <div class="row"><span>Need a check arc doesn't have? Propose a pattern rule; it waits for approval.</span><button data-action="show-dialog" data-dialog="new-rule-dlg">Propose a rule…</button></div>
     </div>` : '';
   document.getElementById('panel-rules').innerHTML = banner + problemCards + passList + offList + admin;
 }
@@ -731,7 +731,7 @@ function showRules(targetId, list, actionable) {
     <div class="check">
       <div class="check-head">
         <div><div class="check-title">${esc(r.title)}</div><div class="check-sum">${esc(r.message)}</div></div>
-        ${actionable && isAdmin ? `<div class="actions"><button class="approve" onclick="decideRule('${esc(r.id)}','approve')">Approve</button><button class="reject" onclick="decideRule('${esc(r.id)}','reject')">Reject</button></div>` : ''}
+        ${actionable && isAdmin ? `<div class="actions"><button class="approve" data-action="decide" data-rule="${esc(r.id)}" data-decision="approve">Approve</button><button class="reject" data-action="decide" data-rule="${esc(r.id)}" data-decision="reject">Reject</button></div>` : ''}
       </div>
       <div style="margin-top:8px;font-size:12px;color:var(--muted)">
         <span class="tag">${esc(r.kind)}</span> <code>${esc(r.pattern)}</code>
@@ -746,6 +746,36 @@ async function decideRule(id, action) {
     loadAll();
   } catch (err) { alert('Decision failed (admin sign-in required?): ' + err.message); }
 }
+// Every handler is attached here; markup carries values only in data-
+// attributes, which are read back as plain strings and never parsed as code.
+const ACTIONS = {
+  'show-dialog': el => document.getElementById(el.dataset.dialog).showModal(),
+  'close-dialog': el => document.getElementById(el.dataset.dialog).close(),
+  'logout': () => adminLogout(),
+  'refresh': () => loadAll(),
+  'remove-repo': () => removeRepo(),
+  'close-drawer': () => closeDrawer(),
+  'tab': el => switchTab(el.dataset.tab),
+  'view-repo': el => viewRepo(el.dataset.name),
+  'toggle-open': el => el.classList.toggle('open'),
+  'pull-pack': el => openPullPack(el.dataset.dep),
+  'rule-mode': el => setRuleMode(el.dataset.rule, el.dataset.mode),
+  'toggle-settings': el => toggleSettings(el.dataset.rule),
+  'open-baseline': () => openBaseline(),
+  'baseline': () => baselineRepo(),
+  'decide': el => decideRule(el.dataset.rule, el.dataset.decision),
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (el && Object.hasOwn(ACTIONS, el.dataset.action)) ACTIONS[el.dataset.action](el);
+});
+document.addEventListener('change', e => {
+  const el = e.target.closest('input[data-threshold]');
+  if (el) setRuleThreshold(el.dataset.rule, el.dataset.threshold, el.value);
+});
+document.getElementById('login-form').addEventListener('submit', adminLogin);
+document.getElementById('new-rule-form').addEventListener('submit', submitNewRule);
+document.getElementById('pull-pack-form').addEventListener('submit', submitPullPack);
 window.addEventListener('hashchange', openFromHash);
 loadAll();
 </script>
