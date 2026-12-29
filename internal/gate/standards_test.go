@@ -3,6 +3,7 @@ package gate
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/Yalton/arc/internal/gitx"
@@ -206,5 +207,45 @@ func TestCheckStandards_BevyUnwrapOnlyInBevyCrates(t *testing.T) {
 	}
 	if rep.Errors != 1 || rep.Findings[0].Path != "crates/game/src/main.rs" {
 		t.Fatalf("only the bevy crate's unwrap may fire, got %+v", rep.Findings)
+	}
+}
+
+// An SSRF guard's blocklist names the RFC 1918 blocks; that names no host, so
+// base:hardcoded-ip leaves it. A host address, a specific subnet and a /32 in
+// those ranges still match (arc-z0r).
+func TestCheckStandards_HardcodedIPSkipsReservedBlocks(t *testing.T) {
+	host := "10.1." + "2.3"
+	subnet := "192.168." + "50.0/24"
+	single := "172.16." + "4.5/32"
+	wrongPrefix := "10.0." + "0.0/80"
+	ctx := &Context{
+		Root: t.TempDir(),
+		Reg:  &registry.Registry{},
+		Changes: &gitx.ChangeSet{Files: []gitx.FileChange{{
+			Path:   "src/lib/net/ssrf-guard.ts",
+			Status: gitx.Modified,
+			Added: []gitx.Line{
+				{Num: 1, Text: `  '10.0.0.0/8', // private`},
+				{Num: 2, Text: `  '172.16.0.0/12', '192.168.0.0/16',`},
+				{Num: 3, Text: `const upstream = "http://` + host + `:8080"`},
+				{Num: 4, Text: `const lab = '` + subnet + `'`},
+				{Num: 5, Text: `const one = '` + single + `'`},
+				{Num: 6, Text: `const both = ['10.0.0.0/8', '` + host + `']`},
+				{Num: 7, Text: `const wide = '` + wrongPrefix + `'`},
+			},
+		}}},
+	}
+	rep, err := Run(ctx, []string{"standards"})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	var got []int
+	for _, f := range rep.Findings {
+		if f.Entry == "base:hardcoded-ip" {
+			got = append(got, f.Line)
+		}
+	}
+	if want := []int{3, 4, 5, 6, 7}; !slices.Equal(got, want) {
+		t.Fatalf("base:hardcoded-ip lines = %v, want %v", got, want)
 	}
 }

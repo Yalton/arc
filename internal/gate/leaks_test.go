@@ -461,3 +461,27 @@ func TestLeaks_CommitMessages(t *testing.T) {
 		}
 	}
 }
+
+// The reserved blocks as written in an SSRF guard's blocklist name no host,
+// so a public repository may add them; hosts and other subnets in them still
+// block (arc-z0r).
+func TestLeaks_PublicAllowsReservedBlocks(t *testing.T) {
+	subnet := "192.168." + "50.0/24"
+	ctx := leakCtx(true, nil,
+		added("src/lib/net/ssrf-guard.ts",
+			`  '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16',`,
+			`  'fc00::/7', 'fe80::/10',`,
+			`const lab = '`+subnet+`'`,
+			`const host = '`+fakePrivateIP+`'`,
+			`const v6 = '`+fakeULA+`'`,
+		),
+	)
+	want := strings.Join([]string{
+		"error src/lib/net/ssrf-guard.ts:3 leaks:private-ip:ipv4",
+		"error src/lib/net/ssrf-guard.ts:4 leaks:private-ip:ipv4",
+		"error src/lib/net/ssrf-guard.ts:5 leaks:private-ip:ipv6",
+	}, "\n")
+	if got := entries(runLeaks(t, ctx)); got != want {
+		t.Fatalf("findings:\n%s\nwant:\n%s", got, want)
+	}
+}

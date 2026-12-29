@@ -57,7 +57,7 @@ func (deadCodeAnalyzer) Run(in Input) ([]Finding, error) {
 			Component: c.ID,
 			Path:      c.ID,
 			Metric:    1,
-			Message:   fmt.Sprintf("unreferenced component %q (%d files) has 0 inbound and 0 outbound concept imports", c.ID, len(g.CompFiles[c.ID])),
+			Message:   fmt.Sprintf("unreferenced component %q (%d files) has 0 inbound and 0 outbound concept imports; if it reaches another component at runtime (HTTP, D-Bus, cron), declare that with talks_to on concept %q, otherwise wire it in or delete it", c.ID, len(g.CompFiles[c.ID]), c.ID),
 		})
 	}
 	return out, nil

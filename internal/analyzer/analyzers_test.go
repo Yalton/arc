@@ -258,7 +258,11 @@ func TestDeadCodeHonoursRuntimeLinksAndKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(fs) != 1 || fs[0].Component != "stray" {
-		t.Errorf("findings = %+v, want only stray", fs)
+		t.Fatalf("findings = %+v, want only stray", fs)
+	}
+	// The finding names the fix for a component reached over HTTP (arc-b81).
+	if !strings.Contains(fs[0].Message, `declare that with talks_to on concept "stray"`) {
+		t.Errorf("message does not name talks_to: %s", fs[0].Message)
 	}
 }
 

@@ -33,22 +33,25 @@ const (
 // Rule is a single declarative standard rule scoped to one or more stack tags
 // (e.g. "base", "lang:csharp", "fw:godot-4", "type:web-service", "repo:foo").
 type Rule struct {
-	ID         string             `json:"id" yaml:"id"`
-	Title      string             `json:"title" yaml:"title"`
-	Tags       []string           `json:"tags,omitempty" yaml:"tags,omitempty"` // all listed tags must match active stack (AND)
-	Kind       RuleKind           `json:"kind" yaml:"kind"`
-	Mode       string             `json:"mode,omitempty" yaml:"mode,omitempty"` // "block" | "warn" | "off"
-	FileGlob   string             `json:"file_glob,omitempty" yaml:"file_glob,omitempty"`
-	CrateDeps  []string           `json:"crate_deps,omitempty" yaml:"crate_deps,omitempty"` // Rust: only crates whose Cargo.toml depends on one of these
-	AllowedIn  []string           `json:"allowed_in,omitempty" yaml:"allowed_in,omitempty"`
-	Pattern    string             `json:"pattern,omitempty" yaml:"pattern,omitempty"`
-	Language   string             `json:"language,omitempty" yaml:"language,omitempty"` // for ast_grep
-	Command    []string           `json:"command,omitempty" yaml:"command,omitempty"`   // for linter_cmd ({changed_files})
-	FromGlob   string             `json:"from_glob,omitempty" yaml:"from_glob,omitempty"`
-	DenyGlob   string             `json:"deny_glob,omitempty" yaml:"deny_glob,omitempty"`
-	Thresholds map[string]float64 `json:"thresholds,omitempty" yaml:"thresholds,omitempty"`
-	Message    string             `json:"message" yaml:"message"`
-	DocURL     string             `json:"doc_url,omitempty" yaml:"doc_url,omitempty"`
+	ID        string   `json:"id" yaml:"id"`
+	Title     string   `json:"title" yaml:"title"`
+	Tags      []string `json:"tags,omitempty" yaml:"tags,omitempty"` // all listed tags must match active stack (AND)
+	Kind      RuleKind `json:"kind" yaml:"kind"`
+	Mode      string   `json:"mode,omitempty" yaml:"mode,omitempty"` // "block" | "warn" | "off"
+	FileGlob  string   `json:"file_glob,omitempty" yaml:"file_glob,omitempty"`
+	CrateDeps []string `json:"crate_deps,omitempty" yaml:"crate_deps,omitempty"` // Rust: only crates whose Cargo.toml depends on one of these
+	AllowedIn []string `json:"allowed_in,omitempty" yaml:"allowed_in,omitempty"`
+	// AllowValues (forbidden_pattern only) are expressions anchored where a
+	// match starts: a match the text from that point matches is not a hit.
+	AllowValues []string           `json:"allow_values,omitempty" yaml:"allow_values,omitempty"`
+	Pattern     string             `json:"pattern,omitempty" yaml:"pattern,omitempty"`
+	Language    string             `json:"language,omitempty" yaml:"language,omitempty"` // for ast_grep
+	Command     []string           `json:"command,omitempty" yaml:"command,omitempty"`   // for linter_cmd ({changed_files})
+	FromGlob    string             `json:"from_glob,omitempty" yaml:"from_glob,omitempty"`
+	DenyGlob    string             `json:"deny_glob,omitempty" yaml:"deny_glob,omitempty"`
+	Thresholds  map[string]float64 `json:"thresholds,omitempty" yaml:"thresholds,omitempty"`
+	Message     string             `json:"message" yaml:"message"`
+	DocURL      string             `json:"doc_url,omitempty" yaml:"doc_url,omitempty"`
 }
 
 // Violation is one rule hit.
@@ -135,6 +138,14 @@ func evalForbiddenPattern(r Rule, sev string, opts EvalOptions) []Violation {
 	if err != nil {
 		return nil
 	}
+	var allow []*regexp.Regexp
+	for _, v := range r.AllowValues {
+		a, err := regexp.Compile(`^(?:` + v + `)`)
+		if err != nil {
+			return nil
+		}
+		allow = append(allow, a)
+	}
 	var out []Violation
 	for _, fc := range opts.Changes.Files {
 		if fc.Status == gitx.Deleted || isTestFile(fc.Path) {
@@ -151,7 +162,7 @@ func evalForbiddenPattern(r Rule, sev string, opts EvalOptions) []Violation {
 			if strings.Contains(ln.Text, "arc:allow") && opts.Approved {
 				continue
 			}
-			if re.MatchString(ln.Text) {
+			if forbiddenHit(re, allow, ln.Text) {
 				msg := r.Message
 				if msg == "" {
 					msg = fmt.Sprintf("forbidden pattern %q matched (%s)", r.Title, r.ID)
@@ -167,6 +178,21 @@ func evalForbiddenPattern(r Rule, sev string, opts EvalOptions) []Violation {
 		}
 	}
 	return out
+}
+
+// forbiddenHit reports whether text holds a match of re that no allow
+// expression accepts, each tried on the text from the match's start.
+func forbiddenHit(re *regexp.Regexp, allow []*regexp.Regexp, text string) bool {
+	for _, m := range re.FindAllStringIndex(text, -1) {
+		allowed := false
+		for _, a := range allow {
+			allowed = allowed || a.MatchString(text[m[0]:])
+		}
+		if !allowed {
+			return true
+		}
+	}
+	return false
 }
 
 func evalForbiddenImport(r Rule, sev string, opts EvalOptions) []Violation {
