@@ -1192,7 +1192,10 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   `knowledge`, `orchestrator`, `library`, `plugin`; scaffolded via `arc init --project-type`).
   Blocks hardcoded private RFC1918 IPs, personal host paths, and LLM model
   strings on added code lines (skipped for `infrastructure`/`knowledge` repos,
-  test files, and lines marked `arc:allow`), and blocks newly added files that
+  test files, and lines marked `arc:allow`; the RFC 1918 blocks written as
+  `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`, as in an SSRF guard's
+  blocklist, name no host and pass, while hosts and other subnets in them
+  still match, arc-z0r), and blocks newly added files that
   duplicate an existing exported interface symbol.
 - **`leaks`:** the fleet rule no-leaks (yalt/rulebook `fleet/rules.json`,
   owner decision 2026-12-13, orchestrator-4fu route b), so no repository
@@ -1212,7 +1215,9 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   `email`, `phone` (fictional 555 numbers pass: the 555 exchange and the
   unassigned 555 area code, arc-age), `lan`, `private-ip` (the RFC 1918 ranges, link-local
   and unique-local IPv6; the RFC 5737 documentation ranges are public
-  addresses by definition and never match) and `host-path` (the home
+  addresses by definition and never match, and the reserved blocks
+  themselves, `10.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12` and
+  `192.168.0.0/16`, pass as an SSRF blocklist writes them, arc-z0r) and `host-path` (the home
   directories `/home/`, `/Users/` and `C:\Users\`, plus the workstation
   path prefixes in the class's `prefixes` list and the lines of its
   `env` variable, one per line as the names list is read, `#` and blank

@@ -13,7 +13,11 @@ func BuiltInPacks() []Rule {
 			Mode:      "block",
 			Pattern:   `\b(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})\b`,
 			AllowedIn: []string{"**/*.md", "**/*.json", "**/*.yaml", "**/*.yml"},
-			Message:   "hardcoded private IP; read endpoints from config or environment",
+			// The RFC 1918 blocks themselves, as written in a blocklist such
+			// as an SSRF guard, name no host (arc-z0r). A host or any other
+			// subnet in those ranges still matches.
+			AllowValues: []string{`(?:10\.0\.0\.0/8|172\.16\.0\.0/12|192\.168\.0\.0/16)\b`},
+			Message:     "hardcoded private IP; read endpoints from config or environment",
 		},
 		{
 			ID:        "base:hardcoded-host-path",
