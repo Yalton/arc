@@ -46,7 +46,6 @@ func TestCheckStandards_HardcodingAndDuplicateInterface(t *testing.T) {
 					Added: []gitx.Line{
 						{Num: 10, Text: `const url = "http://192.168.50.10:8080"`},
 						{Num: 11, Text: `const dir = "/home/alice/project"`},
-						{Num: 12, Text: `const model = "claude-3-5-sonnet-20241022"`},
 						{Num: 13, Text: `const ok = "192.168.50.10" // arc:allow`},
 					},
 				},
@@ -58,8 +57,8 @@ func TestCheckStandards_HardcodingAndDuplicateInterface(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if rep.Errors != 4 {
-		t.Fatalf("Errors = %d, want 4 (findings: %+v)", rep.Errors, rep.Findings)
+	if rep.Errors != 3 {
+		t.Fatalf("Errors = %d, want 3 (findings: %+v)", rep.Errors, rep.Findings)
 	}
 	entries := map[string]bool{}
 	for _, f := range rep.Findings {
@@ -68,7 +67,6 @@ func TestCheckStandards_HardcodingAndDuplicateInterface(t *testing.T) {
 	for _, want := range []string{
 		"base:hardcoded-ip",
 		"base:hardcoded-host-path",
-		"base:hardcoded-model-id",
 		"standards:duplicate-interface",
 	} {
 		if !entries[want] {
@@ -82,8 +80,8 @@ func TestCheckStandards_HardcodingAndDuplicateInterface(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run unapproved: %v", err)
 	}
-	if rep2.Errors != 5 {
-		t.Fatalf("without Approved, expected 5 errors (including arc:allow line), got %d", rep2.Errors)
+	if rep2.Errors != 4 {
+		t.Fatalf("without Approved, expected 4 errors (including arc:allow line), got %d", rep2.Errors)
 	}
 }
 

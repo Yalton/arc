@@ -56,6 +56,23 @@ type GraphReport struct {
 // and exported symbols, and runs deterministic graph audits (cycles, layer
 // violations, >3x median god-hubs, and isolated/dead modules) with 0 LLM calls.
 func BuildGraph(root string, reg *registry.Registry, files []string) (*GraphReport, error) {
+	g, err := importGraph(root, reg, files, imports.WorkingTree(root))
+	if err != nil {
+		return nil, err
+	}
+	provides, err := symbols.ByConcept(reg, root, files, nil)
+	if err != nil {
+		return nil, err
+	}
+	for i, n := range g.Nodes {
+		g.Nodes[i].SymbolCount = len(provides[n.ID])
+	}
+	return g, nil
+}
+
+// importGraph is BuildGraph without the symbol counts, which the LikeC4 map
+// does not use, and with file contents taken from read.
+func importGraph(root string, reg *registry.Registry, files []string, read imports.ReadFunc) (*GraphReport, error) {
 	nodeIdx := make(map[string]int, len(reg.Concepts))
 	nodes := make([]GraphNode, len(reg.Concepts))
 	for i, c := range reg.Concepts {
@@ -84,17 +101,7 @@ func BuildGraph(root string, reg *registry.Registry, files []string) (*GraphRepo
 		}
 	}
 
-	provides, err := symbols.ByConcept(reg, root, ownedFiles, nil)
-	if err != nil {
-		return nil, err
-	}
-	for id, syms := range provides {
-		if idx, ok := nodeIdx[id]; ok {
-			nodes[idx].SymbolCount = len(syms)
-		}
-	}
-
-	impsByFile, err := imports.Imports(root, ownedFiles)
+	impsByFile, err := imports.ImportsWith(root, ownedFiles, read)
 	if err != nil {
 		return nil, err
 	}

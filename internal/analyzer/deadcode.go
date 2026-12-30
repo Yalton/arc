@@ -19,10 +19,9 @@ func (deadCodeAnalyzer) Meta() Meta {
 
 		Summary: "Finds components nothing imports and that import nothing.",
 
-		Codes:        []string{"AUDIT-DEAD"},
-		Scope:        "component",
-		DefaultMode:  ModeBlock,
-		BaseCompared: true,
+		Codes:       []string{"AUDIT-DEAD"},
+		Scope:       "component",
+		DefaultMode: ModeWarn, // arc audit only; the gate never runs it
 	}
 }
 
@@ -49,14 +48,10 @@ func (deadCodeAnalyzer) Run(in Input) ([]Finding, error) {
 		if runDirectly(in, g.CompFiles[c.ID], scripts) {
 			continue
 		}
-		// Metric is constant: a dead component is judged by presence, so
-		// adding files to one already dead at the base is not a new or
-		// worse finding (arc-dtb). The file count stays in the message.
 		out = append(out, Finding{
 			Code:      "AUDIT-DEAD",
 			Component: c.ID,
 			Path:      c.ID,
-			Metric:    1,
 			Message:   fmt.Sprintf("unreferenced component %q (%d files) has 0 inbound and 0 outbound concept imports; if it reaches another component at runtime (HTTP, D-Bus, cron), declare that with talks_to on concept %q, otherwise wire it in or delete it", c.ID, len(g.CompFiles[c.ID]), c.ID),
 		})
 	}

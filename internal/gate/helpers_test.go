@@ -123,3 +123,23 @@ func findings(rep *Report) string {
 	}
 	return strings.Join(s, "\n")
 }
+
+func wantFindings(t *testing.T, fs []Finding, want ...string) {
+	t.Helper()
+	if len(fs) != len(want) {
+		t.Fatalf("want %d findings, got %d:\n%s", len(want), len(fs), names(fs))
+	}
+	for i, w := range want {
+		if !strings.Contains(fs[i].String(), w) {
+			t.Fatalf("finding %d: want %q in\n%s", i, w, names(fs))
+		}
+	}
+}
+
+func names(fs []Finding) string {
+	var s []string
+	for _, f := range fs {
+		s = append(s, f.String())
+	}
+	return strings.Join(s, "\n")
+}

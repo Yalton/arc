@@ -30,16 +30,6 @@ func BuiltInPacks() []Rule {
 			Message:   "hardcoded host path; use relative paths, config, or os.UserHomeDir()",
 		},
 		{
-			ID:        "base:hardcoded-model-id",
-			Title:     "No hardcoded LLM model identifiers",
-			Tags:      []string{"base"},
-			Kind:      KindForbiddenPattern,
-			Mode:      "block",
-			Pattern:   `\b(?:ornith-[A-Za-z0-9._-]+|inkling-[A-Za-z0-9._-]+|gemma-[A-Za-z0-9._-]+|mellum-[A-Za-z0-9._-]+|openjev-[A-Za-z0-9._-]+|qwen2\.5-[A-Za-z0-9._-]+|llama-3(?:\.\d)?-[A-Za-z0-9._-]+|claude-(?:3|3\.5|3-5|3-7|sonnet|opus|haiku)-[A-Za-z0-9._-]+|gpt-(?:4o|4-turbo|4\.1|5)[A-Za-z0-9._-]*|gemini-(?:1\.5|2\.0|2\.5|3)-[A-Za-z0-9._-]+)\b`,
-			AllowedIn: []string{"**/*.md", "**/*.yaml", "**/*.yml"},
-			Message:   "hardcoded model string; request a role (local-fast, local-deep, frontier) or read from config",
-		},
-		{
 			ID:       "base:silent-bare-except",
 			Title:    "No silent bare except / catch blocks",
 			Tags:     []string{"base"},

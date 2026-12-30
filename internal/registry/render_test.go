@@ -50,9 +50,6 @@ func TestRenderFreshRepo(t *testing.T) {
 	if err != nil || len(again) != 0 {
 		t.Fatalf("second render changed %v, err %v", again, err)
 	}
-	if stale, _ := r.IsStale(root); stale {
-		t.Fatal("stale right after render")
-	}
 }
 
 func TestRenderPreservesOutsideText(t *testing.T) {
@@ -73,20 +70,6 @@ func TestRenderPreservesOutsideText(t *testing.T) {
 	}
 }
 
-func TestStaleAfterRegistryChange(t *testing.T) {
-	root := t.TempDir()
-	r := loadFixture(t, "valid.yaml")
-	if stale, _ := r.IsStale(root); !stale {
-		t.Fatal("missing ARCHITECTURE.md must be stale")
-	}
-	r.Render(root)
-	r.Concepts[0].Summary = "Changed."
-	s, err := r.Stale(root)
-	if err != nil || strings.Join(s, ",") != "ARCHITECTURE.md" {
-		t.Fatalf("stale = %v, err %v", s, err)
-	}
-}
-
 func TestRenderBeadsLine(t *testing.T) {
 	root := t.TempDir()
 	r := loadFixture(t, "valid.yaml")
@@ -100,21 +83,18 @@ func TestRenderBeadsLine(t *testing.T) {
 	// An untracked .beads/ workspace must not change the output: a fresh
 	// clone (CI) has none, and render must agree with it.
 	os.Mkdir(filepath.Join(root, ".beads"), 0o755)
-	if stale, _ := r.IsStale(root); stale {
-		t.Fatal(".beads/ must not change the snippet; only the registry field does")
+	if changed, _ := r.Render(root); len(changed) != 0 {
+		t.Fatalf(".beads/ changed %v; only the registry field may", changed)
 	}
 	r.Beads = true
-	if s, _ := r.Stale(root); strings.Join(s, ",") != "AGENTS.md" {
-		t.Fatalf("stale = %v, want AGENTS.md once the registry sets beads: true", s)
-	}
-	if _, err := r.Render(root); err != nil {
-		t.Fatal(err)
+	if changed, _ := r.Render(root); strings.Join(changed, ",") != "AGENTS.md" {
+		t.Fatalf("changed = %v, want AGENTS.md once the registry sets beads: true", changed)
 	}
 	data, _ = os.ReadFile(filepath.Join(root, "AGENTS.md"))
 	golden(t, "AGENTS-beads.md", string(data))
 	os.Remove(filepath.Join(root, ".beads"))
-	if stale, _ := r.IsStale(root); stale {
-		t.Fatal("removing .beads/ made the beads snippet stale")
+	if changed, _ := r.Render(root); len(changed) != 0 {
+		t.Fatalf("removing .beads/ changed %v", changed)
 	}
 }
 

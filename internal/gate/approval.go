@@ -177,7 +177,7 @@ func (a *approval) deadlines(base, head *registry.Registry) {
 }
 
 // loosened reports an ignore list that now exempts a file it did not (an
-// ignored file escapes placement, size and structure) and size limits
+// ignored file escapes placement and size) and size limits
 // raised or removed (0 means no limit).
 func (a *approval) loosened(base, head *registry.Registry) {
 	if f, n := widened(a.files, base.IgnorePatterns(), head.IgnorePatterns()); f != "" {

@@ -11,8 +11,8 @@ import (
 // bookkeeping last, so a repository being enrolled does not see its
 // leaks, cycles and clones below a page of unowned files (arc-7ni).
 var reviewRank = map[string]int{
-	"leaks": 0, "boundaries": 1, "structure": 2, "analyzers": 3, "standards": 4,
-	"rules": 5, "size": 6, "modules": 7, "likec4": 8, "flags": 9, "removals": 10,
+	"leaks": 0, "boundaries": 1, "analyzers": 3, "standards": 4,
+	"rules": 5, "size": 6, "modules": 7, "flags": 9, "removals": 10,
 	"registry": 11, "reasons": 12, "approval": 13, "baseline": 14, "tile": 15,
 	"drafts": 16, "placement": 99,
 }

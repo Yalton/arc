@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Yalton/arc/internal/imports"
 	"github.com/Yalton/arc/internal/registry"
 )
 
@@ -24,10 +25,10 @@ const (
 	likeC4DeclPatFmt = `(?im)^\s*%s\s*=\s*(system|container)\b`
 )
 
-// LikeC4Resolution says which .c4 file 'arc sync' and the gate's staleness
-// check treat as the system's map (arc-p71).
+// LikeC4Resolution says which .c4 file 'arc sync' and the commit-time
+// refresh treat as the system's map (arc-p71).
 type LikeC4Resolution struct {
-	Path       string   // slash-separated, repo-relative; the file to write or judge
+	Path       string   // slash-separated, repo-relative; the file to write
 	Kind       string   // one of the Resolve* constants
 	Candidates []string // every matching file when Kind is ResolveAmbiguous
 	Default    string   // architecture/<system>.c4, what a repo with no map gets
@@ -59,28 +60,36 @@ func (r LikeC4Resolution) Notice() string {
 // then leaves it alone if it is hand-written); two or more candidates of
 // the same rank are ambiguous.
 func ResolveLikeC4(root string, reg *registry.Registry) LikeC4Resolution {
+	var files []string
+	entries, _ := os.ReadDir(filepath.Join(root, likeC4ArchDir))
+	for _, e := range entries {
+		files = append(files, likeC4ArchDir+"/"+e.Name())
+	}
+	res, _ := resolveLikeC4(root, reg, files, imports.WorkingTree(root))
+	return res
+}
+
+// resolveLikeC4 is ResolveLikeC4 over files, with their contents taken from
+// read; it also returns the content of the file it picked.
+func resolveLikeC4(root string, reg *registry.Registry, files []string, read imports.ReadFunc) (LikeC4Resolution, string) {
 	name := strings.TrimSpace(reg.System.Name)
 	if name == "" {
 		name = filepath.Base(root)
 	}
 	def := likeC4ArchDir + "/" + name + ".c4"
-	entries, err := os.ReadDir(filepath.Join(root, likeC4ArchDir))
-	if err != nil {
-		return LikeC4Resolution{Path: def, Default: def, Kind: ResolveNew}
-	}
 	declRe := regexp.MustCompile(fmt.Sprintf(likeC4DeclPatFmt, regexp.QuoteMeta(c4Ident(name))))
 	var marked, others []string
-	kinds := map[string]string{}
-	for _, e := range entries {
-		fn := e.Name()
-		if e.IsDir() || !strings.HasSuffix(fn, ".c4") || fn == LikeC4SpecFile {
+	kinds, srcs := map[string]string{}, map[string]string{}
+	for _, rel := range files {
+		fn, ok := strings.CutPrefix(rel, likeC4ArchDir+"/")
+		if !ok || strings.Contains(fn, "/") || !strings.HasSuffix(fn, ".c4") || fn == LikeC4SpecFile {
 			continue
 		}
-		rel := likeC4ArchDir + "/" + fn
-		src, err := os.ReadFile(filepath.Join(root, likeC4ArchDir, fn))
-		if err != nil {
+		src, ok, err := read(rel)
+		if err != nil || !ok {
 			continue
 		}
+		srcs[rel] = string(src)
 		switch {
 		case ExtractGeneratedLikeC4(string(src)) != "":
 			marked = append(marked, rel)
@@ -99,9 +108,9 @@ func ResolveLikeC4(root string, reg *registry.Registry) LikeC4Resolution {
 	}
 	switch len(pool) {
 	case 0:
-		return LikeC4Resolution{Path: def, Default: def, Kind: ResolveNew}
+		return LikeC4Resolution{Path: def, Default: def, Kind: ResolveNew}, ""
 	case 1:
-		return LikeC4Resolution{Path: pool[0], Default: def, Kind: kinds[pool[0]]}
+		return LikeC4Resolution{Path: pool[0], Default: def, Kind: kinds[pool[0]]}, srcs[pool[0]]
 	}
-	return LikeC4Resolution{Path: def, Default: def, Kind: ResolveAmbiguous, Candidates: pool}
+	return LikeC4Resolution{Path: def, Default: def, Kind: ResolveAmbiguous, Candidates: pool}, ""
 }

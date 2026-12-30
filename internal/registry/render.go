@@ -206,8 +206,7 @@ type planned struct {
 	want    string
 }
 
-// plan computes the desired content of every file render manages. Render
-// and Stale both use it, so they agree on the snippet for a given tree; the
+// plan computes the desired content of every file render manages. The
 // content depends only on the registry and the managed files, never on
 // untracked state such as a .beads/ directory.
 func (r *Registry) plan(root string) ([]planned, error) {
@@ -262,29 +261,6 @@ func (r *Registry) Render(root string) ([]string, error) {
 		changed = append(changed, f.path)
 	}
 	return changed, nil
-}
-
-// Stale returns the existing files whose arc block differs from what
-// Render would write (a missing ARCHITECTURE.md counts as stale). A missing
-// AGENTS.md does not: the snippet is guidance, the registry view is not.
-func (r *Registry) Stale(root string) ([]string, error) {
-	files, err := r.plan(root)
-	if err != nil {
-		return nil, err
-	}
-	var stale []string
-	for _, f := range files {
-		if f.current != f.want && (f.exists || f.path == ArchitectureFile) {
-			stale = append(stale, f.path)
-		}
-	}
-	return stale, nil
-}
-
-// IsStale reports whether Render would change any existing file.
-func (r *Registry) IsStale(root string) (bool, error) {
-	s, err := r.Stale(root)
-	return len(s) > 0, err
 }
 
 // runtimeNote is the text appended to a concept's summary for its kind and

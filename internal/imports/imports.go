@@ -30,7 +30,12 @@ type ReadFunc func(path string) (data []byte, ok bool, err error)
 // and returns the imports of each one in a supported language. Files in other
 // languages, or that do not exist, are absent from the result.
 func Imports(root string, files []string) (map[string][]Import, error) {
-	return ImportsWith(root, files, func(p string) ([]byte, bool, error) {
+	return ImportsWith(root, files, WorkingTree(root))
+}
+
+// WorkingTree returns a ReadFunc for the regular files on disk under root.
+func WorkingTree(root string) ReadFunc {
+	return func(p string) ([]byte, bool, error) {
 		fp := filepath.Join(root, filepath.FromSlash(p))
 		fi, err := os.Lstat(fp)
 		if os.IsNotExist(err) {
@@ -41,7 +46,7 @@ func Imports(root string, files []string) (map[string][]Import, error) {
 		}
 		data, err := os.ReadFile(fp)
 		return data, err == nil, err
-	})
+	}
 }
 
 // ImportsWith is Imports with file contents taken from read (the gate uses

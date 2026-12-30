@@ -11,11 +11,11 @@ import (
 	"github.com/Yalton/arc/internal/registry"
 )
 
-func TestAll12BuiltInAnalyzersRegistered(t *testing.T) {
+func TestBuiltInAnalyzersRegistered(t *testing.T) {
 	want := []string{
 		"cycles", "layers", "god-hubs", "dead-code",
-		"outside-adapters", "data-ownership", "scattered-config",
-		"undocumented-interfaces", "untested-components", "unused-packages",
+		"data-ownership", "scattered-config",
+		"untested-components", "unused-packages",
 		"hotspots", "clones", "spec-drift",
 	}
 	for _, id := range want {
@@ -42,10 +42,8 @@ func TestAnalyzers_EndToEndFlawDetection(t *testing.T) {
 	// - cycles + layers: alpha <-> beta
 	// - god-hubs: core imported by 4 components
 	// - dead-code: orphan has 0 edges
-	// - outside-adapters: both alpha and beta import requests directly
 	// - data-ownership: both alpha and beta execute INSERT INTO orders
 	// - scattered-config: alpha reads os.environ directly
-	// - undocumented-interfaces: alpha defines @app.get("/secret-admin") not in SPEC.md
 	// - untested-components: orphan has 0 tests
 	// - unused-packages: pyproject.toml declares "unused-pkg"
 	// - clones: alpha and gamma share a 12-line identical block
@@ -66,7 +64,7 @@ func TestAnalyzers_EndToEndFlawDetection(t *testing.T) {
 	mustWrite("pyproject.toml", "[project]\ndependencies = [\"requests>=2.0\", \"unused-pkg>=1.0\"]\n")
 	mustWrite("src/core/core.py", "def shared():\n    return 1\n")
 	mustWrite("src/core/test_core.py", "from src.core import core\n")
-	mustWrite("src/alpha/a.py", "import os\nimport requests\nfrom src.beta import b\nfrom src.core import core\nKEY = os.environ['SECRET']\nSQL = 'INSERT INTO orders VALUES (1)'\n@app.get('/secret-admin')\ndef secret(): pass\n"+cloneBlock)
+	mustWrite("src/alpha/a.py", "import os\nimport requests\nfrom src.beta import b\nfrom src.core import core\nKEY = os.environ['SECRET']\nSQL = 'INSERT INTO orders VALUES (1)'\n"+cloneBlock)
 	mustWrite("src/beta/b.py", "import requests\nfrom src.alpha import a\nfrom src.core import core\nSQL = 'UPDATE orders SET x=1'\n")
 	mustWrite("src/gamma/g.py", "from src.core import core\n"+cloneBlock)
 	mustWrite("src/delta/d.py", "from src.core import core\n")
@@ -107,10 +105,8 @@ func TestAnalyzers_EndToEndFlawDetection(t *testing.T) {
 		"AUDIT-LAYERS",
 		"AUDIT-HUBS",
 		"AUDIT-DEAD",
-		"AUDIT-OUTSIDE-ADAPTERS",
 		"AUDIT-DATA-OWNERSHIP",
 		"AUDIT-SCATTERED-CONFIG",
-		"AUDIT-UNDOCUMENTED-INTERFACES",
 		"AUDIT-UNTESTED-COMPONENTS",
 		"AUDIT-UNUSED-PACKAGES",
 		"AUDIT-CLONES",
@@ -200,41 +196,6 @@ func TestGodHubsIgnoresSize(t *testing.T) {
 	}
 }
 
-// Standard-library clients (Go net/http, database/sql, .NET System.Net.Http)
-// are not flagged by outside-adapters; third-party clients still are.
-func TestOutsideAdaptersSkipsStdlibClients(t *testing.T) {
-	root := t.TempDir()
-	write := func(rel, content string) {
-		t.Helper()
-		p := filepath.Join(root, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("a/a.go", "package a\n\nimport (\n\t\"database/sql\"\n\t\"net/http\"\n)\n")
-	write("b/b.go", "package b\n\nimport (\n\t\"database/sql\"\n\t\"net/http\"\n)\n")
-	write("c/c.cs", "using System.Net.Http;\nclass C {}\n")
-	write("d/d.cs", "using System.Net.Http;\nclass D {}\n")
-	write("e/e.py", "import requests\n")
-	write("f/f.py", "import requests\n")
-	reg := &registry.Registry{Version: 1, System: registry.System{Name: "s"}}
-	var files []string
-	for _, id := range []string{"a", "b", "c", "d", "e", "f"} {
-		reg.Concepts = append(reg.Concepts, registry.Concept{ID: id, Paths: []string{id + "/**"}})
-	}
-	files = []string{"a/a.go", "b/b.go", "c/c.cs", "d/d.cs", "e/e.py", "f/f.py"}
-	fs, err := Default.Get("outside-adapters").Run(Input{Root: root, Reg: reg, Files: files})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(fs) != 1 || !strings.Contains(fs[0].Message, `"requests"`) {
-		t.Errorf("findings = %+v, want only the requests finding", fs)
-	}
-}
-
 // A runtime link or a kind exempts a concept from the dead-code analyzer.
 func TestDeadCodeHonoursRuntimeLinksAndKinds(t *testing.T) {
 	root := t.TempDir()
@@ -267,12 +228,15 @@ func TestDeadCodeHonoursRuntimeLinksAndKinds(t *testing.T) {
 }
 
 // TestDeadCodeSkipsPackageScripts guards arc-8qb: a component holding a
-// file a package.json script runs (node tools/x.mjs) is an entry point.
+// file a package.json script runs (node tools/x.mjs) is an entry point, as
+// is one holding a script with a shebang line (arc-jt6).
 func TestDeadCodeSkipsPackageScripts(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{
 		"package.json":        `{"scripts": {"icons": "node tools/gen-icons.mjs"}}`,
 		"tools/gen-icons.mjs": "import fs from 'node:fs'\n",
+		"cron/run.py":         "#!/usr/bin/env python3\n",
+		"cron/helper.py":      "X = 1\n",
 		"stray/s.mjs":         "export const s = 1\n",
 		"src/a.mjs":           "export const a = 1\n",
 	}
@@ -288,7 +252,7 @@ func TestDeadCodeSkipsPackageScripts(t *testing.T) {
 		list = append(list, p)
 	}
 	reg := &registry.Registry{Version: 1, System: registry.System{Name: "s"}, Concepts: []registry.Concept{
-		{ID: "tools", Paths: []string{"tools/**"}}, {ID: "stray", Paths: []string{"stray/**"}}, {ID: "src", Paths: []string{"src/**"}},
+		{ID: "tools", Paths: []string{"tools/**"}}, {ID: "cron", Paths: []string{"cron/**"}}, {ID: "stray", Paths: []string{"stray/**"}}, {ID: "src", Paths: []string{"src/**"}},
 	}}
 	fs, err := Default.Get("dead-code").Run(Input{Root: root, Reg: reg, Files: list})
 	if err != nil {

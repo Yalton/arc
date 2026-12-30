@@ -106,8 +106,7 @@ func TestSyncUpdatesDifferentlyNamedMarkedMap(t *testing.T) {
 }
 
 // TestSyncLeavesCaseDifferentHandMapAlone: a hand-written map whose name
-// differs only by case is left alone, with no sibling file written, and the
-// gate's staleness check judges nothing.
+// differs only by case is left alone, with no sibling file written.
 func TestSyncLeavesCaseDifferentHandMapAlone(t *testing.T) {
 	hand := "model {\n  extend ops.projects {\n    component hand 'Hand'\n  }\n}\n"
 	dir, name, git := syncRepo(t, nil)
@@ -129,10 +128,6 @@ func TestSyncLeavesCaseDifferentHandMapAlone(t *testing.T) {
 	}
 	if !strings.Contains(errOut, "no arc markers") {
 		t.Errorf("no notice about leaving the map alone: %q", errOut)
-	}
-	git("checkout", "-qb", "feature")
-	if code, out, errOut := runArc("gate", "--base", "main", "--only", "likec4"); code != exitOK {
-		t.Fatalf("gate: code %d\n%s%s", code, out, errOut)
 	}
 }
 
@@ -160,17 +155,5 @@ func TestSyncSkipsAmbiguousMaps(t *testing.T) {
 	}
 	if res["likec4_skipped"] != true || res["written"] != false || res["likec4_match"] != "ambiguous" {
 		t.Errorf("json: %v", res)
-	}
-}
-
-// TestGateJudgesResolvedMap: the staleness check reads the same file sync
-// writes, so a stale marked map under another name is flagged.
-func TestGateJudgesResolvedMap(t *testing.T) {
-	marked := "// arc:likec4:begin\nstale\n// arc:likec4:end\n"
-	_, _, git := syncRepo(t, map[string]string{"other-name.c4": marked})
-	git("checkout", "-qb", "feature")
-	code, out, _ := runArc("gate", "--base", "main", "--only", "likec4")
-	if code == exitOK || !strings.Contains(out, "architecture/other-name.c4") {
-		t.Fatalf("gate did not flag the stale resolved map: code %d\n%s", code, out)
 	}
 }

@@ -159,7 +159,7 @@ func TestAuditFileBeadsWithoutBeads(t *testing.T) {
 func TestAuditGate(t *testing.T) {
 	auditRepo(t)
 	if err := os.WriteFile(filepath.FromSlash("internal/goal/env.go"),
-		[]byte("package goal\n\nimport \"os\"\n\nvar Mode = os.Getenv(\"GOAL_MODE\")\n"), 0o644); err != nil {
+		[]byte("package goal\n\nconst Host = \"10.1."+"2.3\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	code, out, errOut := runArc("audit")
@@ -168,7 +168,7 @@ func TestAuditGate(t *testing.T) {
 	}
 	code, out, errOut = runArc("audit", "--gate")
 	if code != exitOK || !strings.Contains(out, "Gate checks (whole tree") ||
-		!strings.Contains(out, `[structure] internal/goal/env.go:5: env var "GOAL_MODE" is not registered`) ||
+		!strings.Contains(out, "[standards] internal/goal/env.go:3: ") ||
 		strings.Contains(out, "gate-only checks not run") {
 		t.Fatalf("--gate: code %d stderr %q out %q", code, errOut, out)
 	}
@@ -184,7 +184,7 @@ func TestAuditGate(t *testing.T) {
 	}
 	found := false
 	for _, f := range rep.Gate.Findings {
-		found = found || f.Check == "structure" && strings.Contains(f.Message, "GOAL_MODE")
+		found = found || f.Check == "standards"
 	}
 	if !found || len(rep.Gate.Checks) != len(auditGateChecks) {
 		t.Errorf("gate = %+v", rep.Gate)

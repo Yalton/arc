@@ -134,3 +134,22 @@ func (r *IndexReader) Close() error {
 	r.start = fmt.Errorf("index reader closed")
 	return err
 }
+
+// StageContent replaces the staged content of path, a file already in the
+// index, with data. Its mode and the working tree stay as they are.
+func StageContent(root, path string, data []byte) error {
+	entry, err := run(root, nil, "ls-files", "-s", "-z", "--", ":(top,literal)"+path)
+	if err != nil {
+		return err
+	}
+	mode, _, ok := strings.Cut(string(entry), " ")
+	if !ok {
+		return fmt.Errorf("stage %s: not in the index", path)
+	}
+	id, err := run(root, data, "hash-object", "-w", "--stdin")
+	if err != nil {
+		return err
+	}
+	_, err = run(root, nil, "update-index", "--cacheinfo", mode+","+strings.TrimSpace(string(id))+","+path)
+	return err
+}
