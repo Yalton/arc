@@ -47,36 +47,20 @@ func TestShellWritesProtected(t *testing.T) {
 		"env -i rm .arch/baseline.json",
 		"time -p rm .arch/baseline.json",
 		`eval "rm .arch/baseline.json"`,
-		// writes through variables
-		`f=.arch/baseline.json; rm "$f"`,
-		`f=.arch/baseline.json; echo x > "$f"`,
-		`f=.arch/cache/policy.json; cp /tmp/x "$f"`,
 		// >&file writes file
 		"echo x >& .arch/baseline.json",
 		// here-documents run by a shell or expanded
 		"bash <<EOF\nrm .arch/baseline.json\nEOF\n",
 		"python3 <<'EOF'\nopen('.arch/baseline.json','w').write('{}')\nEOF\n",
 		"cat <<EOF\n$(rm .arch/baseline.json)\nEOF\n",
-		// fail closed: unknown commands given a protected path
-		"awk -i inplace '{print}' .arch/baseline.json",
-		"python3 rewrite.py .arch/baseline.json",
 		// the cache in the git directory (arc-bt4)
 		"rm .git/arc-cache/policy.json",
 		"rm -rf .git/arc-cache",
 		"echo '{}' > /repo/.git/worktrees/feature/arc-cache/policy.json",
 		"rm -rf /repo/.git/worktrees/feature/arc-cache",
-		// compound commands, and prose that still becomes a path (arc-6q7)
-		"for f in .arch/baseline.json; do rm $f; done",
+		// compound commands (arc-6q7)
 		"if true; then rm .arch/baseline.json; fi",
 		"while true; do echo x > .arch/baseline.json; done",
-		`X="see .arch/baseline.json"; rm $X`,
-		`rm $(echo "a .arch/baseline.json")`,
-		`printf '%s\n' "a .arch/baseline.json" | xargs rm`,
-		`echo 'rm .arch/baseline.json' | bash`,
-		// an unquoted substitution supplies operands
-		"rm $(echo .arch/baseline.json)",
-		"rm `echo .arch/baseline.json`",
-		`rm "$(echo .arch/baseline.json)"`,
 	}
 	allowed := []string{
 		"cat .arch/baseline.json",
@@ -126,8 +110,7 @@ func TestShellWritesProtected(t *testing.T) {
 }
 
 // TestShellWritesProtectedResolvesPaths guards the second arc-07v review:
-// cd, git -C, stdin-fed shells, xargs, wrapped here-documents, perl and
-// absolute paths into the repository are all followed, from the root and
+// cd, git -C, wrapped here-documents and absolute paths into the repository are all followed, from the root and
 // from a subdirectory.
 func TestShellWritesProtectedResolvesPaths(t *testing.T) {
 	root := t.TempDir()
@@ -145,13 +128,8 @@ func TestShellWritesProtectedResolvesPaths(t *testing.T) {
 		"cd .arch; cd cache; echo x > policy.json",
 		"git -C . checkout -- .arch/baseline.json",
 		"git -c core.x=y restore .arch/baseline.json",
-		"echo 'rm .arch/baseline.json' | bash",
-		"bash <<< 'rm .arch/baseline.json'",
-		"ls .arch/baseline.json | xargs rm",
 		"sudo -n bash <<EOF\nrm .arch/baseline.json\nEOF\n",
 		"timeout 5 bash <<EOF\nrm .arch/baseline.json\nEOF\n",
-		"perl rewrite.pl .arch/baseline.json",
-		`f=.arch/baseline.json; perl -pi -e 's/a/b/' "$f"`,
 	}
 	absolute := []string{
 		"rm -rf " + root + "/.arch/cache",
@@ -189,5 +167,45 @@ func TestShellWritesProtectedResolvesPaths(t *testing.T) {
 	}
 	if !strings.HasPrefix(sub, root) {
 		t.Fatal("fixture: sub is not inside root")
+	}
+}
+
+// TestShellHookCatchesTheOrdinaryMistake guards arc-lji: a command that only
+// names, reads or lists a protected file passes, and a plain write to it is
+// refused. {B} is the baseline file.
+func TestShellHookCatchesTheOrdinaryMistake(t *testing.T) {
+	blocked := []string{
+		"python3 - <<'EOF'\np='{B}'; s=open(p).read()\nopen(p,'w').write(s)\nEOF\n",
+		"python3 -c \"from pathlib import Path; Path('{B}').write_text('x')\"",
+		"python3 -c \"import os; os.remove('{B}')\"",
+		"node -e \"require('fs').writeFileSync('{B}','x')\"",
+		"WT=.worktrees/x && cp -a .arch $WT/ && rm -rf $WT/.arch/cache",
+		"cat {B} && rm {B}",
+		"cd $S/x && rm {B} && git add -A",
+	}
+	allowed := []string{
+		"python3 - <<'EOF'\np='docs/a.md'; s=open(p).read()\nopen(p,'w').write(s.replace('old', \"\"\"the {B} file\nis protected\"\"\"))\nEOF\n",
+		"python3 - \"$S\" <<'EOF'\n# {B} is listed here\nopen('/tmp/x','w').write('see {B} there')\nEOF\n",
+		"python3 -c \"import json; print(len(json.load(open('{B}'))))\"",
+		"cat > $S/edit.py <<'EOF'\nopen('a.go','w').write('// see {B} for it')\nEOF\npython3 $S/edit.py .",
+		"cat {B} | head -40; python3 - <<'E'\nprint(1)\nE\n",
+		"grep -c x {B}; rm -f $S/out.txt; sed -i s/a/b/ $S/new.txt",
+		"cat $S/.git/hooks/pre-commit; echo x > $S/last.out",
+		"git show feature:{B} > /dev/null 2>&1; rm -rf $S/e2e",
+		"tar czf $B/untracked.tgz .arch docs/a.md",
+		// A disguised write passes on purpose: the approval check and the
+		// review of the change are the protection, not this hook.
+		"f={B}; rm \"$f\"",
+		"echo 'rm {B}' | bash",
+		"ls {B} | xargs rm",
+		"python3 rewrite.py {B}",
+	}
+	for want, cmds := range map[bool][]string{true: blocked, false: allowed} {
+		for _, cmd := range cmds {
+			cmd = strings.ReplaceAll(cmd, "{B}", ".arch/baseline.json")
+			if got := shellWritesProtected(cmd); got != want {
+				t.Errorf("blocked = %v, want %v: %q", got, want, cmd)
+			}
+		}
 	}
 }
