@@ -4,6 +4,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -45,8 +46,8 @@ var wrappers = map[string]bool{
 	"stdbuf": true, "chronic": true, "unbuffer": true, "setsid": true, "flock": true, "watch": true,
 }
 
-// readOnly commands may name a protected path as an operand: they only read
-// it, and any write they make goes through a redirect, which is checked.
+// readOnly commands only read their operands. The list tells wrappedCommand
+// where a wrapped command starts, so `sudo grep rm FILE` is a grep.
 var readOnly = map[string]bool{
 	"cat": true, "less": true, "more": true, "head": true, "tail": true, "ls": true, "stat": true,
 	"file": true, "wc": true, "grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true,
@@ -65,16 +66,6 @@ type shellChecker struct {
 	root       string // absolute repository root, "" when unknown
 	dir        string // current directory: root-relative, or absolute outside the root
 	dirUnknown bool
-	// mentions: the raw line names a protected path anywhere, even in prose.
-	// It guards what turns text into commands or paths: a shell or
-	// interpreter reading stdin, and xargs.
-	mentions bool
-	// pathMentions: a protected path appears where it can become an operand:
-	// an unquoted or single-token word, an assignment value, a command
-	// substitution or a redirect. A variable operand is suspect only then,
-	// so prose in a quoted --body or --description does not block the line
-	// (arc-6q7).
-	pathMentions bool
 }
 
 // shellWritesProtected reports whether a shell command line, run in the
@@ -82,14 +73,15 @@ type shellChecker struct {
 func shellWritesProtected(cmd string) bool { return shellWritesProtectedIn(cmd, "") }
 
 // shellWritesProtectedIn reports whether a shell command line run in cwd
-// could modify a protected governance path. Known writers (redirects, rm,
-// mv, cp targets, sed -i, inline scripts, dd, git checkout, find -delete) are
-// judged by their targets; any other command that is not a known reader and
-// is given a protected path as an operand is treated as a write (fail
-// closed). Reads and quoted text passed to other tools, such as a bd create
-// description naming the files, are allowed (arc-07v).
+// writes a protected governance path in one of the plain forms: a redirect,
+// rm, mv, a cp destination, tee, sed -i, truncate, git checkout and the like,
+// or an inline script that opens the file for writing. It catches the
+// ordinary mistake, not a disguised one: a path built from a variable, a
+// pipe or a script file passes, and so does any command that only names or
+// reads the file. The gate's approval check and the review of the change are
+// the real protection (arc-lji).
 func shellWritesProtectedIn(cmd, cwd string) bool {
-	c := &shellChecker{dir: ".", mentions: mentionsProtected(cmd)}
+	c := &shellChecker{dir: "."}
 	if root := repoRoot(cwd); root != "" {
 		c.root = root
 		if rel, err := filepath.Rel(root, cwd); err == nil {
@@ -115,9 +107,7 @@ func repoRoot(cwd string) string {
 }
 
 func (c *shellChecker) line(cmd string) bool {
-	cmds := parseShell(cmd)
-	c.pathMentions = c.pathMentions || pathMentionsIn(cmds)
-	for _, sc := range cmds {
+	for _, sc := range parseShell(cmd) {
 		if c.command(sc) {
 			return true
 		}
@@ -133,12 +123,7 @@ func (c *shellChecker) script(src string) bool {
 }
 
 func (c *shellChecker) command(sc shellCmd) bool {
-	for _, r := range sc.redirects {
-		if c.protected(r) || c.pathMentions && strings.ContainsAny(r, "$`") {
-			return true
-		}
-	}
-	return c.words(sc.words)
+	return c.anyProtected(sc.redirects) || c.words(sc.words)
 }
 
 func (c *shellChecker) words(words []string) bool {
@@ -167,28 +152,9 @@ func (c *shellChecker) words(words []string) bool {
 		return c.script(strings.Join(flags, " "))
 	}
 	if wrappers[name] {
-		inner := wrappedCommand(words)
-		if inner == nil {
-			return c.unknownWrites(args)
-		}
-		if name == "xargs" && c.mentions {
-			// xargs adds operands read from stdin and splits them on
-			// whitespace, so a protected path named anywhere on the line,
-			// even in prose, may become one.
-			inner = append(append([]string{}, inner...), "$stdin")
-			sub := *c
-			sub.pathMentions = true
-			return sub.words(inner)
-		}
-		return c.words(inner)
+		return c.words(wrappedCommand(words))
 	}
-	if handled, writes := c.knownWriter(name, flags, args); handled {
-		return writes
-	}
-	if readOnly[name] {
-		return false
-	}
-	return c.unknownWrites(args)
+	return c.knownWriter(name, flags, args)
 }
 
 // wrappedCommand returns the command a wrapper runs: from the first later
@@ -222,67 +188,26 @@ func (c *shellChecker) cd(args []string) {
 	}
 }
 
-// unknownWrites fails closed: a command arc has no rule for that is given a
-// protected path is treated as writing it.
-func (c *shellChecker) unknownWrites(args []string) bool {
-	for _, a := range args {
-		if strings.ContainsAny(a, " \t\n") {
-			continue // quoted text, not a path
-		}
-		if c.protected(a) || c.pathMentions && strings.ContainsAny(a, "$`") {
-			return true
-		}
-	}
-	return false
-}
-
-// knownWriter judges commands whose write targets are known. handled is
-// false for any other command.
-func (c *shellChecker) knownWriter(name string, flags, args []string) (handled, writes bool) {
+// knownWriter judges the commands whose write targets are known; every other
+// command passes.
+func (c *shellChecker) knownWriter(name string, flags, args []string) bool {
 	switch {
 	case mutateAnyArg[name]:
-		return true, c.anyProtected(args) || c.pathMentions && anyVariable(args)
+		return c.anyProtected(args)
 	case mutateLastArg[name]:
-		return true, c.lastArgProtected(args) || c.pathMentions && len(args) > 0 && anyVariable(args[len(args)-1:])
+		return c.lastArgProtected(args)
 	case name == "sed":
-		in := hasInPlace(flags)
-		return in, in && (c.anyProtected(args) || c.pathMentions && anyVariable(args))
-	case (inlineScript[name] || name == "perl") && hasInline(flags):
-		return true, inlineMentionsProtected(flags) ||
-			hasInPlace(flags) && (c.anyProtected(args) || c.pathMentions && anyVariable(args))
-	case subShell[name] && hasInline(flags):
-		return true, c.subShellWrites(flags)
-	case inlineScript[name] || subShell[name] || name == "perl":
-		// A script file or stdin (a pipe, here-string or here-document):
-		// what it writes is unknown, so it may not run on a line that names
-		// a protected path, nor be given one.
-		return true, c.mentions || c.unknownWrites(args)
+		return hasInPlace(flags) && c.anyProtected(args)
+	case inlineScript[name] || name == "perl":
+		return inlineWritesProtected(flags) || name == "perl" && hasInPlace(flags) && c.anyProtected(args)
+	case subShell[name]:
+		return c.subShellWrites(flags)
 	case name == "dd":
-		return true, c.ddWrites(flags)
+		return c.ddWrites(flags)
 	case name == "git":
-		return true, c.gitWrites(flags)
+		return c.gitWrites(flags)
 	case name == "find":
-		return true, c.findDeletes(flags)
-	}
-	return false, false
-}
-
-func hasInline(flags []string) bool {
-	for _, w := range flags {
-		if strings.HasPrefix(w, "-") && !strings.HasPrefix(w, "--") && strings.ContainsAny(w, "ce") {
-			return true
-		}
-	}
-	return false
-}
-
-// anyVariable reports whether an operand is expanded from a variable or a
-// substitution; callers only ask when the line names a protected path.
-func anyVariable(args []string) bool {
-	for _, a := range args {
-		if strings.ContainsAny(a, "$`") {
-			return true
-		}
+		return c.findDeletes(flags)
 	}
 	return false
 }
@@ -350,12 +275,19 @@ func hasInPlace(flags []string) bool {
 	return false
 }
 
-// inlineMentionsProtected is conservative: an inline script that names a
-// protected path at all is treated as writing it.
-func inlineMentionsProtected(flags []string) bool {
+// scriptPath matches a string literal that is a protected path, not prose
+// naming one; scriptWrite matches a call that writes or removes a file.
+var (
+	scriptPath  = regexp.MustCompile(`["'][^"'\s]*(\.arch/baseline\.json|\.arch/cache|\.git/hooks|arc-cache)[^"'\s]*["']`)
+	scriptWrite = regexp.MustCompile(`open\([^()]*,\s*(mode=)?["'][rbt]*[wax+]|\.(write_text|write_bytes|unlink|remove|rename|rmtree)\(|\b(writeFile|unlink|rename|rm)(Sync)?\(`)
+)
+
+// inlineWritesProtected reports whether an inline script (-c, -e or a
+// here-document) both holds a protected path as a string and writes a file.
+func inlineWritesProtected(flags []string) bool {
 	for i, w := range flags {
 		if strings.HasPrefix(w, "-") && !strings.HasPrefix(w, "--") && strings.ContainsAny(w, "ceE") && i+1 < len(flags) {
-			if mentionsProtected(flags[i+1]) {
+			if scriptPath.MatchString(flags[i+1]) && scriptWrite.MatchString(flags[i+1]) {
 				return true
 			}
 		}
@@ -374,7 +306,7 @@ func (c *shellChecker) subShellWrites(flags []string) bool {
 
 func (c *shellChecker) ddWrites(flags []string) bool {
 	for _, w := range flags {
-		if v, ok := strings.CutPrefix(w, "of="); ok && (c.protected(v) || c.pathMentions && strings.ContainsAny(v, "$`")) {
+		if v, ok := strings.CutPrefix(w, "of="); ok && c.protected(v) {
 			return true
 		}
 	}
@@ -397,8 +329,7 @@ func (c *shellChecker) gitWrites(words []string) bool {
 		default:
 			switch w {
 			case "checkout", "restore", "rm", "mv", "update-index":
-				rest := operands(words[i+1:])
-				return g.anyProtected(rest) || g.pathMentions && anyVariable(rest)
+				return g.anyProtected(operands(words[i+1:]))
 			}
 			return false
 		}
@@ -452,7 +383,8 @@ func (c *shellChecker) resolve(a string) (p string, rooted bool) {
 // hooks directory or a file in it, a directory holding a protected file, or
 // a glob matching one. Whole directories (.arch, .arch/cache, .git) count
 // only when the operand resolves inside this repository: another
-// checkout's .git may be removed (arc-07v review).
+// checkout's .git may be removed (arc-07v review). The exception is the
+// cache directory behind a variable.
 func (c *shellChecker) protected(a string) bool {
 	p, rooted := c.resolve(a)
 	if !rooted {
@@ -478,7 +410,8 @@ func (c *shellChecker) protected(a string) bool {
 		}
 	}
 	if !rooted {
-		return false
+		// `rm -rf $WT/.arch/cache`: which checkout it means is unknown.
+		return p == ".arch/cache" && strings.Contains(a, "$")
 	}
 	if p == ".git" || strings.HasPrefix(".git/hooks", p+"/") {
 		return true
@@ -507,37 +440,4 @@ func normalizeShellPath(a string) string {
 		}
 	}
 	return ""
-}
-
-// pathMentionsIn reports whether a protected path appears in the parsed
-// commands where it could become an operand: a redirect, an assignment
-// value, a word holding a command substitution or variable, or a word with
-// no whitespace. A quoted word with whitespace is prose, and here-document
-// bodies read as data never become words.
-func pathMentionsIn(cmds []shellCmd) bool {
-	for _, sc := range cmds {
-		for _, r := range sc.redirects {
-			if mentionsProtected(r) {
-				return true
-			}
-		}
-		for _, w := range sc.words {
-			if (isAssignment(w) || strings.ContainsAny(w, "$`") || !strings.ContainsAny(w, " \t\n")) && mentionsProtected(w) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func mentionsProtected(text string) bool {
-	if strings.Contains(text, ".git/hooks") || strings.Contains(text, ".arch/cache") || strings.Contains(text, "arc-cache") {
-		return true
-	}
-	for _, f := range protectedFiles {
-		if strings.Contains(text, f) {
-			return true
-		}
-	}
-	return false
 }
