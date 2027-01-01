@@ -6,13 +6,11 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/Yalton/arc/internal/audit"
-	"github.com/Yalton/arc/internal/registry"
 	"github.com/Yalton/arc/internal/rules"
 	"github.com/Yalton/arc/internal/server"
 )
@@ -21,7 +19,7 @@ func runSync(out *output, args []string) int {
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
 	fs.SetOutput(out.stderr)
 	writeFile := fs.Bool("write", true, "write LikeC4 model to architecture/<name>.c4")
-	stage := fs.Bool("stage", false, "git add architecture/<name>.c4 after writing (for pre-commit hooks)")
+	stage := fs.Bool("stage", false, "pre-commit hook mode: write no files, only push the snapshot when a server is configured (arc gate --staged refreshes the generated files)")
 	quiet := fs.Bool("quiet", false, "suppress text output on success")
 	outPath := fs.String("out", "", "override LikeC4 output path (default: architecture/<system>.c4)")
 	serverURL := fs.String("server", server.EnvOrFileSetting("ARC_SERVER_URL"), "arc serve URL to push snapshot and pull rule bundle")
@@ -37,6 +35,14 @@ func runSync(out *output, args []string) int {
 	}
 	if *token == "" {
 		*token = server.EnvOrFileSetting("ARC_SERVER_TOKEN")
+	}
+
+	*push = *push && strings.TrimSpace(*serverURL) != ""
+	if *stage {
+		if !*push {
+			return exitOK
+		}
+		*writeFile = false
 	}
 
 	r, err := openRepo()
@@ -64,12 +70,12 @@ func runSync(out *output, args []string) int {
 	}
 	if *writeFile {
 		var err error
-		if handWritten, err = writeSyncMap(out, root, target, c4, reg.System.Name, skipped, *stage); err != nil {
+		if handWritten, err = writeSyncMap(out, root, target, c4, reg.System.Name, skipped); err != nil {
 			return out.fail(exitUsage, "sync: write LikeC4: "+err.Error())
 		}
 		// Refresh ARCHITECTURE.md and the agent snippets too, so a registry
 		// edit followed by 'arc sync' leaves 'arc gate' passing (arc-b9a).
-		if rendered, err = renderAfterSync(root, reg, *stage); err != nil {
+		if rendered, err = reg.Render(root); err != nil {
 			return out.fail(exitUsage, "sync: render: "+err.Error())
 		}
 	}
@@ -78,7 +84,7 @@ func runSync(out *output, args []string) int {
 	stackProf := rules.DetectStack(root)
 	pushed := false
 	bundleSynced := false
-	if *push && strings.TrimSpace(*serverURL) != "" {
+	if *push {
 		graphJSON, _ := json.Marshal(graph)
 		regJSON, _ := json.Marshal(reg)
 		findings := make([]server.RepoFinding, len(graph.Findings))
@@ -158,10 +164,9 @@ func runSync(out *output, args []string) int {
 }
 
 // writeSyncMap writes the generated map to target (relative to root unless
-// absolute) and stages it when asked. A hand-written map is left alone with a
-// notice, reported as handWritten, and never fails the pre-commit hook
-// (arc-t6d); with skipped nothing is written at all.
-func writeSyncMap(out *output, root, target, c4, system string, skipped, stage bool) (handWritten bool, err error) {
+// absolute). A hand-written map is left alone with a notice, reported as
+// handWritten, and is not an error (arc-t6d); with skipped nothing is written at all.
+func writeSyncMap(out *output, root, target, c4, system string, skipped bool) (handWritten bool, err error) {
 	if skipped {
 		return false, nil
 	}
@@ -176,55 +181,7 @@ func writeSyncMap(out *output, root, target, c4, system string, skipped, stage b
 	case err != nil:
 		return false, err
 	}
-	if stage {
-		_ = exec.Command("git", "-C", root, "add", filepath.ToSlash(target)).Run()
-	}
 	return false, nil
-}
-
-// renderAfterSync rewrites the arc-rendered blocks (ARCHITECTURE.md,
-// AGENTS.md/CLAUDE.md) from the registry. With stage (the pre-commit hook)
-// it renders only when the registry has no unstaged edits, since otherwise
-// the staged render would not match the staged registry, and it stages only
-// rendered files that had no unstaged edits of their own, so a user's
-// unrelated work in CLAUDE.md never rides into the commit.
-func renderAfterSync(root string, reg *registry.Registry, stage bool) ([]string, error) {
-	var dirty map[string]bool
-	if stage {
-		if err := exec.Command("git", "-C", root, "diff", "--quiet", "--", registry.Path).Run(); err != nil {
-			return nil, nil
-		}
-		dirty = unstagedFiles(root, append([]string{registry.ArchitectureFile}, registry.SnippetFiles...))
-	}
-	changed, err := reg.Render(root)
-	if err != nil || !stage || len(changed) == 0 {
-		return changed, err
-	}
-	var add []string
-	for _, f := range changed {
-		if !dirty[f] {
-			add = append(add, f)
-		}
-	}
-	if len(add) > 0 {
-		_ = exec.Command("git", append([]string{"-C", root, "add", "--"}, add...)...).Run()
-	}
-	return changed, nil
-}
-
-// unstagedFiles returns which of files have unstaged changes or are untracked.
-func unstagedFiles(root string, files []string) map[string]bool {
-	out := map[string]bool{}
-	for _, args := range [][]string{
-		{"diff", "--name-only", "--"},
-		{"ls-files", "--others", "--exclude-standard", "--"},
-	} {
-		b, _ := exec.Command("git", append(append([]string{"-C", root}, args...), files...)...).Output()
-		for _, f := range strings.Fields(string(b)) {
-			out[f] = true
-		}
-	}
-	return out
 }
 
 func nonNil(s []string) []string {

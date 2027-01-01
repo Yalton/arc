@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -77,7 +78,7 @@ func runGate(out *output, args []string) int {
 			baseRev, err = gitx.MergeBase(r.root, *base)
 		}
 	case *staged:
-		ctx.Changes, err = gitx.StagedChangeSet(r.root)
+		ctx.Changes, err = stagedChanges(r.root, len(only) == 0 || slices.Contains(only, "registry"))
 	case *all:
 		ctx.Changes, err = gate.WholeTree(r.root, r.files)
 	default:
@@ -121,6 +122,22 @@ func runGate(out *output, args []string) int {
 	return exitOK
 }
 
+// stagedChanges returns the staged change set. With refresh, a commit that
+// changes anything first gets the current generated blocks of ARCHITECTURE.md
+// and the LikeC4 map; a line on stderr names the files this rewrote.
+func stagedChanges(root string, refresh bool) (*gitx.ChangeSet, error) {
+	cs, err := gitx.StagedChangeSet(root)
+	if err != nil || !refresh || len(cs.Files) == 0 {
+		return cs, err
+	}
+	changed, err := audit.RefreshStaged(root)
+	if err != nil || len(changed) == 0 {
+		return cs, err
+	}
+	fmt.Fprintf(os.Stderr, "arc gate: refreshed and staged %s\n", strings.Join(changed, ", "))
+	return gitx.StagedChangeSet(root)
+}
+
 // gateContext returns the gate context for r shared by every mode; the
 // caller sets the mode and the change set.
 func gateContext(r *repo, overrides map[string]analyzer.RuleConfig) *gate.Context {
@@ -129,17 +146,6 @@ func gateContext(r *repo, overrides map[string]analyzer.RuleConfig) *gate.Contex
 		Approved: os.Getenv(gate.ApprovedEnv) == "1", Now: time.Now().UTC(),
 		AnalyzerOverrides: overrides,
 		Progress:          os.Stderr,
-		ExpectedLikeC4: func() (string, string, error) {
-			res := audit.ResolveLikeC4(r.root, r.reg)
-			if res.Skip() {
-				return "", "", nil
-			}
-			g, err := audit.BuildGraph(r.root, r.reg, r.files)
-			if err != nil {
-				return "", "", err
-			}
-			return res.Path, audit.RenderLikeC4(r.reg, g), nil
-		},
 	}
 }
 

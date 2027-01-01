@@ -28,11 +28,11 @@ type auditOutput struct {
 // ones whose findings the drift report does not already carry (it has
 // placement as unowned files, size, analyzers, flags, removals, drafts and
 // the registry's external checks).
-var auditGateChecks = []string{"registry", "structure", "boundaries", "modules", "standards", "leaks", "rules", "likec4"}
+var auditGateChecks = []string{"registry", "boundaries", "modules", "standards", "leaks", "rules"}
 
 // gateNotRun is the notice a plain audit prints, so a reader knows the
 // report is not the whole picture.
-const gateNotRun = "gate-only checks not run (env var and table registration, boundaries, module wiring, standards, leaks, rules, LikeC4 sync); add --gate, or run 'arc gate --all'"
+const gateNotRun = "gate-only checks not run (boundaries, module wiring, standards, leaks, rules); add --gate, or run 'arc gate --all'"
 
 type fileBeadsOutput struct {
 	Notice string        `json:"notice,omitempty"`

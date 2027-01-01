@@ -7,9 +7,9 @@ architecture registry and:
 - tells an agent, cheaply and at the moment it matters, which concept owns the
   code it is touching and what already exists (`brief`, `place`, `find`,
   harness hooks);
-- fails commits and CI when new structure lands without a registry entry, when
-  boundaries are crossed, when flags or scheduled removals expire, or when dead
-  code or oversized code is added (`gate`);
+- fails commits and CI when new code lands without an owner, when boundaries
+  are crossed, when flags or scheduled removals expire, or when oversized code
+  is added (`gate`);
 - protects installed third-party modules: writes inside them are refused,
   and the gate fails when one is edited or left unwired (`modules`);
 - checks beads against the registry and enriches them when beads is installed
@@ -27,8 +27,8 @@ Background and rationale: `../AGENT_ARCHITECTURE_GUARDRAILS.md`.
    thin adapters that call `arc hook <harness>`. Enforcement that every agent
    hits regardless of harness lives in git hooks and CI.
 3. **One source of truth.** `.arch/registry.yaml` is authoritative.
-   `ARCHITECTURE.md` contains a rendered section generated from it; `gate`
-   fails if the rendered section is stale.
+   `ARCHITECTURE.md` contains a rendered section generated from it; the
+   pre-commit gate keeps that section current.
 4. **Beads optional, first class when present.** arc talks to beads only
    through the `bd` CLI. If `bd` is missing or the repo has no workspace, bead
    features are skipped with a notice, never an error.
@@ -189,12 +189,10 @@ ignore files). The same key makes tool configuration need no owner
 `appsettings*.json`, `.storybook/`): `place` reports such a file, when no
 concept owns it, as `config` (`<path>: tool configuration (needs no
 owner)`, exit 0), and placement and the audit's unowned list skip it, but
-unlike an ignored file every other check still judges it, so an env var a
-`vite.config.ts` reads is still reported by `structure` (asking for it in
-`flags` or the `env` of the concept it configures, not for an owner);
-test-runner configuration (`playwright.config.ts`) counts as a test file. `arc init` writes the
-key, so a new registry stays short. A registry without it is unaffected:
-older registries carry their own copy of the list. Turning it on widens the
+unlike an ignored file every other check still judges it, so a secret in a
+`vite.config.ts` is still reported by `leaks`; test-runner configuration
+(`playwright.config.ts`) counts as a test file. `arc init` writes the
+key, so a new registry stays short. A registry without it is unaffected: older registries carry their own copy of the list. Turning it on widens the
 ignore list, so it needs approval like any other widening. arc binaries
 older than v0.3.10 reject the key (unknown keys are errors).
 
@@ -247,7 +245,7 @@ source`); `--json` omits empty fields.
   concepts, and `dir/**` also matches the gitlink path `dir` of a
   submodule, so the gitlink itself is a module path.
 - **Exemptions.** Third-party code is not judged by the project's rules.
-  Module paths are exempt from `placement`, `structure` and `size`, from
+  Module paths are exempt from `placement` and `size`, from
   the post-shell unowned feedback and from `arc audit`'s unowned files.
   `place` reports them as `module`. A clone whose two sides are both under
   module paths is dropped by `dupl`/`jscpd` in the gate, `arc baseline` and
@@ -442,7 +440,7 @@ global setup and page objects) reports `test`, as `<path>: test code (needs
 no owner)`, exit 0 (`brief.Place` returns `StatusTest`, arc-clo). Placement
 and the audit's unowned list skip it with or without `ignore_defaults`, but
 unlike an ignored file it stays subject to the other checks (size and leaks
-still judge it; structure skips test code as before). An owner
+still judge it). An owner
 wins: a concept whose paths cover a test file still owns it.
 
 ### `arc brief [<path>... | --bead <id> | --concept <id>]`
@@ -535,10 +533,37 @@ unstaged changes plus untracked, non-ignored files. The pre-commit hook uses
 `--staged`; CI uses `--base`. Gate takes no path arguments (exit 2 names
 them and points to `place`/`brief`); giving two mode flags is also exit 2.
 With `--all` the text output is a review of the whole tree: findings are
-listed by check with defects first (`leaks`, `boundaries`, `structure`,
+listed by check with defects first (`leaks`, `boundaries`,
 `analyzers`, `standards`, `rules`, `size`, ...) and `placement` last, and
 the summary line counts them per check (`gate: 3 error(s), 2 warning(s)
 (leaks 1, analyzers 2, placement 2)`); `--json` keeps run order (arc-7ni).
+
+**Generated files are repaired, not judged.** `--staged` first brings two
+blocks up to date in the index: the registry view in `ARCHITECTURE.md` and
+the system's LikeC4 map. It uses the staged registry and the staged file
+contents (imports resolve against the working tree, as in `boundaries`), adds
+exactly the files it changed to the commit, and names them on stderr. Only
+the text between arc's markers changes, so unstaged work in the same file
+stays unstaged; the working copy gets the same block unless it already holds
+another one. Files that are untracked, hand-written (no markers) or ambiguous
+are left alone, a commit that changes nothing stays empty, and `--only`
+without `registry` skips the step. A staged registry that cannot be read is an
+error (exit 2); an invalid one is refused by `registry` and refreshes
+nothing. `--base` and `--all` never write and never report an old
+copy: CI cannot repair it, and an old copy is not worth a red pull request.
+Nothing stays old for long, because every commit through the hook refreshes
+both files whatever it changes, so a merge, rebase or web edit that left one
+behind is caught up by the next commit.
+
+Older registries and baselines may hold entries for checks arc no longer runs
+(`structure` counts, `analyzers` settings for `outside-adapters`,
+`undocumented-interfaces` or `dead-code`); they are accepted and ignored.
+`storage` and `env` list what a concept owns for `brief`, `find`, the rendered
+view and `audit`; `env` also tells `scattered-config` which direct reads are
+declared, and that analyzer never reports a line that reads only standard
+variables (`CI`, `PATH`, `HOME`, `TMPDIR`, `NODE_ENV`, `GITHUB_ACTIONS` and
+the like; arc-knj). Nothing requires a table or variable to be listed. Unreferenced
+components (`AUDIT-DEAD`) are listed by `arc audit` and `arc sync` only.
 
 A check still running after 5 s prints `arc gate: <check>: still running
 after 5s` on stderr, and its run time when it ends, so a slow gate does not
@@ -550,9 +575,8 @@ unchanged.
 
 | Check | Fails when |
 |---|---|
-| `registry` | registry invalid, or rendered `ARCHITECTURE.md` block stale |
+| `registry` | registry invalid |
 | `placement` | an added non-ignored file is owned by no concept and is neither tool configuration nor test code |
-| `structure` | the diff adds a `CREATE TABLE` name not in any `storage`, or reads a new env var name (Go `os.Getenv`/`LookupEnv`, Python `os.environ`/`getenv`, JS `process.env`) not in any `env` or `flags`. Test files and test-runner configuration are skipped, and standard variables (`CI`, `PATH`, `HOME`, `TMPDIR`, `NODE_ENV`, `GITHUB_ACTIONS` and the like) need no registration (arc-azp); the `scattered-config` analyzer shares that list and does not report a line whose only env reads are standard variables (arc-knj) |
 | `boundaries` | an import in a changed file crosses a `deny` boundary (Go via `go list -json`; Python and TS/JS via import-line parsing) |
 | `flags` | a flag is past `expires` |
 | `removals` | a removal is past `remove_by`; or its paths no longer exist but the entry remains (delete the entry) |
@@ -700,26 +724,18 @@ A rule with `crate_deps` applies to a Rust file only when the nearest
 `[build-dependencies]` or `[target.*.dependencies]`; `[workspace.dependencies]`
 does not count. `bevy-rs:no-prod-unwrap` uses `crate_deps: [bevy]`, so plain
 crates in a Bevy workspace are not judged by it (arc-bxj).
-The graph analyzers (`cycles`, `dead-code`, `god-hubs`, `layers`) are judged
+The graph analyzers (`cycles`, `god-hubs`, `layers`) are judged
 against the comparison commit (`HEAD`, or the merge-base with `--base`):
 the gate also runs them on that commit and drops each finding it already
 had at the same or a higher metric, so deleting code from a module that is
 already a hub passes. A finding that remains is new or worse because of the
 change and is reported even when the component it names is not in the
-change set, so adding an importer to a hub fails (arc-8oq). `dead-code` is
-compared by presence, not size: a component already dead on the comparison
-commit stays excused however many files the change adds to it, while one
-that becomes dead in the change fails (arc-dtb). In the pre-commit gate
-(`--staged`), a component whose files are all added in the commit is only
-warned about: it may not have its first importer yet. The pull-request gate
-(`--base`) and `--all` still block it, so it must be used, or given a
-`kind`, by merge time (arc-m97). Without a pull-request gate a new
-component left unused is not blocked later either, since it is then
-already dead on the comparison commit. `cycles` is also compared by
+change set, so adding an importer to a hub fails (arc-8oq).
+`cycles` is also compared by
 membership: a cycle whose components all sat in one cycle on the
 comparison commit is a shrunk or split cycle and passes, even when its
 attributed component changed; a cycle that gains a component fails
-(arc-im0). `placement`, `structure` and
+(arc-im0). `placement` and
 `size` skip files under module paths, including a staged gitlink. `arc gate
 --all` judges the whole tree (used by `audit`).
 
@@ -756,21 +772,22 @@ to check that the check is configured right.
 ### `arc baseline --builtin [--only <checks>]`
 
 Records the legacy findings of the built-in `size`, `standards`,
-`boundaries`, `structure` and `analyzers` checks over the whole tree in `.arch/baseline.json`, so a
+`boundaries` and `analyzers` checks over the whole tree in `.arch/baseline.json`, so a
 repository enrolled with old debt can run `gate --all` on its default branch
 and fail only what gets worse (arc-0d9). Per file it stores the line count
-and longest function when over the limits, and the numbers of `standards`,
-`boundaries` and `structure` errors; per analyzer finding of error or warning severity, its key (analyzer,
-code, component, path and message with numbers removed) and metric.
+and longest function when over the limits, and the numbers of `standards`
+and `boundaries` errors; per analyzer finding of error or warning
+severity, its key (analyzer, code, component, path and message with numbers
+removed) and metric.
 Component entries already in the file are kept.
 `--only <checks>` (comma-separated or repeated; `size`, `standards`,
-`boundaries`, `structure`, `analyzers`) records just those checks and keeps the entries
+`boundaries`, `analyzers`) records just those checks and keeps the entries
 of the others as they are, so a repository records only the checks its CI
 runs (arc-742). An unknown id is a usage error.
 
 Under `gate --all`, a baselined file passes while it stays at or below its
 line and function ceilings (a metric not recorded is held to the clean
-limit); its `standards`, `boundaries` and `structure` errors are reported as info while
+limit); its `standards` and `boundaries` errors are reported as info while
 each check's count stays at or below the recorded one, and all of them fail once it is exceeded,
 since `--all` cannot tell which is new. Each recorded analyzer entry turns
 one finding with the same key and a metric no higher into info. Diff-scoped
@@ -815,8 +832,8 @@ lines after its fixed rules, before the beads line:
 The text is fixed and generic. With no modules the output is byte-identical
 to a registry without the `modules` key.
 Output depends only on tracked files (the registry and the managed files),
-never on untracked state such as a `.beads/` directory, so `gate` staleness
-checks agree with `render` in a fresh clone (CI).
+never on untracked state such as a `.beads/` directory, so every clone
+renders the same.
 
 ### `arc concept add <id> --summary S --reason R --path GLOB... [--name N] [--kind K] [--rule R...]`
 
@@ -1030,8 +1047,7 @@ Deterministic drift report:
 
 `--gate` also runs, over the whole tree as `arc gate --all` would, the gate
 checks whose findings the report does not already carry: `registry`,
-`structure` (env var and table registration), `boundaries`, `modules`,
-`standards`, `leaks`, `rules` and `likec4`. They print in a `Gate checks`
+`boundaries`, `modules`, `standards`, `leaks` and `rules`. They print in a `Gate checks`
 section in review order with a count per check, and under `gate` in
 `--json`; like every audit finding they never change the exit code.
 Without `--gate` the text ends with a note that those checks did not run
@@ -1072,11 +1088,11 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
 - Emits marker-delimited LikeC4 (`// arc:likec4:begin` … `// arc:likec4:end`)
   to `architecture/<system>.c4` (preserving manual notes outside the markers).
   An existing file with content but no markers is a hand-written map: sync
-  leaves it byte-identical and unstaged, prints a notice and still exits 0,
-  and the CI staleness check skips it. Adding the two marker lines opts the
+  leaves it byte-identical, prints a notice and still exits 0.
+  Adding the two marker lines opts the
   file in (arc-t6d).
   Which file is "the system's map" is resolved before writing (arc-p71),
-  and the CI staleness check (`likec4.stale`) judges the same file. A
+  and the commit-time refresh writes the same file. A
   candidate is a `.c4` file directly in `architecture/` (not `_spec.c4`)
   that (a) has arc's markers, (b) is named `<system>.c4` ignoring case, or
   (c) declares the system's element id (ignoring case) as `<id> = system`
@@ -1087,7 +1103,7 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   is left alone with the notice above, never joined by a sibling; with no
   candidate sync writes `architecture/<system>.c4`. When several files of
   the same rank match (two marked files, or two unmarked candidates), sync
-  does not guess: it prints a notice naming them, writes and stages
+  does not guess: it prints a notice naming them, writes
   nothing, exits 0, and the JSON reports `likec4_skipped: true`,
   `likec4_match: "ambiguous"` and `likec4_candidates`. `likec4_match` is
   otherwise `new`, `marked`, `name`, `system-id` or `explicit` (`--out`,
@@ -1128,11 +1144,10 @@ Deterministic L4 architecture sync and graph audit (0 LLM calls):
   ARCH-READABILITY limits; a system too large for one view is split by
   connectivity, so linked components share a view, every edge is drawn on
   at least one view, and components with no edges share their own view.
-- With `--write` (the default), also runs `arc render`, so a registry edit
-  followed by `arc sync` leaves `arc gate` passing. With `--stage` (the
-  pre-commit hook), it renders only when the registry has no unstaged
-  edits, and stages only rendered files that had no unstaged edits of their
-  own.
+- With `--write` (the default), also runs `arc render`, so one
+  command brings every generated file up to date. With `--stage` (the
+  pre-commit hook) it writes no files and only pushes the snapshot, when a
+  server is configured: the gate that follows refreshes the generated files.
 - `--token` defaults to `ARC_AGENT_TOKEN`, then `ARC_SERVER_TOKEN`, then
   `~/.config/arc/tokens.env`, read after flags are parsed: no secret is
   ever a flag default, so `--help` never prints one (the same holds for
@@ -1190,8 +1205,8 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
 - **`standards`:** reads canonical project types from `.fleet.json` (`game`,
   `game-kit`, `agent-tool`, `agent-pipeline`, `web-service`, `infrastructure`,
   `knowledge`, `orchestrator`, `library`, `plugin`; scaffolded via `arc init --project-type`).
-  Blocks hardcoded private RFC1918 IPs, personal host paths, and LLM model
-  strings on added code lines (skipped for `infrastructure`/`knowledge` repos,
+  Blocks hardcoded private RFC1918 IPs and personal host paths
+  on added code lines (skipped for `infrastructure`/`knowledge` repos,
   test files, and lines marked `arc:allow`; the RFC 1918 blocks written as
   `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`, as in an SSRF guard's
   blocklist, name no host and pass, while hosts and other subnets in them
@@ -1312,7 +1327,7 @@ arc dogfoods itself: its repo has its own `.arch/registry.yaml` and runs
 ## Milestones
 
 - **M1 — usable on a pilot:** registry load/validate/render, `place`,
-  `brief`, `gate` (`registry`, `placement`, `structure`, `flags`, `removals`,
+  `brief`, `gate` (`registry`, `placement`, `flags`, `removals`,
   `size`), `init` (incl. `--scan`, pre-commit, snippet), Claude hook adapter.
 - **M2:** `boundaries`, external `checks` with baselines, beads `triage` and
   `brief --bead`, Codex adapter.

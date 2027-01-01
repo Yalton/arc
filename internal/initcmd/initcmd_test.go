@@ -140,8 +140,8 @@ func TestFreshInit(t *testing.T) {
 	if err != nil || fi.Mode()&0o111 == 0 {
 		t.Fatalf("hook not installed executable: %v %v", fi, err)
 	}
-	if stale, _ := reg.IsStale(root); stale {
-		t.Error("render stale after init")
+	if changed, _ := reg.Render(root); len(changed) != 0 {
+		t.Errorf("render after init changed %v", changed)
 	}
 }
 

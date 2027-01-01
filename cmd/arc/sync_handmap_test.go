@@ -11,9 +11,8 @@ import (
 )
 
 // TestSyncLeavesHandWrittenMapAlone guards arc-t6d: architecture/<name>.c4
-// without arc's markers is the owner's hand-written map. 'arc sync --stage'
-// must leave it byte-identical and unstaged, say so, and the CI staleness
-// check must not demand it be regenerated.
+// without arc's markers is the owner's hand-written map. 'arc sync' must
+// leave it byte-identical and say so.
 func TestSyncLeavesHandWrittenMapAlone(t *testing.T) {
 	t.Setenv("ARC_NO_USER_CONFIG", "1")
 	t.Setenv("ARC_SERVER_URL", "")
@@ -52,23 +51,14 @@ func TestSyncLeavesHandWrittenMapAlone(t *testing.T) {
 	git("add", "-A")
 	git("-c", "core.hooksPath=/dev/null", "commit", "-qm", "init")
 
-	code, out, errOut := runArc("sync", "--push=false", "--stage")
+	code, out, errOut := runArc("sync", "--push=false")
 	if code != exitOK {
-		t.Fatalf("sync --stage: code %d: %s", code, errOut)
+		t.Fatalf("sync: code %d: %s", code, errOut)
 	}
 	if got, _ := os.ReadFile(mapPath); string(got) != hand {
 		t.Fatalf("hand-written map was rewritten:\n%s", got)
 	}
-	if staged := git("diff", "--cached", "--name-only"); strings.Contains(staged, name+".c4") {
-		t.Fatalf("hand-written map staged:\n%s", staged)
-	}
 	if !strings.Contains(out+errOut, "no arc markers") {
 		t.Errorf("sync did not say it left the map alone:\n%s%s", out, errOut)
-	}
-
-	git("-c", "core.hooksPath=/dev/null", "commit", "-qam", "sync", "--allow-empty")
-	git("checkout", "-qb", "feature")
-	if code, out, errOut := runArc("gate", "--base", "main", "--only", "likec4"); code != exitOK {
-		t.Fatalf("gate --base flagged the hand-written map: code %d\n%s%s", code, out, errOut)
 	}
 }

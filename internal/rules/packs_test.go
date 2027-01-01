@@ -33,7 +33,7 @@ func TestDetectStack_GodotCSharpAndUnmappedDeps(t *testing.T) {
 	}
 }
 
-func TestBuiltInPacks_GodotCSharpAndBaseModels(t *testing.T) {
+func TestBuiltInPacks_GodotCSharp(t *testing.T) {
 	cs := &gitx.ChangeSet{
 		Files: []gitx.FileChange{
 			{
@@ -42,7 +42,6 @@ func TestBuiltInPacks_GodotCSharpAndBaseModels(t *testing.T) {
 				Added: []gitx.Line{
 					{Num: 10, Text: `var bus = GetNode("/root/EventBus");`},
 					{Num: 15, Text: `public async void OnHit() {}`},
-					{Num: 20, Text: `const string m = "ornith-1.5-q4";`},
 				},
 			},
 			{
@@ -68,7 +67,7 @@ func TestBuiltInPacks_GodotCSharpAndBaseModels(t *testing.T) {
 			t.Errorf("autoload path should be exempted by allowed_in")
 		}
 	}
-	for _, want := range []string{"godot4-cs:no-root-getnode", "godot4-cs:no-async-void", "base:hardcoded-model-id"} {
+	for _, want := range []string{"godot4-cs:no-root-getnode", "godot4-cs:no-async-void"} {
 		if !hits[want] {
 			t.Errorf("expected rule %q to fire, got %+v", want, vs)
 		}

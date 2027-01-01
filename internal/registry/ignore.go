@@ -126,8 +126,8 @@ var DefaultIgnore = []string{
 // ToolConfig lists configuration written as code or settings (bundler,
 // test-runner and Storybook config, ASP.NET appsettings) that a registry
 // with ignore_defaults: true does not require an owner for (arc-7ni). Unlike
-// ignored files they are still judged by every other check, so an env var
-// a vite.config.ts reads is still reported by structure.
+// ignored files they are still judged by every other check, so a secret
+// in a vite.config.ts is still reported by leaks.
 var ToolConfig = []string{
 	"**/*.config.ts",
 	"**/*.config.mts",

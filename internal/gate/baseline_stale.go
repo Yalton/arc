@@ -61,7 +61,6 @@ func lowerOnly(old, next Baseline) Baseline {
 			FanOut:       min(o.FanOut, n.FanOut),
 			Violations:   min(o.Violations, n.Violations),
 			Boundaries:   min(o.Boundaries, n.Boundaries),
-			Structure:    min(o.Structure, n.Structure),
 		}
 		if fb != (FileBaseline{}) {
 			out.Files[p] = fb

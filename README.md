@@ -4,8 +4,8 @@ arc keeps agent-built codebases from outgrowing their architecture. It reads a
 small registry (`.arch/registry.yaml`) that says which concept owns which code,
 then tells agents who owns what before they write, enforces active bead tile
 contracts (`allowed_paths` and `read_only_interfaces`), blocks commits and CI
-when new structure lands without an owner, boundaries are crossed, hardcoded
-IPs/paths/models or duplicate interfaces slip in, or flags and scheduled
+when new code lands without an owner, boundaries are crossed, hardcoded
+IPs/paths or duplicate interfaces slip in, or flags and scheduled
 removals expire. It ships as one deterministic Go binary — running locally as a
 CLI or as a lightweight `arc serve` daemon with an embedded Web UI, SQLite
 store, and MCP server — and never calls a model.
@@ -42,8 +42,9 @@ store, and MCP server — and never calls a model.
   repository already has code.
 - The rendered view in `ARCHITECTURE.md` and agent instructions in `AGENTS.md`
   (and `CLAUDE.md` if present).
-- A git pre-commit hook that runs `arc gate --staged`. An existing hook is kept;
-  arc adds its own marked block.
+- A git pre-commit hook that runs `arc gate --staged`, which also refreshes
+  the generated parts of `ARCHITECTURE.md` and the LikeC4 map in the
+  commit. An existing hook is kept; arc adds its own marked block.
 - Agent hooks for each harness it finds (its config directory exists or its
   CLI is on `PATH`):
   - Claude Code: `.claude/settings.json`

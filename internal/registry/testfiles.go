@@ -11,8 +11,8 @@ import (
 var testDirs = map[string]bool{"test": true, "tests": true, "testdata": true, "__tests__": true, "e2e": true, "cypress": true}
 
 // testRunnerConfigs are the stems of test-runner configuration files
-// (playwright.config.ts, vitest.workspace.mts, karma.conf.js): test setup,
-// not the system's structure (arc-azp).
+// (playwright.config.ts, vitest.workspace.mts, karma.conf.js): test setup
+// (arc-azp).
 var testRunnerConfigs = map[string]bool{
 	"playwright.config": true, "playwright-ct.config": true, "vitest.config": true, "vitest.workspace": true,
 	"jest.config": true, "cypress.config": true, "karma.conf": true, "wdio.conf": true,

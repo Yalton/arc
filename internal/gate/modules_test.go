@@ -64,14 +64,14 @@ func TestModuleGitlinkNotJudgedByPlacement(t *testing.T) {
 	}
 }
 
-func TestSizeAndStructureSkipModulePaths(t *testing.T) {
+func TestSizeSkipsModulePaths(t *testing.T) {
 	r := submoduleRepo(t)
 	r.commitAll("sub")
-	big := strings.Repeat("x\n", 30) + "CREATE TABLE vendored (id int);\n"
+	big := strings.Repeat("x\n", 30)
 	r.write("addons/Vend/big.cs", big)
 	r.write("Big.cs", big)
 	r.git("add", "-A")
-	got := findings(r.gate("staged", "size", "structure"))
+	got := findings(r.gate("staged", "size"))
 	if strings.Contains(got, "addons/Vend") {
 		t.Fatalf("module path judged:\n%s", got)
 	}

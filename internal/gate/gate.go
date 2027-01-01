@@ -62,12 +62,11 @@ type Context struct {
 	// Approved is set when a maintainer approved structural registry
 	// changes (ARC_APPROVED=1, from the arch-approved label in CI).
 	Approved          bool
-	Staged            bool                                  // file contents come from the index
-	BaseReg           *registry.Registry                    // registry at the comparison point; nil if none or All
-	BaseRev           string                                // commit the change is compared with; "" if none or All
-	TileContracts     []beads.TileContract                  // optional override for active bead tile contracts (tests)
-	AnalyzerOverrides map[string]analyzer.RuleConfig        // optional per-analyzer policy overrides (v0.2)
-	ExpectedLikeC4    func() (path, want string, err error) // optional LikeC4 staleness provider: the resolved map file and its expected block; path "" means nothing to judge (wired by cmd/arc)
+	Staged            bool                           // file contents come from the index
+	BaseReg           *registry.Registry             // registry at the comparison point; nil if none or All
+	BaseRev           string                         // commit the change is compared with; "" if none or All
+	TileContracts     []beads.TileContract           // optional override for active bead tile contracts (tests)
+	AnalyzerOverrides map[string]analyzer.RuleConfig // optional per-analyzer policy overrides (v0.2)
 	Now               time.Time
 	// Getenv reads the environment for checks that take settings from it
 	// (leaks: ARC_LEAKS_CONFIG and the names variable); nil means os.Getenv.
@@ -127,7 +126,6 @@ type Check struct {
 var Checks = []Check{
 	{"registry", checkRegistry},
 	{"placement", checkPlacement},
-	{"structure", checkStructure},
 	{"boundaries", checkBoundaries},
 	{"reasons", checkReasons},
 	{"approval", checkApproval},
@@ -139,7 +137,6 @@ var Checks = []Check{
 	{"tile", checkTile},
 	{"standards", checkStandards},
 	{"analyzers", checkAnalyzers},
-	{"likec4", checkLikeC4},
 	{"leaks", checkLeaks},
 	{"rules", checkCachedRules},
 	{"drafts", checkDrafts},

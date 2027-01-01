@@ -10,8 +10,8 @@ import (
 // body in one of two groups.
 const quotedLit = `(?:"([^"]+)"|'([^']+)')`
 
-// Env-var reads with a literal name, per language. The gate's structure
-// check and the scattered-config analyzer share them (arc-knj).
+// Env-var reads with a literal name, per language. Used by the
+// scattered-config analyzer (arc-knj).
 var (
 	goEnvRe = []*regexp.Regexp{
 		regexp.MustCompile("\\bos\\.(?:Getenv|LookupEnv)\\(\\s*(?:\"([^\"]+)\"|`([^`]+)`)"),
@@ -28,8 +28,7 @@ var (
 )
 
 // standardEnv lists variables set by the operating system, shell, CI
-// runners or the language runtime. Reading them is not part of a system's
-// structure, so they never need registering (arc-azp) and reading them
+// runners or the language runtime. Reading them
 // outside config paths is not scattered configuration (arc-knj).
 var standardEnv = map[string]bool{
 	"CI": true, "PATH": true, "HOME": true, "USER": true, "USERNAME": true, "LOGNAME": true, "SHELL": true,
@@ -40,8 +39,7 @@ var standardEnv = map[string]bool{
 	"GITHUB_ACTIONS": true, "GITLAB_CI": true, "NODE_ENV": true, "GOPATH": true, "PYTHONPATH": true, "VIRTUAL_ENV": true,
 }
 
-// IsStandardEnv reports whether name is a standard variable (standardEnv)
-// that needs no registration.
+// IsStandardEnv reports whether name is a standard variable (standardEnv).
 func IsStandardEnv(name string) bool { return standardEnv[name] }
 
 // EnvRead is one env-var read with a literal name: the name and the byte
