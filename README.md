@@ -1,150 +1,135 @@
 # arc
 
-arc keeps agent-built codebases from outgrowing their architecture. It reads a
-small registry (`.arch/registry.yaml`) that says which concept owns which code,
-then tells agents who owns what before they write, enforces active bead tile
-contracts (`allowed_paths` and `read_only_interfaces`), blocks commits and CI
-when new code lands without an owner, boundaries are crossed, hardcoded
-IPs/paths or duplicate interfaces slip in, or flags and scheduled
-removals expire. It ships as one deterministic Go binary — running locally as a
-CLI or as a lightweight `arc serve` daemon with an embedded Web UI, SQLite
-store, and MCP server — and never calls a model.
+arc is a single-binary Go CLI that keeps agent-built codebases inside their declared architecture by enforcing file ownership, import boundaries, leak checks, and size limits in hooks and CI without calling an LLM.
+
+```text
+.arch/registry.yaml
+  ├──▶ arc brief / place / find   context for coding agents before edits
+  ├──▶ arc gate (--staged / CI)   blocks unowned files, bad imports, leaks
+  └──▶ arc sync / serve           LikeC4 map, Web UI, and MCP (/mcp)
+```
+
+## Who it is for
+
+Use arc in repositories where AI coding agents or fast-moving teams tend to create parallel modules, drop files into ad-hoc folders, cross package boundaries, or leave temporary flags and private paths behind. A small `.arch/registry.yaml` declares which concept owns which paths, tells agents what already exists before they edit, and blocks drift in pre-commit hooks and CI.
+
+Do not use arc for small single-package scripts, throwaway prototypes, or projects where you want an LLM-driven code reviewer rather than deterministic rules.
 
 ## Quick start
 
-1. **Install arc.**
+Requires Go 1.26 or newer.
 
-   ```sh
-   go install github.com/Yalton/arc/cmd/arc@latest
-   ```
+```sh
+go install github.com/Yalton/arc/cmd/arc@latest
+```
 
-   Or download a binary for your platform from the
-   [releases page](https://github.com/Yalton/arc/releases) and put it on your
-   `PATH`.
+Initialize a repository, promote the proposed draft concepts, and run the gate:
 
-2. **Set up a repository.**
+```sh
+cd your-repo
+arc init
+arc concept promote <id> --summary "What this owns" --reason "Why it is separate"
+arc gate
+```
 
-   ```sh
-   cd your-repo
-   arc init
-   ```
+`arc init` inspects your repository, creates `.arch/registry.yaml` with draft concepts for existing packages, renders `ARCHITECTURE.md` and agent instructions in `AGENTS.md`, installs a git `pre-commit` hook, and wires detected CI and agent hooks.
 
-   `arc init` detects what the repository uses and sets it up. It prints what
-   it detected and why.
+> [!TIP]
+> Prebuilt binaries are published on [GitHub Releases](https://github.com/Yalton/arc/releases). To run the `arc serve` daemon in a container instead of installing Go locally, build the included [Dockerfile](Dockerfile):
+>
+> ```sh
+> docker build -t arc .
+> docker run -p 127.0.0.1:8910:8910 -v arc-data:/data arc
+> ```
+>
+> Set `ARC_ADMIN_TOKEN` and `ARC_AGENT_TOKEN` before opening the port to other machines.
 
-3. **Review and commit.** Open `.arch/registry.yaml`, refine the draft
-   concepts `init` proposed (summary, rules, a `reason`, then remove
-   `draft: true`), run `arc render`, and commit.
+### Connect a client
 
-## What `arc init` sets up
+- **Agent harnesses:** `arc init` detects installed harnesses and writes thin hook adapters for Claude Code (`.claude/settings.json`), Codex (`.codex/hooks.json`), opencode (`.opencode/plugins/arc.js`), and Antigravity (`.gemini/hooks.json`).
+- **MCP clients:** start `arc serve` and point your client at `http://127.0.0.1:8742/mcp` (Streamable HTTP) or run `arc serve --stdio`. See [docs/serve-and-mcp.md](docs/serve-and-mcp.md) for authentication and tool schemas.
 
-- `.arch/registry.yaml`, with one draft concept per top-level package when the
-  repository already has code.
-- The rendered view in `ARCHITECTURE.md` and agent instructions in `AGENTS.md`
-  (and `CLAUDE.md` if present).
-- A git pre-commit hook that runs `arc gate --staged`, which also refreshes
-  the generated parts of `ARCHITECTURE.md` and the LikeC4 map in the
-  commit. An existing hook is kept; arc adds its own marked block.
-- Agent hooks for each harness it finds (its config directory exists or its
-  CLI is on `PATH`):
-  - Claude Code: `.claude/settings.json`
-  - Codex: `.codex/hooks.json`
-  - opencode: `.opencode/plugins/arc.js`
-- `beads: true` in a new registry when the repository has a `.beads/`
-  directory, so the agent instructions ask for the bead fields `arc triage`
-  checks.
-- A CI workflow from the `origin` remote: `.github/workflows/arc.yml` for
-  GitHub, `.gitea/workflows/arc.yml` for Gitea or Forgejo. It installs the same
-  arc version with `go install` and needs no secrets.
-  On pull requests, structural registry changes (a new concept, a loosened
-  boundary, a removed rule, a later deadline, wider concept paths, a wider
-  ignore list, a raised size limit) fail until
-  a maintainer adds the `arch-approved` label, so an agent cannot approve its
-  own architecture change.
-- Duplicate-code checks when [dupl](https://github.com/mibk/dupl) (Go) or
-  [jscpd](https://github.com/kucherenko/jscpd) is on `PATH`, with today's
-  duplicates accepted as a baseline so only new copies fail the gate.
-  Clones involving test files or ignored files are not reported.
+## An example
 
-Any item can be turned off or forced: `--claude=false`, `--codex=false`,
-`--opencode=false`, `--scan=false`, `--beads=false`, `--dupl=false`,
-`--jscpd=false`, `--ci none|github|gitea`, `--project-type <type>` (writes a
-canonical `.fleet.json` profile such as `game`, `game-kit`, `agent-tool`,
-`web-service`, `infrastructure`, `library`, `plugin`). `--no-detect` applies only the
-flags you pass.
+In a Go repository with `cmd/app/main.go` and `internal/store/store.go`:
 
-## Everyday commands
+```sh
+arc init --no-detect --scan
+arc concept promote app --summary "CLI entry point" --reason "User-facing binary" --kind entrypoint
+arc concept promote store --summary "Data persistence" --reason "Single owner for storage"
+arc brief internal/store/store.go
+```
 
-| Command | What it does |
+`arc brief` prints the owning concept, why it exists, and exported symbols to extend:
+
+```text
+System: demo-app: TODO: 3-5 lines on what the system does and for whom.
+Paths:
+- internal/store/store.go: store
+Concept store (Store): Data persistence
+  why: Single owner for storage
+  provides (extend these before adding new code):
+    internal/store/store.go: Ping
+```
+
+If an agent later adds a file outside any registered concept, `arc gate` exits `1` and points to the fix:
+
+```sh
+mkdir -p internal/cache
+printf 'package cache\n\nfunc Get(k string) string { return "" }\n' > internal/cache/cache.go
+arc gate
+```
+
+```text
+[placement] internal/cache/cache.go: unowned. Closest: store (internal/store). Extend one, or add a concept with 'arc concept add <id> --summary ... --reason ... --path <glob>'.
+[leaks] info: personal names not checked: NO_LEAKS_NAMES is unset or empty (set it from the CI secret or Actions variable of the same name)
+gate: 1 error(s), 0 warning(s)
+```
+
+Every command supports `--json` and uses consistent exit codes: `0` ok, `1` violations, `2` usage or configuration error.
+
+## Configuration
+
+Most behavior is configured in `.arch/registry.yaml` (`system`, `concepts`, `boundaries`, `limits`, `ignore`, `beads`, and `leaks.visibility`). Run `arc validate` after manual edits; `arc render` (and `arc gate --staged`) refreshes `ARCHITECTURE.md` and the marked section in `AGENTS.md` (and `CLAUDE.md` if present).
+
+Common environment variables:
+
+| Variable | Purpose |
 |---|---|
-| `arc brief [<path>...]` | The concepts, rules and boundaries for some paths (or everything) |
-| `arc place <path>...` | Which concept owns a path, or the closest ones if none does |
-| `arc find <query>` | Search registry concepts, modules, and exported symbols (Go, Python, TS/JS, C#, GDScript) |
-| `arc gate` | Judge uncommitted work (`--staged`, `--base <ref>`, `--all`); includes tile contracts, standards, and cached approved rules |
-| `arc render` / `arc validate` | Regenerate the rendered views / check the registry |
-| `arc sync` | Emit factual LikeC4 (`architecture/<name>.c4`), re-render `ARCHITECTURE.md` and the agent snippets, run graph audits (`AUDIT-CYCLES`, `AUDIT-LAYERS`, `AUDIT-HUBS`, `AUDIT-DEAD`), push snapshots to `ARC_SERVER_URL`, and refresh local rule cache |
-| `arc serve` | Run the single-binary daemon (embedded Web UI with interactive SVG graph & rule approval queue, SQLite store, Streamable HTTP `/mcp` or `--stdio`) |
-| `arc baseline <check>` | Accept the current findings of an external check |
-| `arc triage [--new]` | Check beads against the registry (when [beads](https://github.com/gastownhall/beads) is installed) |
-| `arc audit [--gate] [--prompt]` | Drift report (with `--gate`, plus the whole-tree gate checks), or a prompt for an architect agent |
-| `arc module` | Register, inspect, or remove locked third-party modules |
+| `ARC_APPROVED` | Set to `1` in CI when a PR carries the `arch-approved` label to allow structural registry edits |
+| `NO_LEAKS_NAMES` | Newline-separated personal names for the `leaks` check (usually provided via a CI secret) |
+| `ARC_SERVER_URL` | Optional `arc serve` URL for `arc sync` snapshot pushes and local rule-cache refreshes |
+| `ARC_ADMIN_TOKEN` | Admin bearer token for `arc serve` rule approvals, baselines, and overrides |
+| `ARC_AGENT_TOKEN` | Read/report-only bearer token for `arc sync` and `/mcp` clients (cannot mutate governance rules) |
+| `ARC_SIGNING_SECRET` | HMAC-SHA256 secret used by `arc serve` to sign cached `.arch/cache/policy.json` bundles |
 
-Every command accepts `--json`. Exit codes: `0` ok, `1` violations, `2`
-usage, configuration or environment error.
+Client settings (`ARC_SERVER_URL`, `ARC_AGENT_TOKEN`, `ARC_SIGNING_SECRET`) may also be stored in `~/.config/arc/tokens.env` as `KEY=value` lines.
 
-## Daemon & MCP (`arc serve`)
+**Daemon data, backup, and upgrade:** `arc serve` stores snapshots and rules in one SQLite database (`$XDG_DATA_HOME/arc/arc.db`, or `--db <path>`). Back it up with `sqlite3 <db> ".backup arc-backup.db"` or copy the file while stopped; upgrade by replacing the `arc` binary and restarting `arc serve`.
 
-![Repositories reporting to arc, least healthy first](docs/images/web-ui-repos.png)
+Full references: [CLI reference](docs/cli-reference.md), [Daemon and MCP server](docs/serve-and-mcp.md), and the behaviour specification in [SPEC.md](SPEC.md).
 
-The Checks tab puts failing checks first, in plain language, and folds the
-passing ones away:
+## Status and known limits
 
-![Checks for one repository: one failing check with its findings](docs/images/web-ui-checks.png)
+- **Maturity:** pre-1.0 (`v0.5.0`) in active use; registry schema is `version: 1`.
+- **No model calls:** arc is strictly deterministic and never calls an LLM or agent CLI. Architectural judgment remains with the caller.
+- **Language coverage:** import boundary resolution supports Go, Python, TypeScript/JavaScript, C#, and GDScript (symbol extraction also supports Rust). Other languages still get placement, size, leak, and external checks.
+- **Harness setup:** Codex asks you to trust repository hooks once via `/hooks`. opencode (v2) requires `arc` on its process `PATH` at startup; if missing, its plugin fails open so it never blocks work.
 
-The Architecture tab draws the component map from the import graph. Point at
-a component to see what it imports and what imports it:
+> [!NOTE]
+> On pull requests, structural registry changes (new concepts, wider paths or ignores, loosened boundaries, raised limits) fail CI until a maintainer adds the `arch-approved` label (`ARC_APPROVED=1`). The `leaks` check skips personal-name matching unless `NO_LEAKS_NAMES` is set.
 
-![Component map of a small Go service, with its findings below](docs/images/web-ui-map.png)
+## Development
 
-`arc serve` runs locally on `127.0.0.1:8742` by default or on a shared host
-with `--listen 0.0.0.0:8742 --token <secret>`:
+```sh
+go build ./...
+go test ./...
+go vet ./...
+go run ./cmd/arc gate --all
+```
 
-- **Web UI (`/`):** every repository that runs `arc sync`, with a health
-  score, its component map, and the checks it fails. Admins can change how a
-  check behaves, accept an existing codebase's findings so only new ones fail
-  the gate, and approve rules that agents propose.
-- **Embeddable & JSON views:** `/api/repos/<name>/graph` and
-  `/api/repos/<name>/embed`.
-- **MCP server (`/mcp` or `arc serve --stdio`):** exposes
-  `arc_get_architecture`, `arc_suggest_tile`, `arc_repo_findings`,
-  `arc_get_standards`, and `arc_propose_rule`.
-- **Offline `<1s` local checks:** `arc sync` caches approved rules to
-  `rules-bundle.json` in arc's cache directory (`.git/arc-cache/`), so `arc gate` and `arc hook` enforce them
-  locally with zero network I/O.
+Behaviour and schema rules are specified in [SPEC.md](SPEC.md). The rendered architecture view of this repository is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Harness notes
+## License
 
-- **Codex** runs repository hooks only in a trusted project, and asks you to
-  trust each hook once through `/hooks`.
-- **opencode** (v2) loads the plugin at startup; `arc` must be on the `PATH` of
-  the opencode process. If it is missing, the plugin allows everything.
-- A harness without hooks still gets the instructions, the pre-commit hook
-  and CI; it loses only the early feedback.
-
-## More
-
-The full design, registry schema and check list are in [SPEC.md](SPEC.md).
-
-## Deploy
-
-The daemon runs on ancillabox from the `/opt/arc` checkout. Jenkins
-stack-deploy runs `docker compose up -d --build --remove-orphans` there on every
-push to `main` (`.deploy.json`). The checkout's `.env` sets
-`COMPOSE_FILE=docs/deploy/ancillabox-compose.yaml` and holds `ARC_ADMIN_TOKEN`,
-`ARC_AGENT_TOKEN` and `ARC_SIGNING_SECRET`; Jenkins backs it up as a host config file. The data
-volume is `ancilla_arc-data`, created when arc still ran in Ancilla-Suite, and
-is declared external.
-
-Rollback: `cd /opt/arc && docker compose down` (the volume stays), then bring
-the service back wherever it ran before (until Ancilla-Suite-pwgor.4 merges,
-`./compose.sh up -d arc` in `/opt/ancilla/deploy/ancillabox`).
+MIT — see [LICENSE](LICENSE).
