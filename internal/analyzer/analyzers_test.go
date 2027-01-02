@@ -267,3 +267,73 @@ func TestDeadCodeSkipsPackageScripts(t *testing.T) {
 		t.Errorf("dead = %v, want src and stray", got)
 	}
 }
+
+// TestGodHubsNamedException guards arc-ejd4: a concept declaring hub: "<reason>"
+// skips the AUDIT-HUBS fan-in finding, still gets judged on fan-out, and an
+// unnamed hub is still reported.
+func TestGodHubsNamedException(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"src/shared/s.py": "X = 1\n",
+		"src/other/o.py":  "Y = 2\n",
+		"src/a/a.py":      "from src.shared import s\nfrom src.other import o\n",
+		"src/b/b.py":      "from src.shared import s\nfrom src.other import o\n",
+		"src/c/c.py":      "from src.shared import s\nfrom src.other import o\n",
+		"src/d/d.py":      "from src.shared import s\nfrom src.other import o\n",
+		"src/e/e.py":      "from src.shared import s\nfrom src.other import o\n",
+		"src/f/f.py":      "Z = 3\n",
+		"src/g/g.py":      "W = 4\n",
+	}
+	var list []string
+	for p, c := range files {
+		fp := filepath.Join(root, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(fp), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fp, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		list = append(list, p)
+	}
+	reason := "starts the server for all tool groups"
+	reg := &registry.Registry{Version: 1, System: registry.System{Name: "d"}, Concepts: []registry.Concept{
+		{ID: "shared", Paths: []string{"src/shared/**"}, Hub: &reason},
+		{ID: "other", Paths: []string{"src/other/**"}},
+		{ID: "a", Paths: []string{"src/a/**"}},
+		{ID: "b", Paths: []string{"src/b/**"}},
+		{ID: "c", Paths: []string{"src/c/**"}},
+		{ID: "d", Paths: []string{"src/d/**"}},
+		{ID: "e", Paths: []string{"src/e/**"}},
+		{ID: "f", Paths: []string{"src/f/**"}},
+		{ID: "g", Paths: []string{"src/g/**"}},
+	}}
+	fs, err := Default.Get("god-hubs").Run(Input{Root: root, Reg: reg, Files: list})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Component != "other" || !strings.Contains(fs[0].Message, "fan-in") {
+		t.Fatalf("findings = %+v, want only fan-in on unnamed hub other", fs)
+	}
+
+	// Fan-out on the named hub is still reported (7 > 3x median 2 = 6).
+	if err := os.WriteFile(filepath.Join(root, "src/shared/s.py"),
+		[]byte("from src.a import a\nfrom src.b import b\nfrom src.c import c\nfrom src.d import d\nfrom src.e import e\nfrom src.f import f\nfrom src.g import g\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fs, err = Default.Get("god-hubs").Run(Input{Root: root, Reg: reg, Files: list})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range fs {
+		kind := "fan-in"
+		if strings.Contains(f.Message, "fan-out") {
+			kind = "fan-out"
+		}
+		got = append(got, f.Component+":"+kind)
+	}
+	sort.Strings(got)
+	if strings.Join(got, ",") != "other:fan-in,shared:fan-out" {
+		t.Fatalf("findings = %v, want other:fan-in,shared:fan-out", got)
+	}
+}

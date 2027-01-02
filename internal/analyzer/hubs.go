@@ -77,7 +77,7 @@ func (hubsAnalyzer) Run(in Input) ([]Finding, error) {
 			scripts = packageScripts(in)
 		}
 		switch {
-		case fanIns[i] > inThresh:
+		case fanIns[i] > inThresh && !c.IsHub():
 			out = append(out, Finding{
 				Code:      "AUDIT-HUBS",
 				Component: c.ID,

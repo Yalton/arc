@@ -221,7 +221,7 @@ func runGraphAudits(reg *registry.Registry, nodes []GraphNode, edges []GraphEdge
 			threshold = 3
 		}
 		for _, n := range nodes {
-			if n.FanIn > threshold {
+			if n.FanIn > threshold && !reg.Concept(n.ID).IsHub() {
 				findings = append(findings, GraphFinding{
 					Code:     "AUDIT-HUBS",
 					Severity: "warning",
