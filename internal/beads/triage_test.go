@@ -1,6 +1,9 @@
 package beads
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -389,5 +392,102 @@ func TestTriageUpdateErrorNamesBeadAndReason(t *testing.T) {
 	}
 	if r.NoteAdded || r.LabelAdded {
 		t.Fatalf("flags must stay false on update error: %+v", r)
+	}
+}
+
+func runGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunUsesOriginNonGoalsAndFallsBack(t *testing.T) {
+	t.Setenv("ARC_NO_USER_CONFIG", "1")
+	t.Setenv("ARC_HOLD_LABEL", "")
+	const noNonGoals = `version: 1
+system: {name: demo, summary: Demo.}
+concepts:
+  - id: goal
+    name: Goal
+    summary: Operator goals.
+    paths: ["internal/goal/**"]
+`
+	const withNonGoals = noNonGoals + `non_goals:
+  - id: no-web-ui
+    text: No browser UI.
+    keywords: [dashboard]
+`
+	// Set up bare origin, seed repo, and a local clone that falls behind origin.
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	runGit(t, filepath.Dir(bare), "init", "-q", "--bare", "-b", "main", bare)
+	seed := t.TempDir()
+	runGit(t, seed, "init", "-q", "-b", "main")
+	writeFile(t, filepath.Join(seed, ".arch/registry.yaml"), noNonGoals)
+	writeFile(t, filepath.Join(seed, "internal/goal/goal.go"), "package goal\n")
+	runGit(t, seed, "add", "-A")
+	runGit(t, seed, "commit", "-q", "-m", "initial")
+	runGit(t, seed, "remote", "add", "origin", bare)
+	runGit(t, seed, "push", "-q", "-u", "origin", "main")
+
+	local := filepath.Join(t.TempDir(), "local")
+	runGit(t, filepath.Dir(local), "clone", "-q", bare, local)
+
+	// Origin advances with a new non_goals list; local fetches without merging.
+	writeFile(t, filepath.Join(seed, ".arch/registry.yaml"), withNonGoals)
+	runGit(t, seed, "add", "-A")
+	runGit(t, seed, "commit", "-q", "-m", "add non_goals")
+	runGit(t, seed, "push", "-q", "origin", "main")
+	runGit(t, local, "fetch", "-q", "origin")
+
+	localReg, err := registry.Load(local)
+	if err != nil || len(localReg.NonGoals) != 0 {
+		t.Fatalf("local registry must still have no non_goals: %+v %v", localReg, err)
+	}
+	c, state := fakeBd(t)
+	c.Root = local
+	writeState(t, state, "show-t-1.json", `[{"id":"t-1","title":"Add a dashboard","description":"Replaces / removes: none\nConcepts touched: goal\nClosest existing thing: internal/goal"}]`)
+	res, err := Run(c, localReg, []string{"t-1"}, time.Time{}, now, false)
+	if err != nil || len(res) != 1 || !res[0].Held || !res[0].LabelAdded || len(res[0].NonGoals) != 1 || res[0].NonGoals[0].ID != "no-web-ui" {
+		t.Fatalf("behind-origin repo must hold using origin non_goals: %+v %v", res, err)
+	}
+
+	// Broken registry on origin falls back to local registry without failing.
+	writeFile(t, filepath.Join(seed, ".arch/registry.yaml"), "version: [\n")
+	runGit(t, seed, "add", "-A")
+	runGit(t, seed, "commit", "-q", "-m", "broken registry")
+	runGit(t, seed, "push", "-q", "origin", "main")
+	runGit(t, local, "fetch", "-q", "origin")
+	localWithNG, err := registry.Parse([]byte(withNonGoals))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = Run(c, localWithNG, []string{"t-1"}, time.Time{}, now, true)
+	if err != nil || len(res) != 1 || !res[0].Held || len(res[0].NonGoals) != 1 {
+		t.Fatalf("broken origin must fall back to local non_goals: %+v %v", res, err)
+	}
+
+	// Repo with no remote falls back to local registry.
+	solo := t.TempDir()
+	runGit(t, solo, "init", "-q", "-b", "main")
+	writeFile(t, filepath.Join(solo, ".arch/registry.yaml"), withNonGoals)
+	runGit(t, solo, "add", "-A")
+	runGit(t, solo, "commit", "-q", "-m", "solo")
+	c.Root = solo
+	res, err = Run(c, localWithNG, []string{"t-1"}, time.Time{}, now, true)
+	if err != nil || len(res) != 1 || !res[0].Held || len(res[0].NonGoals) != 1 {
+		t.Fatalf("no-remote repo must fall back to local non_goals: %+v %v", res, err)
 	}
 }
