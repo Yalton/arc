@@ -81,6 +81,12 @@ func shellWritesProtected(cmd string) bool { return shellWritesProtectedIn(cmd, 
 // reads the file. The gate's approval check and the review of the change are
 // the real protection (arc-lji).
 func shellWritesProtectedIn(cmd, cwd string) bool {
+	return shellTamperReason(cmd, cwd) == reasonProtectedWrite
+}
+
+// shellTamperReason judges a parsed shell command line in cwd and returns the
+// denial reason if it skips commit hooks or writes a protected governance file.
+func shellTamperReason(cmd, cwd string) string {
 	c := &shellChecker{dir: "."}
 	if root := repoRoot(cwd); root != "" {
 		c.root = root
@@ -106,32 +112,35 @@ func repoRoot(cwd string) string {
 	}
 }
 
-func (c *shellChecker) line(cmd string) bool {
+func (c *shellChecker) line(cmd string) string {
 	for _, sc := range parseShell(cmd) {
-		if c.command(sc) {
-			return true
+		if reason := c.command(sc); reason != "" {
+			return reason
 		}
 	}
-	return false
+	return ""
 }
 
 // script checks a nested script (bash -c, eval, a here-document fed to a
 // shell) from the current directory.
-func (c *shellChecker) script(src string) bool {
+func (c *shellChecker) script(src string) string {
 	sub := *c
 	return sub.line(src)
 }
 
-func (c *shellChecker) command(sc shellCmd) bool {
-	return c.anyProtected(sc.redirects) || c.words(sc.words)
+func (c *shellChecker) command(sc shellCmd) string {
+	if c.anyProtected(sc.redirects) {
+		return reasonProtectedWrite
+	}
+	return c.words(sc.words)
 }
 
-func (c *shellChecker) words(words []string) bool {
+func (c *shellChecker) words(words []string) string {
 	for len(words) > 0 && isAssignment(words[0]) {
 		words = words[1:]
 	}
 	if len(words) == 0 {
-		return false
+		return ""
 	}
 	name, flags, args := lastPathElem(words[0]), words[1:], operands(words[1:])
 	switch name {
@@ -141,13 +150,13 @@ func (c *shellChecker) words(words []string) bool {
 	case "for", "select", "case", "in", "done", "fi", "esac", "{", "}":
 		// `for NAME in WORDS` lists values, not a command; the closing
 		// keywords take nothing. Their redirects were already checked.
-		return false
+		return ""
 	case "cd", "pushd":
 		c.cd(args)
-		return false
+		return ""
 	case "popd":
 		c.dirUnknown = true
-		return false
+		return ""
 	case "eval":
 		return c.script(strings.Join(flags, " "))
 	}
@@ -188,28 +197,28 @@ func (c *shellChecker) cd(args []string) {
 	}
 }
 
-// knownWriter judges the commands whose write targets are known; every other
-// command passes.
-func (c *shellChecker) knownWriter(name string, flags, args []string) bool {
+// knownWriter judges the commands whose write targets or hook-skipping flags
+// are known; every other command passes.
+func (c *shellChecker) knownWriter(name string, flags, args []string) string {
 	switch {
-	case mutateAnyArg[name]:
-		return c.anyProtected(args)
-	case mutateLastArg[name]:
-		return c.lastArgProtected(args)
-	case name == "sed":
-		return hasInPlace(flags) && c.anyProtected(args)
-	case inlineScript[name] || name == "perl":
-		return inlineWritesProtected(flags) || name == "perl" && hasInPlace(flags) && c.anyProtected(args)
 	case subShell[name]:
-		return c.subShellWrites(flags)
-	case name == "dd":
-		return c.ddWrites(flags)
+		return c.subShell(flags)
 	case name == "git":
-		return c.gitWrites(flags)
-	case name == "find":
-		return c.findDeletes(flags)
+		return c.git(flags)
+	case mutateAnyArg[name] && c.anyProtected(args):
+		return reasonProtectedWrite
+	case mutateLastArg[name] && c.lastArgProtected(args):
+		return reasonProtectedWrite
+	case name == "sed" && hasInPlace(flags) && c.anyProtected(args):
+		return reasonProtectedWrite
+	case (inlineScript[name] || name == "perl") && (inlineWritesProtected(flags) || name == "perl" && hasInPlace(flags) && c.anyProtected(args)):
+		return reasonProtectedWrite
+	case name == "dd" && c.ddWrites(flags):
+		return reasonProtectedWrite
+	case name == "find" && c.findDeletes(flags):
+		return reasonProtectedWrite
 	}
-	return false
+	return ""
 }
 
 func isAssignment(w string) bool {
@@ -295,13 +304,13 @@ func inlineWritesProtected(flags []string) bool {
 	return false
 }
 
-func (c *shellChecker) subShellWrites(flags []string) bool {
+func (c *shellChecker) subShell(flags []string) string {
 	for i, w := range flags {
 		if strings.HasPrefix(w, "-") && !strings.HasPrefix(w, "--") && strings.Contains(w, "c") && i+1 < len(flags) {
 			return c.script(flags[i+1])
 		}
 	}
-	return false
+	return ""
 }
 
 func (c *shellChecker) ddWrites(flags []string) bool {
@@ -313,9 +322,9 @@ func (c *shellChecker) ddWrites(flags []string) bool {
 	return false
 }
 
-// gitWrites checks the git subcommands that overwrite or remove working
-// tree files, after git's global options (-C dir moves the directory).
-func (c *shellChecker) gitWrites(words []string) bool {
+// git checks git subcommands that skip commit hooks or overwrite working tree
+// files, after git's global options (-C dir moves the directory).
+func (c *shellChecker) git(words []string) string {
 	g := *c
 	for i := 0; i < len(words); i++ {
 		w := words[i]
@@ -328,10 +337,56 @@ func (c *shellChecker) gitWrites(words []string) bool {
 		case strings.HasPrefix(w, "-"):
 		default:
 			switch w {
+			case "commit":
+				if commitSkipsHooks(words[i+1:]) {
+					return reasonGitNoVerify
+				}
 			case "checkout", "restore", "rm", "mv", "update-index":
-				return g.anyProtected(operands(words[i+1:]))
+				if g.anyProtected(operands(words[i+1:])) {
+					return reasonProtectedWrite
+				}
 			}
+			return ""
+		}
+	}
+	return ""
+}
+
+// gitCommitValueFlags are long flags to `git commit` that consume the next word.
+var gitCommitValueFlags = map[string]bool{
+	"--message": true, "--file": true, "--reedit-message": true, "--reuse-message": true,
+	"--template": true, "--author": true, "--date": true, "--cleanup": true,
+	"--fixup": true, "--squash": true, "--pathspec-from-file": true, "--trailer": true,
+}
+
+// commitSkipsHooks reports whether `git commit` arguments pass --no-verify or -n.
+func commitSkipsHooks(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		w := args[i]
+		if w == "--" {
 			return false
+		}
+		if w == "--no-verify" {
+			return true
+		}
+		if gitCommitValueFlags[w] {
+			i++
+			continue
+		}
+		if strings.HasPrefix(w, "-") && !strings.HasPrefix(w, "--") {
+			for j := 1; j < len(w); j++ {
+				switch w[j] {
+				case 'n':
+					return true
+				case 'm', 'F', 'c', 'C', 't':
+					if j == len(w)-1 {
+						i++
+					}
+					j = len(w)
+				case 'S', 'u':
+					j = len(w)
+				}
+			}
 		}
 	}
 	return false
