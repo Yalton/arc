@@ -13,7 +13,13 @@ system:
 non_goals:
   - id: no-model-calls
     text: arc never invokes an LLM or agent CLI; judgment is left to the caller.
-    keywords: [llm, model call, openai, anthropic api, agent cli]
+    keywords: [llm, llm review, model call, model calls, openai, anthropic api, agent cli]
+  - id: no-work-dispatch
+    text: arc only reports and blocks; Vapula starts and runs the code work that fixes findings.
+    keywords: [dispatch, dispatcher, repair session, work queue]
+  - id: no-vulnerability-scanning
+    text: Scanning hosts, images and packages for security faults is done by LocalIRS.
+    keywords: [vulnerability scan, vulnerability scanning, cve, security scanner]
 
 ignore:
   - "**/*_test.go"

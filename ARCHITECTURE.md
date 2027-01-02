@@ -14,6 +14,8 @@ the section.
 ### Non-goals
 
 - **no-model-calls**: arc never invokes an LLM or agent CLI; judgment is left to the caller.
+- **no-work-dispatch**: arc only reports and blocks; Vapula starts and runs the code work that fixes findings.
+- **no-vulnerability-scanning**: Scanning hosts, images and packages for security faults is done by LocalIRS.
 
 ### Concepts
 
