@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Yalton/arc/internal/brief"
+	"github.com/Yalton/arc/internal/gitx"
 	"github.com/Yalton/arc/internal/registry"
 	"github.com/Yalton/arc/internal/server"
 	"github.com/Yalton/arc/internal/symbols"
@@ -478,6 +479,9 @@ func Run(c *Client, reg *registry.Registry, ids []string, since, now time.Time, 
 			break
 		}
 	}
+	if len(bs) > 0 {
+		reg = withOriginNonGoals(c.Root, reg)
+	}
 	for _, b := range bs {
 		r, err := Triage(c, reg, provides, b, now, dryRun)
 		if err != nil {
@@ -486,6 +490,25 @@ func Run(c *Client, reg *registry.Registry, ids []string, since, now time.Time, 
 		results = append(results, r)
 	}
 	return results, nil
+}
+
+// withOriginNonGoals returns a copy of reg using non_goals from the last-fetched
+// refs/remotes/origin/HEAD:.arch/registry.yaml when present and valid, falling
+// back to reg unchanged otherwise (no network calls).
+func withOriginNonGoals(root string, reg *registry.Registry) *registry.Registry {
+	if root == "" {
+		return reg
+	}
+	data, ok, err := gitx.FileAt(root, "refs/remotes/origin/HEAD", registry.Path)
+	if err != nil || !ok {
+		return reg
+	}
+	if remote, err := registry.Parse(data); err == nil {
+		cp := *reg
+		cp.NonGoals = remote.NonGoals
+		return &cp
+	}
+	return reg
 }
 
 func needsProvides(text string) bool {

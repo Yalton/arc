@@ -1024,6 +1024,12 @@ For each bead (`--new`: open beads without an arc triage note):
 3. Non-goal keywords matched against the **title only**, skipping beads of
    type `bug` and titles that say something is removed, retired, deleted,
    dropped, deprecated, extracted, split out, or moved/migrated elsewhere.
+   The `non_goals` list is read from `refs/remotes/origin/HEAD:.arch/registry.yaml`
+   (the last-fetched default branch of `origin`, with no network call or fetch)
+   so a stale working tree or feature branch cannot miss or bypass the agreed
+   list; without a remote, without that ref, without the file there, or when
+   the remote file does not parse, triage falls back to the local registry
+   (everything else keeps reading the local file).
    When `Closest existing thing` is missing or `none`, the title and
    description are searched as `arc find` does; a symbol whose name has at
    least two words (for a method, ignoring the receiver type), all present
