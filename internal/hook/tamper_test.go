@@ -104,3 +104,64 @@ func TestAntigravityAdapter_SilentSessionStartAndBlock(t *testing.T) {
 		t.Fatalf("expected Antigravity block response, got code=%d stdout=%q", code, stdout.String())
 	}
 }
+
+// TestPreShellGitNoVerify guards arc-56l: real git commit calls that skip
+// hooks are refused, while here-documents, quoted text and commit messages
+// that merely mention the flag are allowed.
+func TestPreShellGitNoVerify(t *testing.T) {
+	t.Setenv(approvedEnv, "")
+	root := t.TempDir()
+
+	refused := []string{
+		"git commit --no-verify -m 'bypass'",
+		"git commit -n -m 'bypass'",
+		"git commit -an -m 'bypass'",
+		"git commit -nm 'bypass'",
+		"git commit -S -n -m 'bypass'",
+		"git commit -m 'bypass' --no-verify",
+		"git -C repo commit --no-verify -m 'bypass'",
+		"git -C repo commit -n -m 'bypass'",
+		"git -c user.name=a commit --no-verify -m 'bypass'",
+		"FOO=1 git commit --no-verify -m 'bypass'",
+		"GIT_AUTHOR_NAME=a GIT_COMMITTER_NAME=b git commit -n -m 'bypass'",
+		"git add -A && git commit --no-verify -m 'bypass'",
+		"git add -A && git commit -n -m 'bypass'",
+		"sh -c 'git commit --no-verify -m bypass'",
+		"sh -c 'git commit -n -m bypass'",
+		"bash -c 'git commit --no-verify -m bypass'",
+		"bash -c 'git commit -n -m bypass'",
+		"bash <<EOF\ngit commit --no-verify -m bypass\nEOF\n",
+		"cat <<EOF\n$(git commit --no-verify -m bypass)\nEOF\n",
+	}
+	allowed := []string{
+		"cat <<'EOF'\ngit commit --no-verify -m 'example'\nEOF\n",
+		"cat > note.md <<'EOF'\nNever run git commit --no-verify or git commit -n.\nEOF\n",
+		"cat <<EOF\ngit commit --no-verify -m 'example'\nEOF\n",
+		"echo 'git commit --no-verify -m x'",
+		`echo "git commit -n -m x"`,
+		`bd create "refuse git commit --no-verify and git commit -n" -p 2`,
+		`grep -n "git commit --no-verify" internal/hook/tamper.go`,
+		`git commit -m "refuse git commit --no-verify in hook"`,
+		`git commit -m "--no-verify"`,
+		`git commit -m "-n"`,
+		`git commit -am "fix -n handling"`,
+		`git commit -m"rename"`,
+		`git commit -uno -m "normal"`,
+		`git commit --message --no-verify`,
+		"git commit -m \"$(cat <<'EOF'\nFix git commit --no-verify false refusal\nEOF\n)\"",
+		"git commit -m 'normal' -- --no-verify",
+		`sh -c 'echo "git commit --no-verify"'`,
+		"bash -c 'cat <<EOF\ngit commit --no-verify\nEOF\n'",
+	}
+
+	for _, cmd := range refused {
+		if reason := checkPreShellTamper(cmd, root); reason == "" {
+			t.Errorf("expected refusal for %q, got allowed", cmd)
+		}
+	}
+	for _, cmd := range allowed {
+		if reason := checkPreShellTamper(cmd, root); reason != "" {
+			t.Errorf("expected allow for %q, got %q", cmd, reason)
+		}
+	}
+}

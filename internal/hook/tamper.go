@@ -7,13 +7,13 @@ import (
 	"strings"
 )
 
-const approvedEnv = "ARC_APPROVED"
-
-var (
-	// Matches `git ... commit ... (--no-verify|-n)` anywhere in a shell command.
-	reGitNoVerify          = regexp.MustCompile(`\bgit\b[^;&|\n]*\bcommit\b[^;&|\n]*(?:--no-verify|\s-n(?:\s|$|['";&|]))`)
-	reRegistryRuleOverride = regexp.MustCompile(`(?m)^analyzers\s*:`)
+const (
+	approvedEnv          = "ARC_APPROVED"
+	reasonGitNoVerify    = "arc: 'git commit --no-verify' / '-n' is blocked so pre-commit architecture gates cannot be bypassed (set ARC_APPROVED=1 only with explicit human approval)"
+	reasonProtectedWrite = "arc: shell mutation of protected governance files (.arch/baseline.json, .arch/cache/policy.json, .git/hooks/*) is blocked without ARC_APPROVED=1"
 )
+
+var reRegistryRuleOverride = regexp.MustCompile(`(?m)^analyzers\s*:`)
 
 // isHumanApproved reports whether ARC_APPROVED=1 is set in the environment.
 func isHumanApproved() bool {
@@ -52,13 +52,7 @@ func checkPreShellTamper(cmd, cwd string) string {
 	if isHumanApproved() || strings.TrimSpace(cmd) == "" {
 		return ""
 	}
-	if reGitNoVerify.MatchString(cmd) {
-		return "arc: 'git commit --no-verify' / '-n' is blocked so pre-commit architecture gates cannot be bypassed (set ARC_APPROVED=1 only with explicit human approval)"
-	}
-	if shellWritesProtectedIn(cmd, cwd) {
-		return "arc: shell mutation of protected governance files (.arch/baseline.json, .arch/cache/policy.json, .git/hooks/*) is blocked without ARC_APPROVED=1"
-	}
-	return ""
+	return shellTamperReason(cmd, cwd)
 }
 
 // checkPreWriteTamper blocks direct writes to protected control files,
