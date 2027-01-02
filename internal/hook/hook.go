@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -277,98 +278,53 @@ func briefContext(root string, reg *registry.Registry, fresh, again []string, wh
 	return strings.Join(parts, ""), nil
 }
 
-var shellKeywords = map[string]bool{
-	"do": true, "then": true, "else": true, "elif": true, "if": true, "while": true, "until": true, "!": true,
-}
+// bdCreateCmd matches 'bd' as a word followed by 'create' or 'q' (with
+// optional flags between them).
+var bdCreateCmd = regexp.MustCompile(`(?:^|[^\w/.-])(?:[\w/.-]*/)?bd(?:\s+-\S+(?:\s+[^\s;&|]+)?)*\s+(?:create|q)(?:$|[^\w-])`)
 
-// bdCreateDirs returns the working directories in which cmd runs 'bd create'
-// (tracking 'cd' along the command line from cwd). Ordinary commands return nil.
-func bdCreateDirs(cmd, cwd string) []string {
-	var dirs []string
-	walkBdCreate(cmd, cwd, &dirs, 0)
-	return dirs
-}
-
-func walkBdCreate(cmd, dir string, dirs *[]string, depth int) {
-	if depth > 3 {
-		return
+// bdCreateDir reports whether cmd mentions 'bd create' or 'bd q' and returns
+// the directory to look up: from a leading 'cd' or bd's '-C', else cwd.
+func bdCreateDir(cmd, cwd string) (string, bool) {
+	if !bdCreateCmd.MatchString(cmd) {
+		return "", false
 	}
+	dir := filepath.ToSlash(cwd)
 	for _, sc := range parseShell(cmd) {
-		words := sc.words
-		for len(words) > 0 && (shellKeywords[words[0]] || isAssignment(words[0]) || wrappers[lastPathElem(words[0])]) {
-			if wrappers[lastPathElem(words[0])] {
-				words = wrappedCommand(words)
-			} else {
-				words = words[1:]
-			}
-		}
-		if len(words) == 0 {
+		if len(sc.words) == 0 {
 			continue
 		}
-		name, args := lastPathElem(words[0]), operands(words[1:])
-		switch {
-		case name == "cd" || name == "pushd":
-			if len(args) > 0 && args[0] != "-" && !strings.HasPrefix(args[0], "$") {
-				dir = resolveDir(dir, args[0])
-			}
-		case name == "bd":
-			if len(args) > 0 && args[0] == "create" {
-				*dirs = appendUnique(*dirs, dir)
-			}
-		case subShell[name]:
-			if s := inlineShellArg(words[1:]); s != "" {
-				walkBdCreate(s, dir, dirs, depth+1)
-			} else if len(args) > 0 {
-				if data := readSmallScript(resolveDir(dir, args[0])); data != "" {
-					walkBdCreate(data, dir, dirs, depth+1)
+		switch lastPathElem(sc.words[0]) {
+		case "cd":
+			if args := operands(sc.words[1:]); len(args) > 0 {
+				if next, ok := cdDir(dir, args[0]); ok {
+					dir = next
 				}
 			}
-		case strings.ContainsRune(words[0], '/'):
-			if data := readSmallScript(resolveDir(dir, words[0])); data != "" {
-				walkBdCreate(data, dir, dirs, depth+1)
+		case "bd":
+			for i, w := range sc.words[1:] {
+				val, ok := strings.CutPrefix(w, "-C=")
+				if !ok && w == "-C" && i+2 < len(sc.words) {
+					val, ok = sc.words[i+2], true
+				}
+				if ok {
+					if next, valid := cdDir(dir, val); valid {
+						dir = next
+					}
+					break
+				}
 			}
+			return filepath.FromSlash(dir), true
 		}
 	}
-}
-
-func inlineShellArg(flags []string) string {
-	for i := 0; i+1 < len(flags); i++ {
-		if f := flags[i]; strings.HasPrefix(f, "-") && !strings.HasPrefix(f, "--") && strings.ContainsRune(f[1:], 'c') {
-			return flags[i+1]
-		}
-	}
-	return ""
-}
-
-func resolveDir(base, target string) string {
-	if target == "~" || strings.HasPrefix(target, "~/") {
-		if home, err := os.UserHomeDir(); err == nil && home != "" {
-			target = filepath.Join(home, strings.TrimPrefix(strings.TrimPrefix(target, "~"), "/"))
-		}
-	}
-	if filepath.IsAbs(target) || base == "" {
-		return filepath.Clean(target)
-	}
-	return filepath.Clean(filepath.Join(base, target))
-}
-
-func readSmallScript(path string) string {
-	fi, err := os.Stat(path)
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 || fi.Size() > 64<<10 {
-		return ""
-	}
-	data, err := os.ReadFile(path)
-	if err != nil || strings.IndexByte(string(data), 0) >= 0 || !strings.Contains(string(data), "bd") {
-		return ""
-	}
-	return string(data)
+	return filepath.FromSlash(dir), true
 }
 
 const recentBeadWindow = 2 * time.Minute
 
 // postShell reports what a finished shell command did to the working
-// tree (see shellChanges) and triages beads created in the last two minutes
-// without an arc note yet when the command ran 'bd create' (SPEC.md, "arc hook").
+// tree (see shellChanges) and triages non-closed beads created in the last two
+// minutes without an arc note yet when the command mentions 'bd create' or
+// 'bd q' (SPEC.md, "arc hook").
 func postShell(ev Event, now time.Time) (Decision, error) {
 	var d Decision
 	var warnings, contexts []string
@@ -389,43 +345,36 @@ func postShell(ev Event, now time.Time) (Decision, error) {
 			return Decision{}, err
 		}
 	}
-	seen := map[string]bool{}
-	for _, dir := range bdCreateDirs(ev.Command, ev.Cwd) {
+	if dir, ok := bdCreateDir(ev.Command, ev.Cwd); ok {
 		root, reg := cwdRoot, cwdReg
 		if dir != ev.Cwd || root == "" {
-			var err error
-			if root, err = findRoot(dir); err != nil {
-				continue
-			}
-			if reg, err = registry.Load(root); err != nil {
-				if !errors.Is(err, registry.ErrNotFound) {
+			if r, err := findRoot(dir); err == nil {
+				if rg, err := registry.Load(r); err == nil {
+					root, reg = r, rg
+				} else if !errors.Is(err, registry.ErrNotFound) {
 					warnings = append(warnings, "arc hook: "+err.Error())
 				}
-				continue
 			}
 		}
-		if seen[root] {
-			continue
-		}
-		seen[root] = true
-		td, err := triageBeads(root, reg, now)
-		if err != nil {
-			warnings = append(warnings, "arc hook: "+err.Error())
-		}
-		if td.Warning != "" {
-			warnings = append(warnings, td.Warning)
-		}
-		if td.Context != "" {
-			contexts = append(contexts, td.Context)
+		if root != "" && reg != nil {
+			if td, err := triageBeads(root, reg, now); err != nil {
+				warnings = append(warnings, "arc hook: "+err.Error())
+			} else {
+				if td.Warning != "" {
+					warnings = append(warnings, td.Warning)
+				}
+				if td.Context != "" {
+					contexts = append(contexts, td.Context)
+				}
+			}
 		}
 	}
-	d.Warning = strings.Join(warnings, "\n")
-	d.Context = strings.Join(contexts, "\n\n")
+	d.Warning, d.Context = strings.Join(warnings, "\n"), strings.Join(contexts, "\n\n")
 	return d, nil
 }
 
-// triageBeads runs triage on beads created in root within recentBeadWindow
-// that do not yet carry an arc triage note, and returns the outcome as context.
+// triageBeads runs triage on non-closed beads created in root within
+// recentBeadWindow without an arc note yet, returning the outcome as context.
 func triageBeads(root string, reg *registry.Registry, now time.Time) (Decision, error) {
 	c, notice := beads.Open(root)
 	if c == nil {
@@ -435,7 +384,6 @@ func triageBeads(root string, reg *registry.Registry, now time.Time) (Decision, 
 	if err != nil {
 		return Decision{}, err
 	}
-	var d Decision
 	var lines, held, warnings []string
 	for _, r := range results {
 		if r.Error != "" {
@@ -447,17 +395,10 @@ func triageBeads(root string, reg *registry.Registry, now time.Time) (Decision, 
 			held = append(held, msg)
 		}
 	}
-	d.Warning = strings.Join(warnings, "\n")
-	var parts []string
-	if len(held) > 0 {
-		parts = append(parts, strings.Join(held, "\n"))
-	}
 	if len(lines) > 0 {
-		parts = append(parts, "arc triage of the new bead(s):\n"+strings.Join(lines, "\n")+
-			"\nThe concept brief is in the bead notes.")
+		held = append(held, "arc triage of the new bead(s):\n"+strings.Join(lines, "\n")+"\nThe concept brief is in the bead notes.")
 	}
-	d.Context = strings.Join(parts, "\n\n")
-	return d, nil
+	return Decision{Warning: strings.Join(warnings, "\n"), Context: strings.Join(held, "\n\n")}, nil
 }
 
 // findRoot returns the repository root arc applies to for target (a file

@@ -148,23 +148,19 @@ func Analyze(reg *registry.Registry, provides map[string][]symbols.Symbol, b Bea
 		}
 	}
 	if !strings.EqualFold(b.IssueType, "bug") && !removalTitle.MatchString(b.Title) {
+		prior := recordedNonGoals(b.Notes)
 		for _, n := range reg.NonGoals {
 			for _, k := range n.Keywords {
 				if mentions(b.Title, k) {
 					ngText := strings.Join(strings.Fields(n.Text), " ")
 					r.NonGoals = append(r.NonGoals, NonGoalHit{ID: n.ID, Keyword: k, Text: ngText})
 					r.Reasons = append(r.Reasons, fmt.Sprintf("matches non-goal %s (keyword %q): %s", n.ID, k, ngText))
+					if !prior[n.ID] {
+						r.Held, r.HoldLabel = true, HoldLabel()
+					}
 					break
 				}
 			}
-		}
-	}
-	prior := recordedNonGoals(b.Notes)
-	for _, h := range r.NonGoals {
-		if !prior[h.ID] {
-			r.Held = true
-			r.HoldLabel = HoldLabel()
-			break
 		}
 	}
 	r.Note = note(reg, r, now)
@@ -215,12 +211,7 @@ func note(reg *registry.Registry, r Result, now time.Time) string {
 	return w.String()
 }
 
-// hasArcNote reports whether notes already carries an arc triage note.
-func hasArcNote(notes string) bool { return arcNote.MatchString(notes) }
-
-// recordedNonGoals returns the non-goal ids already recorded in arc triage
-// notes on a bead, so a task let through once is not held again for the same
-// non-goal.
+// recordedNonGoals returns non-goal ids already recorded in arc triage notes.
 func recordedNonGoals(notes string) map[string]bool {
 	seen := map[string]bool{}
 	for _, block := range arcNote.FindAllString(notes, -1) {
@@ -445,20 +436,25 @@ func phrase(term string) string {
 	return strings.ReplaceAll(strings.Join(words, `\s+`), `/`, `\s*/\s*`)
 }
 
-// Run triages the beads named by ids or, when ids is empty, the open beads
-// without an arc triage note (created at or after since, unless since is
-// zero). A bead that cannot be read or written gets Result.Error and the
-// rest still run; err reports only a failed listing.
+// Run triages the beads named by ids or, when ids is empty, untriaged beads
+// without an arc triage note (open beads when since is zero; all non-closed
+// beads created at or after since otherwise). A bead that cannot be read or
+// written gets Result.Error and the rest still run; err reports only a failed
+// listing.
 func Run(c *Client, reg *registry.Registry, ids []string, since, now time.Time, dryRun bool) ([]Result, error) {
 	var bs []Bead
 	var results []Result
 	if len(ids) == 0 {
-		all, err := c.List("open", since)
+		status := "open"
+		if !since.IsZero() {
+			status = ""
+		}
+		all, err := c.List(status, since)
 		if err != nil {
 			return nil, err
 		}
 		for _, b := range all {
-			if hasArcNote(b.Notes) {
+			if b.Status == "closed" || arcNote.MatchString(b.Notes) {
 				continue
 			}
 			if t, ok := b.Created(); since.IsZero() || (ok && !t.Before(since)) {

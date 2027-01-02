@@ -142,41 +142,40 @@ func TestDecideBrokenRegistryWarnsAndAllows(t *testing.T) {
 	}
 }
 
-func TestBdCreateDirs(t *testing.T) {
-	script := filepath.Join(t.TempDir(), "file-beads.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nbd create \"from script\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+func TestBdCreateDir(t *testing.T) {
 	for cmd, want := range map[string]bool{
-		`bd create "x" -p 1`:                        true,
-		`cd /other && bd create --title=x`:          true,
-		"make\nbd create x":                         true,
-		`true;bd create x`:                          true,
-		`echo x | bd create --stdin`:                true,
-		`BD_ACTOR=me bd create x`:                   true,
-		`(bd create x)`:                             true,
-		`bd create "x" --json | jq -r .id`:          true,
-		`bd create "x" | tail -n 1`:                 true,
-		`ID=$(bd create "x" --silent)`:              true,
-		`for t in a b; do bd create "$t"; done`:     true,
-		`bash -c 'bd create "x"'`:                   true,
-		`sh ` + script:                              true,
-		script:                                      true,
-		`echo bd created`:                           false,
-		`abd create`:                                false,
-		`echo bd create`:                            false,
-		`git commit -m "bd create x"`:               false,
-		`git commit -m 'fix; bd create x'`:          false,
-		`git commit -m "a && bd create \"x\""`:      false,
-		`bd list && git commit -m "then bd create"`: false,
-		`bd show x`:                                 false,
+		`bd create "x" -p 1`:                    true,
+		`bd q "x"`:                              true,
+		`bd -C /other create "x"`:               true,
+		`bd --db /tmp/x --quiet create "x"`:     true,
+		`cd /other && bd create --title=x`:      true,
+		"make\nbd create x":                     true,
+		`true;bd create x`:                      true,
+		`echo x | bd create --stdin`:            true,
+		`BD_ACTOR=me bd create x`:               true,
+		`(bd create x)`:                         true,
+		`bd create "x" --json | jq -r .id`:      true,
+		`bd create "x" | tail -n 1`:             true,
+		`ID=$(bd create "x" --silent)`:          true,
+		`for t in a b; do bd create "$t"; done`: true,
+		`echo bd created`:                       false,
+		`abd create`:                            false,
+		`bd list`:                               false,
+		`bd show x`:                             false,
+		`git status`:                            false,
 	} {
-		if got := len(bdCreateDirs(cmd, "/repo")) > 0; got != want {
+		if _, got := bdCreateDir(cmd, "/repo"); got != want {
 			t.Errorf("%q: got %v want %v", cmd, got, want)
 		}
 	}
-	if dirs := bdCreateDirs("cd /other && bd create x", "/repo"); len(dirs) != 1 || dirs[0] != "/other" {
-		t.Fatalf("cd target: got %v", dirs)
+	if dir, ok := bdCreateDir("cd /other && bd create x", "/repo"); !ok || dir != "/other" {
+		t.Fatalf("cd target: got %q %v", dir, ok)
+	}
+	if dir, ok := bdCreateDir("bd -C /other create x", "/repo"); !ok || dir != "/other" {
+		t.Fatalf("-C target: got %q %v", dir, ok)
+	}
+	if dir, ok := bdCreateDir("bd -C=sub create x", "/repo"); !ok || dir != "/repo/sub" {
+		t.Fatalf("-C= relative target: got %q %v", dir, ok)
 	}
 }
 
@@ -217,20 +216,22 @@ func TestPostShellTriagesRecentUntriagedBeads(t *testing.T) {
 	old := now.Add(-5 * time.Minute).Format(time.RFC3339)
 	write(t, state, "list.json", `[
 		{"id": "a-new", "title": "New", "description": "Concepts touched: goal", "status": "open", "created_at": "`+recent+`"},
+		{"id": "a-claimed", "title": "Claimed", "description": "Concepts touched: goal", "status": "in_progress", "created_at": "`+recent+`"},
+		{"id": "a-closed", "title": "Closed", "description": "Concepts touched: goal", "status": "closed", "created_at": "`+recent+`"},
 		{"id": "a-done", "title": "Done", "description": "Concepts touched: goal", "notes": "--- arc triage ---\n--- end arc triage ---", "status": "open", "created_at": "`+recent+`"},
 		{"id": "a-old", "title": "Old", "description": "Concepts touched: goal", "status": "open", "created_at": "`+old+`"}
 	]`)
-	// Works even when output has no bead id (e.g. captured in a variable or piped to tail).
-	d := Decide(post(root, `ID=$(bd create "New" --silent)`, ""), now)
+	// Works even when output has no bead id, and catches claimed (in_progress) beads.
+	d := Decide(post(root, `ID=$(bd create "New" --silent) && bd update "$ID" --claim`, ""), now)
 	if d.Deny || !strings.Contains(d.Context, "a-new: missing template field") ||
-		strings.Contains(d.Context, "a-done") || strings.Contains(d.Context, "a-old") {
+		!strings.Contains(d.Context, "a-claimed: missing template field") ||
+		strings.Contains(d.Context, "a-closed") || strings.Contains(d.Context, "a-done") || strings.Contains(d.Context, "a-old") {
 		t.Fatalf("got %+v", d)
 	}
-	// 'bd create' inside a commit message is not a bd create.
-	before := readFake(t, state, "calls")
-	if d := Decide(post(root, `git commit -m "bd create x"`, "✓ Created issue: a-new — x"), now); d != (Decision{}) ||
-		readFake(t, state, "calls") != before {
-		t.Fatalf("got %+v", d)
+	// A commit message containing "bd create" does no harm when no untriaged recent beads exist.
+	write(t, state, "list.json", `[{"id": "a-done", "title": "Done", "notes": "--- arc triage ---\n--- end arc triage ---", "status": "open", "created_at": "`+recent+`"}]`)
+	if d := Decide(post(root, `git commit -m "bd create x"`, ""), now); d != (Decision{}) {
+		t.Fatalf("commit message must do no harm: %+v", d)
 	}
 }
 

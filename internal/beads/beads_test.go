@@ -103,7 +103,7 @@ func TestListCreatedAfter(t *testing.T) {
 	if len(bs) != 2 || bs[0].ID != "a-1" || bs[1].IssueType != "bug" {
 		t.Fatalf("got %+v", bs)
 	}
-	if calls := readState(t, state, "calls"); !strings.Contains(calls, "list --status=open --limit=0 --json --created-after=2026-10-24T11:58:00Z") {
+	if calls := readState(t, state, "calls"); !strings.Contains(calls, "list --limit=0 --json --status=open --created-after=2026-10-24T11:58:00Z") {
 		t.Fatalf("calls %q", calls)
 	}
 }

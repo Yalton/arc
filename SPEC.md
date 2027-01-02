@@ -991,17 +991,18 @@ Reads the harness's hook payload on stdin, answers in the harness's format.
   that succeed and the opencode shim forwards only completed calls; files
   a failed command wrote are reported after the next command. Without a session id nothing persists, so every shell command
   is judged as a first one.
-- **After a shell command that ran `bd create`:** ask `bd` for open beads
-  created in the last two minutes that carry no arc triage note yet, run
-  `triage` on them, and return the result as added context. `bd create` must
-  be a command (parsed from the shell line, including pipes, command
-  substitutions, loops, `sh -c`/scripts, and `cd` into another repository),
-  not text inside quotes or arguments; ordinary commands never call `bd`.
-  When a bead is held for matching a non-goal, the context names the matched
-  non-goal sentence, states that the task now waits, instructs the agent to
-  hand it to whoever runs the project (who may remove the hold label, change
-  the title, or close it, asking the owner only when unsure), and tells the
-  agent not to remove the hold label itself.
+- **After a shell command that mentions `bd create` or `bd q`:** ask `bd` for
+  every non-closed bead created in the last two minutes that carries no arc
+  triage note yet, run `triage` on them, and return the result as added
+  context. Detection matches `bd` as a word followed by `create` or `q` (with
+  optional flags between them) and takes the target directory from a leading
+  `cd` or `bd`'s `-C`, falling back to the working directory; ordinary
+  commands never call `bd`, and a bead created inside an external script file
+  is not seen by the hook. When a bead is held for matching a non-goal, the
+  context names the matched non-goal sentence, states that the task now waits,
+  instructs the agent to hand it to whoever runs the project (who may remove
+  the hold label, change the title, or close it, asking the owner only when
+  unsure), and tells the agent not to remove the hold label itself.
 - Any internal error allows the action and prints a warning; a broken arc
   install must never block an agent.
 

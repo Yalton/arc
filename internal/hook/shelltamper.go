@@ -185,16 +185,27 @@ func knownCommand(name string) bool {
 		name == "dd" || name == "git" || name == "find" || name == "cd" || name == "pushd"
 }
 
+// cdDir resolves a literal cd target against base; ok is false for dynamic or
+// special targets (variables, ~, -).
+func cdDir(base, target string) (string, bool) {
+	if target == "" || strings.ContainsAny(target, "$`~") || target == "-" {
+		return "", false
+	}
+	if path.IsAbs(target) {
+		return path.Clean(target), true
+	}
+	return path.Clean(path.Join(base, target)), true
+}
+
 // cd follows a directory change when its target is literal.
 func (c *shellChecker) cd(args []string) {
-	if len(args) == 0 || strings.ContainsAny(args[0], "$`~") || args[0] == "-" {
-		c.dirUnknown = true
-		return
+	if len(args) > 0 {
+		if next, ok := cdDir(c.dir, args[0]); ok {
+			c.dir = next
+			return
+		}
 	}
-	c.dir = path.Clean(path.Join(c.dir, args[0]))
-	if path.IsAbs(args[0]) {
-		c.dir = path.Clean(args[0])
-	}
+	c.dirUnknown = true
 }
 
 // knownWriter judges the commands whose write targets or hook-skipping flags

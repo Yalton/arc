@@ -78,7 +78,7 @@ func TestCodexBdCreateTriaged(t *testing.T) {
 	if h == nil || h.HookEventName != "PostToolUse" || !strings.Contains(h.AdditionalContext, "arc-1: missing template field") {
 		t.Fatalf("got %+v stderr %q", h, stderr)
 	}
-	if calls := readFake(t, state, "calls"); !strings.Contains(calls, "list --status=open") {
+	if calls := readFake(t, state, "calls"); !strings.Contains(calls, "list --limit=0 --json --created-after=") {
 		t.Fatalf("bd calls:\n%s", calls)
 	}
 }

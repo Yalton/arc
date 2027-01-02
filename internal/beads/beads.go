@@ -134,10 +134,13 @@ func allValidIDs(ids []string) bool {
 	return true
 }
 
-// List returns beads with the given status ('bd list --status=<s> --json'),
-// optionally restricted to those created after createdAfter.
+// List returns beads ('bd list --limit=0 --json'), optionally filtered by
+// status (empty returns all non-closed beads) and createdAfter.
 func (c *Client) List(status string, createdAfter time.Time) ([]Bead, error) {
-	args := []string{"list", "--status=" + status, "--limit=0", "--json"}
+	args := []string{"list", "--limit=0", "--json"}
+	if status != "" {
+		args = append(args, "--status="+status)
+	}
 	if !createdAfter.IsZero() {
 		args = append(args, "--created-after="+createdAfter.UTC().Format(time.RFC3339))
 	}
