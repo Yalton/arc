@@ -32,6 +32,7 @@ ignore:
   - ".serena/**"
   - ".forgejo/**"
   - ".github/**"
+  - ".vapula/**"
   - ".gitignore"
   - ".fleet.json"
   - ".deploy.json"
