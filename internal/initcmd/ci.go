@@ -116,6 +116,7 @@ on:
 jobs:
   gate:
     runs-on: %[4]s
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
