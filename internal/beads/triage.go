@@ -8,15 +8,22 @@ import (
 
 	"github.com/Yalton/arc/internal/brief"
 	"github.com/Yalton/arc/internal/registry"
+	"github.com/Yalton/arc/internal/server"
 	"github.com/Yalton/arc/internal/symbols"
 )
 
-// Labels triage adds (SPEC.md, "Beads integration details").
-const (
-	LabelOK     = "arch:ok"
-	LabelReview = "arch:review"
-	LabelPrefix = "arch:"
-)
+// DefaultHoldLabel is added when a bead's title matches a registry non-goal
+// and ARC_HOLD_LABEL is unset (SPEC.md, "arc triage").
+const DefaultHoldLabel = "arch:held"
+
+// HoldLabel returns the label triage adds on a non-goal match, from
+// ARC_HOLD_LABEL (environment or ~/.config/arc/tokens.env) or DefaultHoldLabel.
+func HoldLabel() string {
+	if v := server.EnvOrFileSetting("ARC_HOLD_LABEL"); v != "" {
+		return v
+	}
+	return DefaultHoldLabel
+}
 
 // TemplateFields must appear in a bead, as a heading or a "Field:" line.
 var TemplateFields = []string{"Replaces / removes", "Concepts touched", "Closest existing thing"}
@@ -29,19 +36,27 @@ const (
 	noteEnd   = "--- end arc triage ---"
 )
 
-var arcNote = regexp.MustCompile(`(?s)` + regexp.QuoteMeta(noteBegin) + `.*?` + regexp.QuoteMeta(noteEnd))
+var (
+	arcNote         = regexp.MustCompile(`(?s)` + regexp.QuoteMeta(noteBegin) + `.*?` + regexp.QuoteMeta(noteEnd))
+	recordedNonGoal = regexp.MustCompile(`(?m)^- matches non-goal ([A-Za-z0-9._-]+) `)
+	// removalTitle matches titles that remove, retire, delete, drop, deprecate,
+	// extract, split out, or move/migrate something elsewhere.
+	removalTitle = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}_-])(?:remov(?:e[sd]?|ing|al)|retir(?:e[sd]?|ing|ement)|delet(?:e[sd]?|ing|ion)|deprecat(?:e[sd]?|ing|ion)|decommission(?:s|ed|ing)?|sunset(?:s|ted|ting)?|extract(?:s|ed|ing|ion)?|drop(?:s|ped|ping)?|split(?:s|ting)?\s+out|(?:mov(?:e[sd]?|ing)|migrat(?:e[sd]?|ing|ion))\b.*\b(?:out|elsewhere|away|to|into))(?:$|[^\p{L}\p{N}_-])`)
+)
 
-// NonGoalHit is a registry non-goal whose keyword appears in a bead.
+// NonGoalHit is a registry non-goal whose keyword appears in a bead's title.
 type NonGoalHit struct {
 	ID      string `json:"id"`
 	Keyword string `json:"keyword"`
+	Text    string `json:"text,omitempty"`
 }
 
 // Result is the triage of one bead.
 type Result struct {
 	ID              string       `json:"id"`
 	Title           string       `json:"title,omitempty"`
-	Label           string       `json:"label,omitempty"`
+	Held            bool         `json:"held,omitempty"`
+	HoldLabel       string       `json:"hold_label,omitempty"`
 	MissingFields   []string     `json:"missing_fields,omitempty"`
 	Concepts        []string     `json:"concepts,omitempty"`
 	UnknownConcepts []string     `json:"unknown_concepts,omitempty"`
@@ -50,7 +65,6 @@ type Result struct {
 	Note            string       `json:"note,omitempty"` // the note triage appends
 	NoteAdded       bool         `json:"note_added"`
 	LabelAdded      bool         `json:"label_added"`
-	LabelRemoved    string       `json:"label_removed,omitempty"` // the opposite arch:ok/arch:review label triage removed
 	Error           string       `json:"error,omitempty"`
 }
 
@@ -59,10 +73,30 @@ func (r Result) Summary() string {
 	switch {
 	case r.Error != "":
 		return r.ID + ": error: " + r.Error
-	case r.Label == LabelOK:
-		return fmt.Sprintf("%s: %s (concepts: %s)", r.ID, r.Label, strings.Join(r.Concepts, ", "))
+	case len(r.Reasons) == 0:
+		return fmt.Sprintf("%s: ok (concepts: %s)", r.ID, strings.Join(r.Concepts, ", "))
+	case r.Held:
+		return fmt.Sprintf("%s: held (%s): %s", r.ID, r.HoldLabel, strings.Join(r.Reasons, "; "))
 	}
-	return r.ID + ": " + r.Label + ": " + strings.Join(r.Reasons, "; ")
+	return r.ID + ": " + strings.Join(r.Reasons, "; ")
+}
+
+// HeldMessage returns the agent-facing instruction when a bead is held for
+// matching a non-goal, or "" when r is not held.
+func (r Result) HeldMessage() string {
+	if !r.Held || len(r.NonGoals) == 0 {
+		return ""
+	}
+	var sentences []string
+	for _, h := range r.NonGoals {
+		sentences = append(sentences, fmt.Sprintf("%s: %s", h.ID, h.Text))
+	}
+	return fmt.Sprintf(
+		"Task %s is held (label %s) because its title matched a project non-goal (%s). "+
+			"It now waits. Hand it to whoever runs this project, who can let it through by removing %s, change the title, or close it, asking the owner only when unsure. "+
+			"Do not remove %s yourself.",
+		r.ID, r.HoldLabel, strings.Join(sentences, "; "), r.HoldLabel, r.HoldLabel,
+	)
 }
 
 // Text is the bead text triage analyses: title, description, design,
@@ -113,18 +147,25 @@ func Analyze(reg *registry.Registry, provides map[string][]symbols.Symbol, b Bea
 			r.Reasons = append(r.Reasons, "module "+m.ID+" covers this")
 		}
 	}
-	for _, n := range reg.NonGoals {
-		for _, k := range n.Keywords {
-			if mentions(text, k) {
-				r.NonGoals = append(r.NonGoals, NonGoalHit{ID: n.ID, Keyword: k})
-				r.Reasons = append(r.Reasons, fmt.Sprintf("matches non-goal %s (keyword %q): %s", n.ID, k, strings.Join(strings.Fields(n.Text), " ")))
-				break
+	if !strings.EqualFold(b.IssueType, "bug") && !removalTitle.MatchString(b.Title) {
+		for _, n := range reg.NonGoals {
+			for _, k := range n.Keywords {
+				if mentions(b.Title, k) {
+					ngText := strings.Join(strings.Fields(n.Text), " ")
+					r.NonGoals = append(r.NonGoals, NonGoalHit{ID: n.ID, Keyword: k, Text: ngText})
+					r.Reasons = append(r.Reasons, fmt.Sprintf("matches non-goal %s (keyword %q): %s", n.ID, k, ngText))
+					break
+				}
 			}
 		}
 	}
-	r.Label = LabelOK
-	if len(r.Reasons) > 0 {
-		r.Label = LabelReview
+	prior := recordedNonGoals(b.Notes)
+	for _, h := range r.NonGoals {
+		if !prior[h.ID] {
+			r.Held = true
+			r.HoldLabel = HoldLabel()
+			break
+		}
 	}
 	r.Note = note(reg, r, now)
 	return r
@@ -161,7 +202,7 @@ func beadConcepts(reg *registry.Registry, text string) (ids, unknown []string) {
 
 func note(reg *registry.Registry, r Result, now time.Time) string {
 	var w strings.Builder
-	w.WriteString(noteBegin + "\n" + r.Label + "\n")
+	w.WriteString(noteBegin + "\n")
 	for _, reason := range r.Reasons {
 		w.WriteString("- " + reason + "\n")
 	}
@@ -172,6 +213,22 @@ func note(reg *registry.Registry, r Result, now time.Time) string {
 	}
 	w.WriteString(noteEnd)
 	return w.String()
+}
+
+// hasArcNote reports whether notes already carries an arc triage note.
+func hasArcNote(notes string) bool { return arcNote.MatchString(notes) }
+
+// recordedNonGoals returns the non-goal ids already recorded in arc triage
+// notes on a bead, so a task let through once is not held again for the same
+// non-goal.
+func recordedNonGoals(notes string) map[string]bool {
+	seen := map[string]bool{}
+	for _, block := range arcNote.FindAllString(notes, -1) {
+		for _, m := range recordedNonGoal.FindAllStringSubmatch(block, -1) {
+			seen[m[1]] = true
+		}
+	}
+	return seen
 }
 
 // noteBrief starts the brief part of a triage note, which depends on the
@@ -195,42 +252,29 @@ func sameDecision(notes, note string) bool {
 }
 
 // Triage analyses b and, unless dryRun, appends the note (skipped when the
-// most recent triage note has the same label and reasons, since the brief
-// in it changes with the date), adds the label (skipped when present) and
-// removes the opposite one of arch:ok and arch:review when present. It
-// never touches other labels.
+// most recent triage note has the same reasons, since the brief in it changes
+// with the date) and adds the hold label when a newly matched non-goal holds
+// the bead. It never removes or touches other labels.
 func Triage(c *Client, reg *registry.Registry, provides map[string][]symbols.Symbol, b Bead, now time.Time, dryRun bool) (Result, error) {
 	r := Analyze(reg, provides, b, now)
 	if dryRun {
 		return r, nil
 	}
-	var appendNote, addLabel, removeLabel string
+	var appendNote, addLabel string
 	if !sameDecision(b.Notes, r.Note) {
 		appendNote = r.Note
 	}
-	if !b.HasLabel(r.Label) {
-		addLabel = r.Label
+	if r.Held && !b.HasLabel(r.HoldLabel) {
+		addLabel = r.HoldLabel
 	}
-	if opp := opposite(r.Label); b.HasLabel(opp) {
-		removeLabel = opp
-	}
-	if appendNote != "" || addLabel != "" || removeLabel != "" {
-		if err := c.UpdateTriage(b.ID, appendNote, addLabel, removeLabel); err != nil {
+	if appendNote != "" || addLabel != "" {
+		if err := c.UpdateTriage(b.ID, appendNote, addLabel); err != nil {
 			return r, err
 		}
 		r.NoteAdded = appendNote != ""
 		r.LabelAdded = addLabel != ""
-		r.LabelRemoved = removeLabel
 	}
 	return r, nil
-}
-
-// opposite returns the triage label that label replaces.
-func opposite(label string) string {
-	if label == LabelOK {
-		return LabelReview
-	}
-	return LabelOK
 }
 
 // ResolveConcepts returns, in registry order, the concepts text refers to
@@ -402,18 +446,21 @@ func phrase(term string) string {
 }
 
 // Run triages the beads named by ids or, when ids is empty, the open beads
-// without an arch:* label (created at or after since, unless since is
+// without an arc triage note (created at or after since, unless since is
 // zero). A bead that cannot be read or written gets Result.Error and the
 // rest still run; err reports only a failed listing.
 func Run(c *Client, reg *registry.Registry, ids []string, since, now time.Time, dryRun bool) ([]Result, error) {
 	var bs []Bead
 	var results []Result
 	if len(ids) == 0 {
-		all, err := c.List("open", LabelPrefix)
+		all, err := c.List("open", since)
 		if err != nil {
 			return nil, err
 		}
 		for _, b := range all {
+			if hasArcNote(b.Notes) {
+				continue
+			}
 			if t, ok := b.Created(); since.IsZero() || (ok && !t.Before(since)) {
 				bs = append(bs, b)
 			}

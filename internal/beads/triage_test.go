@@ -18,6 +18,9 @@ non_goals:
   - id: no-web-ui
     text: No browser UI.
     keywords: [web ui, dashboard]
+  - id: no-alerts
+    text: Sends no phone alerts.
+    keywords: [alert]
 concepts:
   - id: goal
     name: Goal
@@ -52,10 +55,10 @@ Closest existing thing: internal/goal/export.go
 
 func TestAnalyzeOK(t *testing.T) {
 	r := Analyze(testRegistry(t), nil, Bead{ID: "t-1", Title: "Goal export", Description: goodDesc}, now)
-	if r.Label != LabelOK || len(r.Reasons) != 0 || !reflect.DeepEqual(r.Concepts, []string{"goal"}) {
+	if r.Held || len(r.Reasons) != 0 || !reflect.DeepEqual(r.Concepts, []string{"goal"}) {
 		t.Fatalf("got %+v", r)
 	}
-	if !strings.HasPrefix(r.Note, noteBegin+"\narch:ok\narc brief:\nSystem: demo") ||
+	if !strings.HasPrefix(r.Note, noteBegin+"\narc brief:\nSystem: demo") ||
 		!strings.Contains(r.Note, "Goals are work nodes.") || !strings.HasSuffix(r.Note, noteEnd) {
 		t.Fatalf("note %q", r.Note)
 	}
@@ -63,7 +66,7 @@ func TestAnalyzeOK(t *testing.T) {
 
 func TestAnalyzeMissingFields(t *testing.T) {
 	r := Analyze(testRegistry(t), nil, Bead{ID: "t-1", Description: "Improve the objective handling.\nConcepts touched: goal"}, now)
-	if r.Label != LabelReview || !reflect.DeepEqual(r.MissingFields, []string{"Replaces / removes", "Closest existing thing"}) {
+	if r.Held || !reflect.DeepEqual(r.MissingFields, []string{"Replaces / removes", "Closest existing thing"}) {
 		t.Fatalf("got %+v", r)
 	}
 	if !strings.Contains(r.Note, "- missing template field: Closest existing thing") {
@@ -72,22 +75,58 @@ func TestAnalyzeMissingFields(t *testing.T) {
 }
 
 func TestAnalyzeNonGoal(t *testing.T) {
-	desc := goodDesc + "\nAlso add a Web  UI to browse goals.\n"
-	r := Analyze(testRegistry(t), nil, Bead{ID: "t-1", Description: desc}, now)
-	if r.Label != LabelReview || len(r.NonGoals) != 1 || r.NonGoals[0] != (NonGoalHit{"no-web-ui", "web ui"}) {
+	t.Setenv("ARC_NO_USER_CONFIG", "1")
+	t.Setenv("ARC_HOLD_LABEL", "")
+	reg := testRegistry(t)
+	// Title matches non-goal keyword -> held with default label.
+	r := Analyze(reg, nil, Bead{ID: "t-1", Title: "Add a Web  UI for goals", Description: goodDesc}, now)
+	if !r.Held || r.HoldLabel != DefaultHoldLabel || len(r.NonGoals) != 1 || r.NonGoals[0] != (NonGoalHit{"no-web-ui", "web ui", "No browser UI."}) {
 		t.Fatalf("got %+v", r)
 	}
+	if msg := r.HeldMessage(); !strings.Contains(msg, "No browser UI.") || !strings.Contains(msg, DefaultHoldLabel) || !strings.Contains(msg, "Do not remove") {
+		t.Fatalf("held msg %q", msg)
+	}
+	// Keyword only in description does NOT match.
+	r = Analyze(reg, nil, Bead{ID: "t-2", Title: "Goal export", Description: goodDesc + "\nAlso add a dashboard.\n"}, now)
+	if r.Held || len(r.NonGoals) != 0 {
+		t.Fatalf("description-only must not match: %+v", r)
+	}
 	// Whole words only: "dashboards" is not the keyword "dashboard".
-	r = Analyze(testRegistry(t), nil, Bead{ID: "t-1", Description: goodDesc + "dashboards"}, now)
-	if len(r.NonGoals) != 0 {
+	r = Analyze(reg, nil, Bead{ID: "t-3", Title: "Fix dashboards", Description: goodDesc}, now)
+	if r.Held || len(r.NonGoals) != 0 {
 		t.Fatalf("got %+v", r.NonGoals)
+	}
+	// Bug type is skipped.
+	r = Analyze(reg, nil, Bead{ID: "t-4", Title: "Dashboard crashes on startup", IssueType: "bug", Description: goodDesc}, now)
+	if r.Held || len(r.NonGoals) != 0 {
+		t.Fatalf("bug must be skipped: %+v", r)
+	}
+	// Removal / retirement / move titles are skipped.
+	for _, title := range []string{
+		"Remove dashboard page",
+		"Retire legacy web ui",
+		"Move dashboard out to separate repo",
+		"Migrate alert sender to another service",
+		"Extract dashboard into standalone tool",
+		"Delete unused dashboard code",
+	} {
+		r = Analyze(reg, nil, Bead{ID: "t-rm", Title: title, Description: goodDesc}, now)
+		if r.Held || len(r.NonGoals) != 0 {
+			t.Errorf("removal title %q must be skipped: %+v", title, r)
+		}
+	}
+	// Custom hold label via ARC_HOLD_LABEL.
+	t.Setenv("ARC_HOLD_LABEL", "custom:held")
+	r = Analyze(reg, nil, Bead{ID: "t-5", Title: "Add dashboard", Description: goodDesc}, now)
+	if !r.Held || r.HoldLabel != "custom:held" {
+		t.Fatalf("custom hold label: %+v", r)
 	}
 }
 
 func TestAnalyzeUnknownConcept(t *testing.T) {
 	desc := strings.Replace(goodDesc, "**Concepts touched:** goal", "Concepts touched:\n- goal (export)\n- exporter", 1)
 	r := Analyze(testRegistry(t), nil, Bead{ID: "t-1", Description: desc}, now)
-	if r.Label != LabelReview || !reflect.DeepEqual(r.UnknownConcepts, []string{"exporter"}) ||
+	if r.Held || !reflect.DeepEqual(r.UnknownConcepts, []string{"exporter"}) ||
 		!reflect.DeepEqual(r.Concepts, []string{"goal"}) {
 		t.Fatalf("got %+v", r)
 	}
@@ -99,7 +138,7 @@ func TestAnalyzeUnknownConcept(t *testing.T) {
 func TestAnalyzeNoConcept(t *testing.T) {
 	desc := "Replaces / removes: none\nConcepts touched: none\nClosest existing thing: nothing"
 	r := Analyze(testRegistry(t), nil, Bead{ID: "t-1", Description: desc}, now)
-	if r.Label != LabelReview || len(r.Concepts) != 0 || !strings.Contains(r.Summary(), "no registry concept resolved") {
+	if r.Held || len(r.Concepts) != 0 || !strings.Contains(r.Summary(), "no registry concept resolved") {
 		t.Fatalf("got %+v", r)
 	}
 	if strings.Contains(r.Note, "arc brief:") {
@@ -125,7 +164,7 @@ func TestTextDropsArcNotes(t *testing.T) {
 	r := Analyze(testRegistry(t), nil, Bead{ID: "t-1", Description: goodDesc}, now)
 	// A previous arc note lists non-goal text; it must not count as a hit.
 	b := Bead{ID: "t-1", Description: goodDesc, Notes: "human note\n" + strings.Replace(r.Note, "arc brief:", "dashboard web ui", 1)}
-	if r2 := Analyze(testRegistry(t), nil, b, now); r2.Label != LabelOK || !strings.Contains(Text(b), "human note") {
+	if r2 := Analyze(testRegistry(t), nil, b, now); r2.Held || len(r2.Reasons) != 0 || !strings.Contains(Text(b), "human note") {
 		t.Fatalf("got %+v", r2)
 	}
 }
@@ -135,15 +174,15 @@ func TestTriageWritesOnce(t *testing.T) {
 	reg := testRegistry(t)
 	b := Bead{ID: "t-1", Description: goodDesc}
 	r, err := Triage(c, reg, nil, b, now, false)
-	if err != nil || !r.NoteAdded || !r.LabelAdded {
+	if err != nil || !r.NoteAdded || r.LabelAdded {
 		t.Fatalf("got %+v %v", r, err)
 	}
 	if calls := readState(t, state, "calls"); strings.Count(calls, "update t-1 ") != 1 ||
-		!strings.HasPrefix(calls, "update t-1 --append-notes=") || !strings.Contains(calls, "--add-label=arch:ok") {
+		!strings.HasPrefix(calls, "update t-1 --append-notes=") || strings.Contains(calls, "--add-label=") {
 		t.Fatalf("calls %q", calls)
 	}
 	// Already triaged with the same outcome: nothing to write.
-	b.Notes, b.Labels = "earlier\n"+r.Note, []string{LabelOK}
+	b.Notes = "earlier\n" + r.Note
 	if r, err = Triage(c, reg, nil, b, now, false); err != nil || r.NoteAdded || r.LabelAdded {
 		t.Fatalf("got %+v %v", r, err)
 	}
@@ -155,7 +194,7 @@ func TestTriageWritesOnce(t *testing.T) {
 func TestTriageSkipsNoteWithSameDecision(t *testing.T) {
 	c, state := fakeBd(t)
 	reg := testRegistry(t)
-	b := Bead{ID: "t-1", Description: goodDesc, Labels: []string{LabelOK}}
+	b := Bead{ID: "t-1", Description: goodDesc}
 	r := Analyze(reg, nil, b, now)
 	// The brief in an earlier note differs (written on another day): the
 	// decision is the same, so no duplicate note.
@@ -167,7 +206,7 @@ func TestTriageSkipsNoteWithSameDecision(t *testing.T) {
 	if calls := readState(t, state, "calls"); calls != "" {
 		t.Fatalf("calls %q", calls)
 	}
-	// Only the most recent note counts: a later arch:review note means the
+	// Only the most recent note counts: a later note with reasons means the
 	// decision changed back, so a new note is written.
 	review := Analyze(reg, nil, Bead{ID: "t-1", Description: "no template"}, now).Note
 	b.Notes = old + "\n" + review
@@ -176,41 +215,45 @@ func TestTriageSkipsNoteWithSameDecision(t *testing.T) {
 	}
 }
 
-func TestTriageSwapsOppositeLabel(t *testing.T) {
+func TestTriageHoldLetThroughAndReHoldNewArea(t *testing.T) {
+	t.Setenv("ARC_NO_USER_CONFIG", "1")
+	t.Setenv("ARC_HOLD_LABEL", "custom:held")
 	c, state := fakeBd(t)
 	reg := testRegistry(t)
-	b := Bead{ID: "t-1", Description: "no template", Labels: []string{LabelOK, "keep"}}
+	// First run: title matches no-web-ui -> held, note written, label added.
+	b := Bead{ID: "t-1", Title: "Add a dashboard", Description: goodDesc}
 	r, err := Triage(c, reg, nil, b, now, false)
-	if err != nil || !r.LabelAdded || r.LabelRemoved != LabelOK {
-		t.Fatalf("got %+v %v", r, err)
+	if err != nil || !r.Held || !r.LabelAdded || !r.NoteAdded {
+		t.Fatalf("first: %+v %v", r, err)
 	}
-	calls := readState(t, state, "calls")
-	if !strings.Contains(calls, "--add-label=arch:review") || !strings.Contains(calls, "--remove-label=arch:ok") || strings.Contains(calls, "keep") {
+	if calls := readState(t, state, "calls"); !strings.Contains(calls, "--add-label=custom:held") || strings.Contains(calls, "--remove-label") {
 		t.Fatalf("calls %q", calls)
 	}
-	// Fixed and re-triaged: arch:ok replaces arch:review.
-	b = Bead{ID: "t-2", Description: goodDesc, Labels: []string{LabelReview, "keep"}}
-	if r, err = Triage(c, reg, nil, b, now, false); err != nil || !r.LabelAdded || r.LabelRemoved != LabelReview {
-		t.Fatalf("got %+v %v", r, err)
+	// Let through: label removed, arc note remains -> second run must NOT re-hold.
+	b.Notes = r.Note
+	b.Labels = nil
+	r2, err := Triage(c, reg, nil, b, now, false)
+	if err != nil || r2.Held || r2.LabelAdded || r2.NoteAdded {
+		t.Fatalf("after let-through: %+v %v", r2, err)
 	}
-	calls = readState(t, state, "calls")
-	if !strings.Contains(calls, "--add-label=arch:ok") || !strings.Contains(calls, "--remove-label=arch:review") || strings.Contains(calls, "keep") {
-		t.Fatalf("calls %q", calls)
+	if calls := readState(t, state, "calls"); strings.Count(calls, "update t-1 ") != 1 {
+		t.Fatalf("expected no second update, calls %q", calls)
 	}
-	// Only the opposite label is removed, and only when present.
-	b = Bead{ID: "t-3", Description: goodDesc, Labels: []string{"arch:consolidation"}}
-	if r, err = Triage(c, reg, nil, b, now, false); err != nil || r.LabelRemoved != "" {
-		t.Fatalf("got %+v %v", r, err)
+	// Title later edited to match another non-goal (no-alerts) -> held again!
+	b.Title = "Send an alert for goals"
+	r3, err := Triage(c, reg, nil, b, now, false)
+	if err != nil || !r3.Held || !r3.LabelAdded || !r3.NoteAdded {
+		t.Fatalf("new non-goal area: %+v %v", r3, err)
 	}
-	if calls = readState(t, state, "calls"); strings.Contains(calls[strings.Index(calls, "update t-3"):], "--remove-label=") {
-		t.Fatalf("calls %q", calls)
+	if calls := readState(t, state, "calls"); strings.Count(calls, "--add-label=custom:held") != 2 {
+		t.Fatalf("expected second hold label, calls %q", calls)
 	}
 }
 
 func TestTriageDryRun(t *testing.T) {
 	c, state := fakeBd(t)
 	r, err := Triage(c, testRegistry(t), nil, Bead{ID: "t-1", Description: goodDesc}, now, true)
-	if err != nil || r.Label != LabelOK || r.NoteAdded || r.LabelAdded || r.Note == "" {
+	if err != nil || r.Held || len(r.Reasons) != 0 || r.NoteAdded || r.LabelAdded || r.Note == "" {
 		t.Fatalf("got %+v %v", r, err)
 	}
 	if calls := readState(t, state, "calls"); calls != "" {
@@ -227,12 +270,12 @@ func TestAnalyzeExistingCodeMayCover(t *testing.T) {
 	desc := "Write goals to a file.\nReplaces / removes: none\nConcepts touched: goal\nClosest existing thing: none\n"
 	r := Analyze(testRegistry(t), provides, Bead{ID: "t-1", Title: "Export goals", Description: desc}, now)
 	want := "existing code may already cover this: internal/goal/export.go:7 ExportGoals; extend it or say why not under 'Closest existing thing'"
-	if r.Label != LabelReview || !reflect.DeepEqual(r.Reasons, []string{want}) {
+	if r.Held || !reflect.DeepEqual(r.Reasons, []string{want}) {
 		t.Fatalf("got %+v", r)
 	}
 	// Naming the closest existing thing answers the question.
 	r = Analyze(testRegistry(t), provides, Bead{ID: "t-1", Title: "Export goals", Description: goodDesc}, now)
-	if r.Label != LabelOK {
+	if len(r.Reasons) != 0 {
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -252,16 +295,16 @@ func TestAnalyzeModuleCovers(t *testing.T) {
 	}
 	b := Bead{ID: "t-1", Title: "Add a mouse cursor stack", Description: goodDesc}
 	r := Analyze(reg, nil, b, now)
-	if r.Label != LabelReview || !reflect.DeepEqual(r.Reasons, []string{"module kit covers this"}) {
+	if r.Held || !reflect.DeepEqual(r.Reasons, []string{"module kit covers this"}) {
 		t.Fatalf("got %+v", r)
 	}
 	b.Description = strings.Replace(goodDesc, "internal/goal/export.go", "kit", 1)
-	if r := Analyze(reg, nil, b, now); r.Label != LabelOK {
+	if r := Analyze(reg, nil, b, now); len(r.Reasons) != 0 {
 		t.Fatalf("closest names the module: %+v", r)
 	}
 	// Naming an entry wires the module; only covers match (SPEC "triage").
 	b = Bead{ID: "t-2", Title: "Call CursorKit.set_cursor from the menu", Description: goodDesc}
-	if r := Analyze(reg, nil, b, now); r.Label != LabelOK {
+	if r := Analyze(reg, nil, b, now); len(r.Reasons) != 0 {
 		t.Fatalf("entry is not covers: %+v", r)
 	}
 }
@@ -326,7 +369,7 @@ func TestRunBatchShowAndPartialError(t *testing.T) {
 			seen[r.ID]++
 			if r.ID == "t-missing" {
 				gotErr = r.Error
-			} else if r.Label != LabelOK || r.Error != "" {
+			} else if len(r.Reasons) != 0 || r.Error != "" {
 				t.Fatalf("partial=%v unexpected result %+v", partial, r)
 			}
 		}

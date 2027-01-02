@@ -37,6 +37,7 @@ type Bead struct {
 	AcceptanceCriteria string   `json:"acceptance_criteria"`
 	Notes              string   `json:"notes"`
 	Status             string   `json:"status"`
+	IssueType          string   `json:"issue_type"`
 	Labels             []string `json:"labels"`
 	CreatedAt          string   `json:"created_at"` // RFC 3339
 }
@@ -51,16 +52,6 @@ func (b Bead) Created() (time.Time, bool) {
 func (b Bead) HasLabel(label string) bool {
 	for _, l := range b.Labels {
 		if l == label {
-			return true
-		}
-	}
-	return false
-}
-
-// HasLabelPrefix reports whether any label starts with prefix.
-func (b Bead) HasLabelPrefix(prefix string) bool {
-	for _, l := range b.Labels {
-		if strings.HasPrefix(l, prefix) {
 			return true
 		}
 	}
@@ -144,10 +135,13 @@ func allValidIDs(ids []string) bool {
 }
 
 // List returns beads with the given status ('bd list --status=<s> --json'),
-// leaving out those carrying any label that starts with withoutLabelPrefix
-// (no filter when it is empty).
-func (c *Client) List(status, withoutLabelPrefix string) ([]Bead, error) {
-	out, err := c.run(nil, "list", "--status="+status, "--limit=0", "--json")
+// optionally restricted to those created after createdAfter.
+func (c *Client) List(status string, createdAfter time.Time) ([]Bead, error) {
+	args := []string{"list", "--status=" + status, "--limit=0", "--json"}
+	if !createdAfter.IsZero() {
+		args = append(args, "--created-after="+createdAfter.UTC().Format(time.RFC3339))
+	}
+	out, err := c.run(nil, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -155,16 +149,7 @@ func (c *Client) List(status, withoutLabelPrefix string) ([]Bead, error) {
 	if err := json.Unmarshal(out, &bs); err != nil {
 		return nil, fmt.Errorf("bd list: parsing output: %v", err)
 	}
-	if withoutLabelPrefix == "" {
-		return bs, nil
-	}
-	var kept []Bead
-	for _, b := range bs {
-		if !b.HasLabelPrefix(withoutLabelPrefix) {
-			kept = append(kept, b)
-		}
-	}
-	return kept, nil
+	return bs, nil
 }
 
 // ListLabelled returns every bead, open or closed, carrying a label that
@@ -181,8 +166,8 @@ func (c *Client) ListLabelled(pattern string) ([]Bead, error) {
 	return bs, nil
 }
 
-// UpdateTriage applies note and label changes in one 'bd update' call.
-func (c *Client) UpdateTriage(id, appendNote, addLabel, removeLabel string) error {
+// UpdateTriage applies note and label additions in one 'bd update' call.
+func (c *Client) UpdateTriage(id, appendNote, addLabel string) error {
 	if err := checkID(id); err != nil {
 		return err
 	}
@@ -192,9 +177,6 @@ func (c *Client) UpdateTriage(id, appendNote, addLabel, removeLabel string) erro
 	}
 	if addLabel != "" {
 		args = append(args, "--add-label="+addLabel)
-	}
-	if removeLabel != "" {
-		args = append(args, "--remove-label="+removeLabel)
 	}
 	if len(args) == 2 {
 		return nil

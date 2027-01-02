@@ -151,6 +151,7 @@ concepts:
     aliases: [bead, bd, triage, label, note, tile, allowed_paths, read_only_interfaces]
     env:
       - ARC_BEAD_ID # optional active bead id to scope tile-contract enforcement (internal/beads/tile.go)
+      - ARC_HOLD_LABEL # optional hold label added on a non-goal match, default arch:held (internal/beads/triage.go)
     reason: Beads is reached only through the bd CLI (SPEC principle 4); one wrapper keeps that rule and the triage logic in one place.
     rules:
       - Run bd as a subprocess with a timeout; never open the beads database.

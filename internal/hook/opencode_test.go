@@ -59,9 +59,9 @@ func TestOpencodeMalformedPayloadAllowed(t *testing.T) {
 func TestOpencodeBdCreateTriaged(t *testing.T) {
 	root := newRepo(t)
 	state := fakeBd(t)
-	fakeShowBead(t, state, "arc-1", "Concepts touched: goal")
+	fakeRecentBead(t, state, "arc-1", "Goal task", "Concepts touched: goal")
 	r, _, stderr := opencodeRun(t, root, "post-shell-bd-create.json")
-	if r.Action != "allow" || !strings.Contains(r.Context, "arc-1: arch:review") {
+	if r.Action != "allow" || !strings.Contains(r.Context, "arc-1: missing template field") {
 		t.Fatalf("got %+v stderr %q", r, stderr)
 	}
 }
