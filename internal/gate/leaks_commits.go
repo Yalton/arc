@@ -17,7 +17,7 @@ type leakCommits struct {
 	// is reported.
 	AllowEmails []string `yaml:"allow_emails"`
 	// Signed reports signed commits too: a signature names its key, and a
-	// published key can name an address.
+	// published key can name an address. Off in leaks.yaml.
 	Signed bool `yaml:"signed"`
 
 	allowEmails []*regexp.Regexp

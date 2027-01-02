@@ -40,6 +40,18 @@ func (r *testRepo) sign() {
 	r.git("update-ref", "HEAD", sha)
 }
 
+// refuseSigned judges the repository with the default settings and signed
+// commits refused, which is off by default.
+func (r *testRepo) refuseSigned() {
+	r.t.Helper()
+	const off, on = "  signed: false\n", "  signed: true\n"
+	if strings.Count(string(defaultLeaksConfig), off) != 1 {
+		r.t.Fatal("leaks.yaml must let signed commits pass by default")
+	}
+	r.write(".git/leaks.yaml", strings.Replace(string(defaultLeaksConfig), off, on, 1))
+	r.t.Setenv(LeaksConfigEnv, r.root+"/.git/leaks.yaml")
+}
+
 func TestLeaksCommits_People(t *testing.T) {
 	forge := "bot@noreply.git." + "example.com"
 	for _, c := range []struct {
@@ -55,8 +67,9 @@ func TestLeaksCommits_People(t *testing.T) {
 			r.commitAs(noreply, noreply, "b")
 		}, "leaks:author leaks:committer"},
 		{"address that only contains the word", func(r *testRepo) { r.commitAs("noreply.dev@"+"company.com", noreply, "a") }, "leaks:author"},
-		{"signed", func(r *testRepo) { r.commitAs(noreply, noreply, "a"); r.sign() }, "leaks:signature"},
-		{"the word gpgsig in the message", func(r *testRepo) { r.commitAs(noreply, noreply, "a\n\ngpgsig x") }, ""},
+		{"signed, by default", func(r *testRepo) { r.commitAs(noreply, noreply, "a"); r.sign() }, ""},
+		{"signed, where refused", func(r *testRepo) { r.refuseSigned(); r.commitAs(noreply, noreply, "a"); r.sign() }, "leaks:signature"},
+		{"the word gpgsig in the message", func(r *testRepo) { r.refuseSigned(); r.commitAs(noreply, noreply, "a\n\ngpgsig x") }, ""},
 		// The forge's merge of another pull request, made with a person's
 		// address, is on the target branch and not part of this change.
 		{"target with a forge merge, merged in", func(r *testRepo) {
@@ -77,6 +90,7 @@ func TestLeaksCommits_People(t *testing.T) {
 		}, "leaks:author leaks:committer"},
 		// GitHub checks out a signed trial merge that is never pushed.
 		{"forge's trial merge", func(r *testRepo) {
+			r.refuseSigned()
 			r.commitAs(noreply, noreply, "a")
 			r.git("checkout", "-q", "--detach", "target")
 			r.git("merge", "-q", "--no-ff", "--no-commit", "main")

@@ -40,12 +40,12 @@ names:
   private: rule
 
 # Who made the commits from the merge base to HEAD (with --base). An address no
-# allow_emails expression matches is reported; signed reports signed commits.
+# allow_emails expression matches is reported. signed: true reports signed commits too; by default they pass.
 commits:
   public: block
   private: allow
   allow_emails: ['(?i)@(?:users\.)?noreply\.[a-z0-9.-]+$', '(?i)^no-?reply@'] # GitHub, Forgejo and Gitea; bots
-  signed: true
+  signed: false
 
 classes:
   - id: lan
