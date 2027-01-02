@@ -72,13 +72,13 @@ func TestCodexShellEvents(t *testing.T) {
 func TestCodexBdCreateTriaged(t *testing.T) {
 	root := newRepo(t)
 	state := fakeBd(t)
-	fakeShowBead(t, state, "arc-1", "Concepts touched: goal")
+	fakeRecentBead(t, state, "arc-1", "Goal task", "Concepts touched: goal")
 	resp, _, stderr := codexRun(t, root, "post-bash-bd-create.json")
 	h := resp.HookSpecificOutput
-	if h == nil || h.HookEventName != "PostToolUse" || !strings.Contains(h.AdditionalContext, "arc-1: arch:review") {
+	if h == nil || h.HookEventName != "PostToolUse" || !strings.Contains(h.AdditionalContext, "arc-1: missing template field") {
 		t.Fatalf("got %+v stderr %q", h, stderr)
 	}
-	if calls := readFake(t, state, "calls"); !strings.Contains(calls, "show arc-1") {
+	if calls := readFake(t, state, "calls"); !strings.Contains(calls, "list --limit=0 --json --created-after=") {
 		t.Fatalf("bd calls:\n%s", calls)
 	}
 }

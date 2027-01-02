@@ -142,42 +142,40 @@ func TestDecideBrokenRegistryWarnsAndAllows(t *testing.T) {
 	}
 }
 
-func TestIsBdCreate(t *testing.T) {
+func TestBdCreateDir(t *testing.T) {
 	for cmd, want := range map[string]bool{
-		`bd create "x" -p 1`:                        true,
-		`cd a && bd create --title=x`:               true,
-		"make\nbd create x":                         true,
-		`true;bd create x`:                          true,
-		`echo x | bd create --stdin`:                true,
-		`BD_ACTOR=me bd create x`:                   true,
-		`(bd create x)`:                             true,
-		`echo bd created`:                           false,
-		`abd create`:                                false,
-		`echo bd create`:                            false,
-		`git commit -m "bd create x"`:               false,
-		`git commit -m 'fix; bd create x'`:          false,
-		`git commit -m "a && bd create \"x\""`:      false,
-		`bd list && git commit -m "then bd create"`: false,
-		`bd show x`:                                 false,
+		`bd create "x" -p 1`:                    true,
+		`bd q "x"`:                              true,
+		`bd -C /other create "x"`:               true,
+		`bd --db /tmp/x --quiet create "x"`:     true,
+		`cd /other && bd create --title=x`:      true,
+		"make\nbd create x":                     true,
+		`true;bd create x`:                      true,
+		`echo x | bd create --stdin`:            true,
+		`BD_ACTOR=me bd create x`:               true,
+		`(bd create x)`:                         true,
+		`bd create "x" --json | jq -r .id`:      true,
+		`bd create "x" | tail -n 1`:             true,
+		`ID=$(bd create "x" --silent)`:          true,
+		`for t in a b; do bd create "$t"; done`: true,
+		`echo bd created`:                       false,
+		`abd create`:                            false,
+		`bd list`:                               false,
+		`bd show x`:                             false,
+		`git status`:                            false,
 	} {
-		if got := isBdCreate(cmd); got != want {
-			t.Errorf("%q: got %v", cmd, got)
+		if _, got := bdCreateDir(cmd, "/repo"); got != want {
+			t.Errorf("%q: got %v want %v", cmd, got, want)
 		}
 	}
-}
-
-func TestCreatedIDs(t *testing.T) {
-	for out, want := range map[string]string{
-		"✓ Created issue: arc-1 — Add goal export\n": "arc-1",
-		"arc-2\n": "arc-2",
-		"{\n  \"id\": \"arc-3\",\n  \"title\": \"x\",\n  \"dependencies\": [{\"issue_id\": \"arc-9\"}]\n}\n": "arc-3",
-		`[{"id": "arc-4"}, {"id": "arc-5"}]`: "arc-4 arc-5",
-		"Error: title required\n":            "",
-		"":                                   "",
-	} {
-		if got := strings.Join(createdIDs(out), " "); got != want {
-			t.Errorf("%q: got %q want %q", out, got, want)
-		}
+	if dir, ok := bdCreateDir("cd /other && bd create x", "/repo"); !ok || dir != "/other" {
+		t.Fatalf("cd target: got %q %v", dir, ok)
+	}
+	if dir, ok := bdCreateDir("bd -C /other create x", "/repo"); !ok || dir != "/other" {
+		t.Fatalf("-C target: got %q %v", dir, ok)
+	}
+	if dir, ok := bdCreateDir("bd -C=sub create x", "/repo"); !ok || dir != "/repo/sub" {
+		t.Fatalf("-C= relative target: got %q %v", dir, ok)
 	}
 }
 
@@ -194,10 +192,11 @@ func fakeBd(t *testing.T) string {
 	return state
 }
 
-func fakeShowBead(t *testing.T, state, id, desc string) {
+func fakeRecentBead(t *testing.T, state, id, title, desc string) {
 	t.Helper()
-	data, _ := json.Marshal([]map[string]any{{"id": id, "description": desc, "status": "open"}})
-	write(t, state, "show-"+id+".json", string(data))
+	recent := now.Add(-30 * time.Second).Format(time.RFC3339)
+	data, _ := json.Marshal([]map[string]any{{"id": id, "title": title, "description": desc, "status": "open", "created_at": recent}})
+	write(t, state, "list.json", string(data))
 }
 
 func readFake(t *testing.T, state, name string) string {
@@ -210,28 +209,39 @@ func post(root, command, output string) Event {
 	return Event{Kind: PostShell, SessionID: "s1", Cwd: root, Command: command, Output: output}
 }
 
-func TestPostShellTriagesOnlyReportedBeads(t *testing.T) {
+func TestPostShellTriagesRecentUntriagedBeads(t *testing.T) {
 	root := newRepo(t)
 	state := fakeBd(t)
 	recent := now.Add(-30 * time.Second).Format(time.RFC3339)
-	// Another agent's fresh untriaged bead must never be triaged.
-	write(t, state, "list.json", `[{"id": "a-other", "status": "open", "created_at": "`+recent+`"}]`)
-	fakeShowBead(t, state, "a-new", "Concepts touched: goal")
-	d := Decide(post(root, "bd create --silent x", "a-new\n"), now)
-	if d.Deny || !strings.Contains(d.Context, "a-new: arch:review") || strings.Contains(d.Context, "a-other") {
+	old := now.Add(-5 * time.Minute).Format(time.RFC3339)
+	write(t, state, "list.json", `[
+		{"id": "a-new", "title": "New", "description": "Concepts touched: goal", "status": "open", "created_at": "`+recent+`"},
+		{"id": "a-claimed", "title": "Claimed", "description": "Concepts touched: goal", "status": "in_progress", "created_at": "`+recent+`"},
+		{"id": "a-closed", "title": "Closed", "description": "Concepts touched: goal", "status": "closed", "created_at": "`+recent+`"},
+		{"id": "a-done", "title": "Done", "description": "Concepts touched: goal", "notes": "--- arc triage ---\n--- end arc triage ---", "status": "open", "created_at": "`+recent+`"},
+		{"id": "a-old", "title": "Old", "description": "Concepts touched: goal", "status": "open", "created_at": "`+old+`"}
+	]`)
+	// Works even when output has no bead id, and catches claimed (in_progress) beads.
+	d := Decide(post(root, `ID=$(bd create "New" --silent) && bd update "$ID" --claim`, ""), now)
+	if d.Deny || !strings.Contains(d.Context, "a-new: missing template field") ||
+		!strings.Contains(d.Context, "a-claimed: missing template field") ||
+		strings.Contains(d.Context, "a-closed") || strings.Contains(d.Context, "a-done") || strings.Contains(d.Context, "a-old") {
 		t.Fatalf("got %+v", d)
 	}
-	// No id in the output: nothing is triaged and bd is not listed.
-	if d := Decide(post(root, "bd create x", "Error: title required\n"), now); d != (Decision{}) {
-		t.Fatalf("got %+v", d)
+	// A commit message containing "bd create" does no harm when no untriaged recent beads exist.
+	write(t, state, "list.json", `[{"id": "a-done", "title": "Done", "notes": "--- arc triage ---\n--- end arc triage ---", "status": "open", "created_at": "`+recent+`"}]`)
+	if d := Decide(post(root, `git commit -m "bd create x"`, ""), now); d != (Decision{}) {
+		t.Fatalf("commit message must do no harm: %+v", d)
 	}
-	if calls := readFake(t, state, "calls"); strings.Contains(calls, "list") {
-		t.Fatalf("bd list must not be called:\n%s", calls)
-	}
-	// 'bd create' inside a commit message is not a bd create.
-	before := readFake(t, state, "calls")
-	if d := Decide(post(root, `git commit -m "bd create x"`, "✓ Created issue: a-new — x"), now); d != (Decision{}) ||
-		readFake(t, state, "calls") != before {
+}
+
+func TestPostShellCdIntoOtherRepo(t *testing.T) {
+	repoA := newRepo(t)
+	repoB := newRepo(t)
+	state := fakeBd(t)
+	fakeRecentBead(t, state, "b-1", "New in B", "Concepts touched: goal")
+	d := Decide(post(repoA, "cd "+repoB+" && bd create 'New in B' | tail -n 1", ""), now)
+	if d.Deny || !strings.Contains(d.Context, "b-1: missing template field") {
 		t.Fatalf("got %+v", d)
 	}
 }
@@ -243,19 +253,21 @@ func TestPostShellNeverBlocks(t *testing.T) {
 	if d := Decide(post(root, "bd list", ""), now); d != (Decision{}) || readFake(t, state, "calls") != "" {
 		t.Fatalf("got %+v", d)
 	}
-	// Bead cannot be read: warning only.
-	d := Decide(post(root, "bd create x", "✓ Created issue: a-404 — x"), now)
+	// Update failure: warning only.
+	fakeRecentBead(t, state, "a-404", "X", "Concepts touched: goal")
+	write(t, state, "fail-update-a-404", "locked\n")
+	d := Decide(post(root, "bd create x", ""), now)
 	if d.Deny || d.Context != "" || !strings.Contains(d.Warning, "a-404") {
 		t.Fatalf("got %+v", d)
 	}
 	// No beads workspace: notice as a warning.
 	write(t, state, "nows", "")
-	if d := Decide(post(root, "bd create x", "✓ Created issue: a-1 — x"), now); d.Deny || d.Context != "" || !strings.Contains(d.Warning, "bead features skipped") {
+	if d := Decide(post(root, "bd create x", ""), now); d.Deny || d.Context != "" || !strings.Contains(d.Warning, "bead features skipped") {
 		t.Fatalf("got %+v", d)
 	}
 	// No registry: silent.
 	os.Remove(filepath.Join(root, ".arch/registry.yaml"))
-	if d := Decide(post(root, "bd create x", "✓ Created issue: a-1 — x"), now); d != (Decision{}) {
+	if d := Decide(post(root, "bd create x", ""), now); d != (Decision{}) {
 		t.Fatalf("got %+v", d)
 	}
 }

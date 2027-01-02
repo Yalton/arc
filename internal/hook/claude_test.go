@@ -60,14 +60,14 @@ func TestClaudeMalformedPayloadAllowed(t *testing.T) {
 func TestClaudePostBashBdCreateTriages(t *testing.T) {
 	root := newRepo(t)
 	state := fakeBd(t)
-	fakeShowBead(t, state, "arc-1", "Replaces / removes: none\nConcepts touched: goal\nClosest existing thing: internal/goal")
+	fakeRecentBead(t, state, "arc-1", "Add goal export", "Replaces / removes: none\nConcepts touched: goal\nClosest existing thing: internal/goal")
 	resp, _, stderr := claudeRun(t, root, "post-bash-bd-create.json")
 	h := resp.HookSpecificOutput
 	if h == nil || h.HookEventName != "PostToolUse" || h.PermissionDecision != "" ||
-		!strings.Contains(h.AdditionalContext, "arc-1: arch:ok (concepts: goal)") {
+		!strings.Contains(h.AdditionalContext, "arc-1: ok (concepts: goal)") {
 		t.Fatalf("got %+v stderr %q", h, stderr)
 	}
-	if calls := readFake(t, state, "calls"); !strings.Contains(calls, "show arc-1 --json") || !strings.Contains(calls, "update arc-1") || !strings.Contains(calls, "--add-label=arch:ok") {
+	if calls := readFake(t, state, "calls"); !strings.Contains(calls, "list --limit=0 --json --created-after=") || !strings.Contains(calls, "update arc-1") {
 		t.Fatalf("calls %q", calls)
 	}
 }

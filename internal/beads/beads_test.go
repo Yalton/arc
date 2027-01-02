@@ -89,21 +89,21 @@ func TestShowRejectsFlagLikeID(t *testing.T) {
 	}
 }
 
-func TestListFiltersLabelPrefix(t *testing.T) {
+func TestListCreatedAfter(t *testing.T) {
 	c, state := fakeBd(t)
 	writeState(t, state, "list.json", `[
-	  {"id": "a-1", "status": "open", "labels": ["arch:ok"]},
-	  {"id": "a-2", "status": "open"},
-	  {"id": "a-3", "status": "open", "labels": ["archive"]}
+	  {"id": "a-1", "status": "open", "issue_type": "task"},
+	  {"id": "a-2", "status": "open", "issue_type": "bug"}
 	]`)
-	bs, err := c.List("open", "arch:")
+	since := time.Date(2026, 10, 24, 11, 58, 0, 0, time.UTC)
+	bs, err := c.List("open", since)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(bs) != 2 || bs[0].ID != "a-2" || bs[1].ID != "a-3" {
+	if len(bs) != 2 || bs[0].ID != "a-1" || bs[1].IssueType != "bug" {
 		t.Fatalf("got %+v", bs)
 	}
-	if calls := readState(t, state, "calls"); !strings.Contains(calls, "list --status=open --limit=0 --json") {
+	if calls := readState(t, state, "calls"); !strings.Contains(calls, "list --limit=0 --json --status=open --created-after=2026-10-24T11:58:00Z") {
 		t.Fatalf("calls %q", calls)
 	}
 }
@@ -111,7 +111,7 @@ func TestListFiltersLabelPrefix(t *testing.T) {
 func TestWritesUseExpectedCommands(t *testing.T) {
 	c, state := fakeBd(t)
 	writeState(t, state, "create.json", `{"id": "tst-new", "title": "T", "status": "open"}`)
-	if err := c.UpdateTriage("tst-1", "-starts with a dash\nline 2", "arch:ok", "arch:review"); err != nil {
+	if err := c.UpdateTriage("tst-1", "-starts with a dash\nline 2", "arch:held"); err != nil {
 		t.Fatal(err)
 	}
 	id, err := c.Create("T", "desc", []string{"x", "y"})
@@ -120,7 +120,7 @@ func TestWritesUseExpectedCommands(t *testing.T) {
 	}
 	calls := readState(t, state, "calls")
 	for _, want := range []string{
-		"update tst-1 --append-notes=-starts with a dash\nline 2 --add-label=arch:ok --remove-label=arch:review",
+		"update tst-1 --append-notes=-starts with a dash\nline 2 --add-label=arch:held",
 		"create --title=T --stdin --json --labels=x,y",
 	} {
 		if !strings.Contains(calls, want+"\n") {
@@ -193,10 +193,10 @@ func TestRealBd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.UpdateTriage(id, "-first", "arch:review", ""); err != nil {
+	if err := c.UpdateTriage(id, "-first", "arch:held"); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.UpdateTriage(id, "second", "arch:ok", "arch:review"); err != nil {
+	if err := c.UpdateTriage(id, "second", ""); err != nil {
 		t.Fatal(err)
 	}
 	b, err := c.Show(id)
@@ -205,7 +205,7 @@ func TestRealBd(t *testing.T) {
 	}
 	if b.Title != "Add goal export" || b.Description != "Concepts touched: goal\nline 2" ||
 		!strings.Contains(b.Notes, "-first") || !strings.Contains(b.Notes, "second") ||
-		!b.HasLabel("arch:ok") || b.HasLabel("arch:review") || !b.HasLabel("foo") || b.Status != "open" {
+		!b.HasLabel("arch:held") || !b.HasLabel("foo") || b.Status != "open" {
 		t.Fatalf("got %+v", b)
 	}
 	if ts, ok := b.Created(); !ok || time.Since(ts) > time.Hour {
@@ -215,11 +215,11 @@ func TestRealBd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bs, err := c.List("open", "arch:")
+	bs, err := c.List("open", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(bs) != 1 || bs[0].ID != other {
+	if len(bs) != 2 || (bs[0].ID != other && bs[1].ID != other) {
 		t.Fatalf("list: %+v", bs)
 	}
 	if _, err := c.Show("tst-doesnotexist"); err == nil {

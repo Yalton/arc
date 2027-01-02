@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
 )
@@ -161,7 +162,7 @@ func ActiveTileContracts(c *Client) ([]TileContract, error) {
 		}
 		return nil, nil
 	}
-	bs, err := c.List("in_progress", "")
+	bs, err := c.List("in_progress", time.Time{})
 	if err != nil {
 		return nil, err
 	}

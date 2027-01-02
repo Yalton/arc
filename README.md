@@ -103,7 +103,7 @@ Common environment variables:
 | `ARC_AGENT_TOKEN` | Read/report-only bearer token for `arc sync` and `/mcp` clients (cannot mutate governance rules) |
 | `ARC_SIGNING_SECRET` | HMAC-SHA256 secret used by `arc serve` to sign cached `.arch/cache/policy.json` bundles |
 
-Client settings (`ARC_SERVER_URL`, `ARC_AGENT_TOKEN`, `ARC_SIGNING_SECRET`) may also be stored in `~/.config/arc/tokens.env` as `KEY=value` lines.
+Client settings (`ARC_SERVER_URL`, `ARC_AGENT_TOKEN`, `ARC_SIGNING_SECRET`, `ARC_HOLD_LABEL`) may also be stored in `~/.config/arc/tokens.env` as `KEY=value` lines.
 
 **Daemon data, backup, and upgrade:** `arc serve` stores snapshots and rules in one SQLite database (`$XDG_DATA_HOME/arc/arc.db`, or `--db <path>`). Back it up with `sqlite3 <db> ".backup arc-backup.db"` or copy the file while stopped; upgrade by replacing the `arc` binary and restarting `arc serve`.
 

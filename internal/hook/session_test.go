@@ -171,10 +171,10 @@ func TestShellLegacyStateRead(t *testing.T) {
 func TestShellWithBdCreateCombines(t *testing.T) {
 	root := newRepo(t)
 	state := fakeBd(t)
-	fakeShowBead(t, state, "a-new", "Concepts touched: goal")
+	fakeRecentBead(t, state, "a-new", "Goal task", "Concepts touched: goal")
 	write(t, root, "internal/goal/goal.go", "package goal\n\nvar X = 1\n")
 	d := Decide(post(root, "bd create --silent x", "a-new\n"), now)
-	if !strings.Contains(d.Context, "Goals are work nodes.") || !strings.Contains(d.Context, "a-new: arch:review") {
+	if !strings.Contains(d.Context, "Goals are work nodes.") || !strings.Contains(d.Context, "a-new: missing template field") {
 		t.Fatalf("got %+v", d)
 	}
 }

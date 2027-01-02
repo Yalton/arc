@@ -991,13 +991,18 @@ Reads the harness's hook payload on stdin, answers in the harness's format.
   that succeed and the opencode shim forwards only completed calls; files
   a failed command wrote are reported after the next command. Without a session id nothing persists, so every shell command
   is judged as a first one.
-- **After a shell command that ran `bd create`:** run `triage` on the new
-  bead and return its result as added context. `bd create` must be a
-  command (start of the line or after an unquoted `;`, `&`, `|`, newline or
-  parenthesis), not text inside quotes or arguments. Only the bead ids the
-  command's output names are triaged (`✓ Created issue: <id> — <title>`,
-  `--json` objects with `"id"`, or the bare `--silent` id); with no id in
-  the output nothing is triaged.
+- **After a shell command that mentions `bd create` or `bd q`:** ask `bd` for
+  every non-closed bead created in the last two minutes that carries no arc
+  triage note yet, run `triage` on them, and return the result as added
+  context. Detection matches `bd` as a word followed by `create` or `q` (with
+  optional flags between them) and takes the target directory from a leading
+  `cd` or `bd`'s `-C`, falling back to the working directory; ordinary
+  commands never call `bd`, and a bead created inside an external script file
+  is not seen by the hook. When a bead is held for matching a non-goal, the
+  context names the matched non-goal sentence, states that the task now waits,
+  instructs the agent to hand it to whoever runs the project (who may remove
+  the hold label, change the title, or close it, asking the owner only when
+  unsure), and tells the agent not to remove the hold label itself.
 - Any internal error allows the action and prints a warning; a broken arc
   install must never block an agent.
 
@@ -1009,33 +1014,37 @@ covered by fixture tests (Claude Code `PreToolUse`/`PostToolUse`; Codex hooks
 
 ### `arc triage [<bead-id>... | --new]` (beads only)
 
-For each bead (`--new`: open beads without an `arch:*` label):
+For each bead (`--new`: open beads without an arc triage note):
 
 1. Template fields present: `Replaces / removes`, `Concepts touched`,
    `Closest existing thing`.
 2. Concepts resolved from the text (aliases, paths); the brief is appended as
    a bead note.
-3. Non-goal keywords matched.
+3. Non-goal keywords matched against the **title only**, skipping beads of
+   type `bug` and titles that say something is removed, retired, deleted,
+   dropped, deprecated, extracted, split out, or moved/migrated elsewhere.
    When `Closest existing thing` is missing or `none`, the title and
    description are searched as `arc find` does; a symbol whose name has at
    least two words (for a method, ignoring the receiver type), all present
-   in that text, is strong evidence, and up to 3 such symbols give
-   `arch:review` with the reason `existing code may already cover this:
-   <file:line Name>, ...`.
+   in that text, is strong evidence, and up to 3 such symbols add a reason
+   `existing code may already cover this: <file:line Name>, ...`.
    Likewise, unless `Closest existing thing` names the module id, a module
    whose `covers` matches the title and description (see "Word matching")
-   gives `arch:review` with the reason `module <id> covers this`.
-4. Labels: `arch:ok` if fields are present, at least one concept resolved,
-   no non-goal matched and no module covers the bead (step 3); otherwise
-   `arch:review` with a note giving the reasons. Beads that name a concept
-   not in the registry get `arch:review`, with a reason saying to list registry concept ids separated by commas.
-   Applying one of `arch:ok` and `arch:review` removes the other if present
-   (a bead fixed after review ends up with only `arch:ok`); triage touches no
-   other labels.
+   adds the reason `module <id> covers this`.
+4. Hold label on non-goal match: when a bead matches a non-goal not already
+   recorded in an earlier arc triage note on that bead, triage adds the hold
+   label (`ARC_HOLD_LABEL`, from the environment or `~/.config/arc/tokens.env`,
+   default `arch:held`). Once a held task is let through (the hold label is
+   removed), re-triaging does not add the label again for that non-goal; if
+   the title later matches another non-goal, it is held again. Triage never
+   adds or removes any other label (no `arch:ok` / `arch:review`). Missing
+   template fields, unknown concepts, existing-code hints and module hints
+   are recorded in the note and reported to the agent without adding a label.
 
 `--dry-run` prints without writing. Re-triage skips the note when the bead's
-most recent arc triage note has the same label and reasons (the brief in it
-changes with the date). arc never closes, reprioritizes or deletes beads.
+most recent arc triage note has the same reasons (the brief in it changes
+with the date). arc never closes, reprioritizes, deletes beads, or removes
+labels.
 
 ### `arc audit [--since 7d] [--gate] [--prompt] [--file-beads]`
 
@@ -1320,8 +1329,9 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
 - Detection: `bd` on `PATH` and `bd where` succeeds.
 - All access via `bd show --json`, `bd list --json`, `bd label add`/`bd label remove`,
   `bd note`/`bd update`, `bd create`. No direct database access.
-- Labels used: `arch:ok`, `arch:review`, `arch:consolidation`,
-  `arc:<entry-id>`, `interface_change_needed` (advisory flag for workers).
+- Labels used: the configurable hold label (`ARC_HOLD_LABEL`, default `arch:held`)
+  on non-goal matches, `arch:consolidation`, `arc:<entry-id>`,
+  `interface_change_needed` (advisory flag for workers).
 - `brief --bead`, `triage`, `hook`/`gate` (active tile contracts), and `audit`
   (removal bead status, and `--file-beads` deduplication) read beads;
   `audit --file-beads` and `triage` are the only ones that write.

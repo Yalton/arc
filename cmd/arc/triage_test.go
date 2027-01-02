@@ -58,8 +58,12 @@ func beadsRepo(t *testing.T) string {
 }
 
 func fakeShow(t *testing.T, state, id, desc string, labels ...string) {
+	fakeShowTitled(t, state, id, "T "+id, desc, labels...)
+}
+
+func fakeShowTitled(t *testing.T, state, id, title, desc string, labels ...string) {
 	t.Helper()
-	b := map[string]any{"id": id, "title": "T " + id, "description": desc, "status": "open", "labels": labels}
+	b := map[string]any{"id": id, "title": title, "description": desc, "status": "open", "labels": labels}
 	data, _ := json.Marshal([]any{b})
 	if err := os.WriteFile(filepath.Join(state, "show-"+id+".json"), data, 0o644); err != nil {
 		t.Fatal(err)
@@ -74,19 +78,21 @@ func fakeState(t *testing.T, state, name string) string {
 
 const okDesc = "Replaces / removes: none\nConcepts touched: goal\nClosest existing thing: internal/goal"
 
-func TestTriageOKAndReview(t *testing.T) {
+func TestTriageOKAndHold(t *testing.T) {
+	t.Setenv("ARC_NO_USER_CONFIG", "1")
+	t.Setenv("ARC_HOLD_LABEL", "")
 	state := beadsRepo(t)
-	fakeShow(t, state, "t-1", okDesc)
-	fakeShow(t, state, "t-2", okDesc+"\nAdd a dashboard.")
-	fakeShow(t, state, "t-3", "Concepts touched: exporter")
+	fakeShowTitled(t, state, "t-1", "Goal export", okDesc)
+	fakeShowTitled(t, state, "t-2", "Add a dashboard", okDesc)
+	fakeShowTitled(t, state, "t-3", "Goal helper", "Concepts touched: exporter")
 	code, out, errOut := runArc("triage", "t-1", "t-2", "t-3")
 	if code != exitOK {
 		t.Fatalf("code %d stderr %q", code, errOut)
 	}
 	for _, want := range []string{
-		"t-1: arch:ok (concepts: goal)",
-		`t-2: arch:review: matches non-goal no-web-ui (keyword "dashboard")`,
-		"t-3: arch:review: missing template field: Replaces / removes",
+		"t-1: ok (concepts: goal)",
+		`t-2: held (arch:held): matches non-goal no-web-ui (keyword "dashboard")`,
+		"t-3: missing template field: Replaces / removes",
 		`names "exporter", which is not in the registry`,
 	} {
 		if !strings.Contains(out, want) {
@@ -94,39 +100,26 @@ func TestTriageOKAndReview(t *testing.T) {
 		}
 	}
 	calls := fakeState(t, state, "calls")
-	for _, want := range []string{"update t-1 --append-notes=", "--add-label=arch:ok", "update t-2 --append-notes=", "--add-label=arch:review", "update t-3 --append-notes="} {
+	for _, want := range []string{"update t-1 --append-notes=", "update t-2 --append-notes=", "--add-label=arch:held", "update t-3 --append-notes="} {
 		if !strings.Contains(calls, want) {
 			t.Errorf("missing call %q in %q", want, calls)
 		}
+	}
+	if strings.Contains(calls, "arch:ok") || strings.Contains(calls, "arch:review") {
+		t.Errorf("unexpected arch:ok/arch:review in calls %q", calls)
 	}
 	if !strings.Contains(fakeState(t, state, "stdin"), "Goals are work nodes.") {
 		t.Error("brief not written as a note")
 	}
 }
 
-func TestTriageReplacesReviewWithOK(t *testing.T) {
-	state := beadsRepo(t)
-	fakeShow(t, state, "t-1", okDesc, "arch:review", "other")
-	code, out, errOut := runArc("triage", "t-1", "--json")
-	var rep triageReport
-	if code != exitOK || json.Unmarshal([]byte(out), &rep) != nil || len(rep.Results) != 1 ||
-		rep.Results[0].Label != "arch:ok" || rep.Results[0].LabelRemoved != "arch:review" {
-		t.Fatalf("code %d out %s stderr %q", code, out, errOut)
-	}
-	calls := fakeState(t, state, "calls")
-	if !strings.Contains(calls, "--add-label=arch:ok") || !strings.Contains(calls, "--remove-label=arch:review") ||
-		strings.Contains(calls, "other") {
-		t.Fatalf("calls %q", calls)
-	}
-}
-
 func TestTriageDryRunJSON(t *testing.T) {
 	state := beadsRepo(t)
-	fakeShow(t, state, "t-1", okDesc)
+	fakeShowTitled(t, state, "t-1", "Goal export", okDesc)
 	code, out, _ := runArc("triage", "t-1", "--dry-run", "--json")
 	var rep triageReport
 	if code != exitOK || json.Unmarshal([]byte(out), &rep) != nil || !rep.DryRun ||
-		len(rep.Results) != 1 || rep.Results[0].Label != "arch:ok" || rep.Results[0].Note == "" {
+		len(rep.Results) != 1 || rep.Results[0].Held || rep.Results[0].Note == "" {
 		t.Fatalf("code %d out %s", code, out)
 	}
 	if calls := fakeState(t, state, "calls"); strings.Contains(calls, "label") || strings.Contains(calls, "note") {
@@ -134,13 +127,13 @@ func TestTriageDryRunJSON(t *testing.T) {
 	}
 }
 
-func TestTriageNewSelectsUnlabelled(t *testing.T) {
+func TestTriageNewSelectsWithoutArcNote(t *testing.T) {
 	state := beadsRepo(t)
-	list := `[{"id": "t-1", "status": "open", "description": "x", "labels": ["arch:ok"]},
+	list := `[{"id": "t-1", "status": "open", "description": "x", "notes": "--- arc triage ---\n--- end arc triage ---"},
 	          {"id": "t-2", "status": "open", "description": "Concepts touched: goal", "labels": ["other"]}]`
 	os.WriteFile(filepath.Join(state, "list.json"), []byte(list), 0o644)
 	code, out, _ := runArc("triage", "--new")
-	if code != exitOK || strings.Contains(out, "t-1") || !strings.Contains(out, "t-2: arch:review") {
+	if code != exitOK || strings.Contains(out, "t-1") || !strings.Contains(out, "t-2: missing template field") {
 		t.Fatalf("code %d out %s", code, out)
 	}
 }
@@ -194,15 +187,15 @@ func TestParseInterspersedDoubleDash(t *testing.T) {
 
 func TestTriageDoubleDash(t *testing.T) {
 	state := beadsRepo(t)
-	fakeShow(t, state, "t-1", okDesc)
+	fakeShowTitled(t, state, "t-1", "Goal export", okDesc)
 	code, out, errOut := runArc("triage", "--dry-run", "--", "t-1")
-	if code != exitOK || !strings.Contains(out, "t-1: arch:ok") {
+	if code != exitOK || !strings.Contains(out, "t-1: ok (concepts: goal)") {
 		t.Fatalf("code %d out %q stderr %q", code, out, errOut)
 	}
 	// After "--" a dash-led argument is a bead id, not a flag (and an
 	// invalid one, so it is reported per bead rather than as a bad flag).
 	code, out, _ = runArc("triage", "--", "t-1", "--new")
-	if code != exitUsage || !strings.Contains(out, "t-1: arch:ok") ||
+	if code != exitUsage || !strings.Contains(out, "t-1: ok (concepts: goal)") ||
 		!strings.Contains(out, `--new: error: invalid bead id "--new"`) {
 		t.Fatalf("code %d out %q", code, out)
 	}

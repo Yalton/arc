@@ -22,7 +22,7 @@ type triageReport struct {
 func runTriage(out *output, args []string) int {
 	fs := flag.NewFlagSet("triage", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	newOnly := fs.Bool("new", false, "triage open beads without an arch:* label")
+	newOnly := fs.Bool("new", false, "triage open beads without an arc triage note")
 	dryRun := fs.Bool("dry-run", false, "print without writing notes or labels")
 	ids, err := parseInterspersed(fs, args)
 	if err != nil {
@@ -51,6 +51,9 @@ func runTriage(out *output, args []string) int {
 	for _, res := range results {
 		rep.Results = append(rep.Results, res)
 		lines = append(lines, res.Summary())
+		if msg := res.HeldMessage(); msg != "" {
+			lines = append(lines, "  "+msg)
+		}
 		if res.Error != "" {
 			code = exitUsage
 		}
