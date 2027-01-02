@@ -125,7 +125,7 @@ func (s leakScan) file(fc gitx.FileChange, names *regexp.Regexp, prefixes map[st
 		if re := prefixes[c.ID]; re != nil {
 			entry := "leaks:" + c.ID + ":prefix"
 			for _, ln := range fc.Added {
-				if re.MatchString(ln.Text) {
+				if prefixHit(re, ln.Text) {
 					out = append(out, Finding{Severity: sev, Path: fc.Path, Line: ln.Num, Entry: entry,
 						Message: fmt.Sprintf("%s (%s) on an added line; %s", c.Says, entry, c.Fix)})
 				}
@@ -321,8 +321,49 @@ func compilePrefixes(c *leakClass, getenv func(string) string) *regexp.Regexp {
 		return nil
 	}
 	// The prefix must stand at a path boundary, so a relative path such as
-	// assets/data/files/ is not read as an absolute one.
-	return regexp.MustCompile(`(?:^|[^\w./-])(?:` + strings.Join(alts, "|") + `)[A-Za-z0-9._-]+`)
+	// assets/data/files/ is not read as an absolute one. Group 1 captures the
+	// prefix itself so prefixHit can inspect the full matched path.
+	return regexp.MustCompile(`(?:^|[^\w./-])(` + strings.Join(alts, "|") + `)[A-Za-z0-9._-]+`)
+}
+
+var mountTarget = regexp.MustCompile(`[A-Za-z0-9._~}/-]:(/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)(?:$|[^A-Za-z0-9._/-])`)
+
+// prefixHit reports whether line contains a workstation path matching re that
+// is not below a container folder mounted on the same line (':/folder').
+func prefixHit(re *regexp.Regexp, line string) bool {
+	locs := re.FindAllStringSubmatchIndex(line, -1)
+	if len(locs) == 0 {
+		return false
+	}
+	var mounts []string
+	for _, m := range mountTarget.FindAllStringSubmatch(line, -1) {
+		mounts = append(mounts, m[1])
+	}
+	for _, loc := range locs {
+		end := loc[1]
+		for end < len(line) && isPathByte(line[end]) {
+			end++
+		}
+		if len(mounts) > 0 && !strings.HasPrefix(line[end:], ":/") && underMount(line[loc[2]:end], mounts) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func isPathByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' ||
+		b == '.' || b == '_' || b == '-' || b == '/'
+}
+
+func underMount(path string, mounts []string) bool {
+	for _, m := range mounts {
+		if strings.HasPrefix(path, m+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // commitMessages scans the full message of every commit from the merge base
@@ -366,7 +407,7 @@ func (s leakScan) commitMessages(prefixes map[string]*regexp.Regexp) ([]Finding,
 				}
 				// The class's prefixes judge message lines too, so a
 				// workstation path in a message is caught like in a file.
-				if re := prefixes[c.ID]; re != nil && re.MatchString(ln) {
+				if re := prefixes[c.ID]; re != nil && prefixHit(re, ln) {
 					entry := "leaks:" + c.ID + ":prefix"
 					out = append(out, Finding{Severity: sev, Path: "commit " + short, Entry: entry,
 						Message: fmt.Sprintf("%s (%s) in the message of commit %s; %s", c.Says, entry, short, c.Fix)})

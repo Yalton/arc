@@ -968,8 +968,7 @@ classes:
         pattern: '(?i)[\w.-]{0,50}?(?:zendesk)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{40})(?:[\x60''"\s;]|\\[nr]|$)'
         keywords: ['zendesk']
 
-  # Private addresses and paths block on public repos' added lines (arc-4ze;
-  # private ones: standards). RFC 5737 never matches; reserved blocks pass (arc-z0r).
+  # Private addresses/paths block in public repos (arc-4ze); RFC 5737 & reserved blocks pass (arc-z0r).
   - id: private-ip
     says: private IP address
     fix: read endpoints from config or the environment
@@ -977,6 +976,7 @@ classes:
     private: allow
     messages: true
     allow_files: *examples
+    reject_before: '\bVersion=$'
     patterns:
       - id: ipv4
         pattern: '\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})\b(?:/\d{1,2}\b)?'

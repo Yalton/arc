@@ -532,3 +532,27 @@ func TestLeaks_PublicAllowsExampleValues(t *testing.T) {
 		}
 	}
 }
+
+func TestLeaks_MountedContainerTargetAndAssemblyVersion(t *testing.T) {
+	ten, data := "10.", "/da"+"ta"
+	for _, c := range []struct{ name, line string }{
+		{"path under mounted container folder", "docker run -v ./local:" + data + " app --config " + data + "/app.yaml"},
+		{"path under read-only mounted folder", "docker run -v myvol:" + data + ":ro app " + data + "/state.db"},
+		{"dotnet assembly version", "System.Runtime, Version=" + ten + "0.0.0, Culture=neutral"},
+	} {
+		if got := entries(runLeaks(t, leakCtx(true, nil, added("docs/a.md", c.line)))); got != "" {
+			t.Errorf("%s: want no findings, got:\n%s", c.name, got)
+		}
+	}
+	for _, c := range []struct{ name, line, want string }{
+		{"real path without mount", "read " + data + "/app.yaml on the host", "host-path:prefix"},
+		{"mount of another folder with real path outside it", "docker run -v ./local:/srv/app app --config " + data + "/app.yaml", "host-path:prefix"},
+		{"real workstation path as host mount source", "docker run -v " + data + "/host:" + data + " app --config " + data + "/app.yaml", "host-path:prefix"},
+		{"same numbers without Version=", "connect to " + ten + "0.0.0 directly", "private-ip:ipv4"},
+		{"assembly version plus real address on same line", "Version=" + ten + "0.0.0 host=" + fakePrivateIP, "private-ip:ipv4"},
+	} {
+		if got := entries(runLeaks(t, leakCtx(true, nil, added("docs/a.md", c.line)))); got != "error docs/a.md:1 leaks:"+c.want {
+			t.Errorf("%s: want leaks:%s, got:\n%s", c.name, c.want, got)
+		}
+	}
+}
