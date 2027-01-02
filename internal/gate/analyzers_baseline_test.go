@@ -185,3 +185,48 @@ func TestCycleSplitPasses(t *testing.T) {
 		t.Errorf("splitting a cycle failed the gate:\n%s", got)
 	}
 }
+
+// stackedCycle stages a change that grows cycleRepo's loop to four members
+// and lays unstaged work on top that gives the working tree another loop.
+func stackedCycle(t *testing.T) *testRepo {
+	t.Helper()
+	r := cycleRepo(t)
+	r.write("d/d.go", "package d\n\nimport \"example.com/m/a\"\n\nvar _ = a.F\n\nfunc F() int { return 1 }\n")
+	r.git("add", "-A")
+	r.write("a/a.go", "package a\n\nimport \"example.com/m/c\"\n\nfunc F() int { return c.F() }\n")
+	r.write("e/new.go", "package e\n")
+	return r
+}
+
+// TestStagedBaselineCoversStagedCommit guards arc-u5q: with more work on top
+// of the commit, arc baseline --builtin --staged records what the hook judges.
+func TestStagedBaselineCoversStagedCommit(t *testing.T) {
+	r := stackedCycle(t)
+	r.approved = true
+	r.record(true, "analyzers")
+	r.approved = false
+	if got := cycleFindings(r.gate("staged")); got != "" {
+		t.Errorf("the staged baseline does not cover the staged cycle:\n%s", got)
+	}
+
+	// The same without --staged records the working tree's loop instead.
+	r = stackedCycle(t)
+	r.approved = true
+	r.record(false, "analyzers")
+	r.approved = false
+	if got := cycleFindings(r.gate("staged")); got == "" {
+		t.Error("fixture: the working tree must have another cycle than the index")
+	}
+}
+
+// TestStagedAnalyzersIgnoreUnstagedDeletion: a file deleted only in the
+// working tree is still part of the commit the hook judges.
+func TestStagedAnalyzersIgnoreUnstagedDeletion(t *testing.T) {
+	r := cycleRepo(t)
+	r.write("d/d.go", "package d\n\nimport \"example.com/m/a\"\n\nvar _ = a.F\n\nfunc F() int { return 1 }\n")
+	r.git("add", "-A")
+	r.remove("c/d.go") // the edge c -> d closes the larger loop
+	if got := cycleFindings(r.gate("staged")); !strings.Contains(got, "a <-> b <-> c <-> d") {
+		t.Errorf("an unstaged deletion hid the staged cycle, findings:\n%s", got)
+	}
+}

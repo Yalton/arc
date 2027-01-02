@@ -10,6 +10,12 @@ import (
 // recordBuiltin runs arc baseline --builtin on the working tree.
 func (r *testRepo) recordBuiltin(only ...string) *BuiltinBaselineResult {
 	r.t.Helper()
+	return r.record(false, only...)
+}
+
+// record runs arc baseline --builtin, with --staged when staged is set.
+func (r *testRepo) record(staged bool, only ...string) *BuiltinBaselineResult {
+	r.t.Helper()
 	reg, err := registry.Load(r.root)
 	if err != nil {
 		r.t.Fatal(err)
@@ -19,7 +25,12 @@ func (r *testRepo) recordBuiltin(only ...string) *BuiltinBaselineResult {
 		r.t.Fatal(err)
 	}
 	ctx := &Context{Root: r.root, Reg: reg, Files: files, All: true, Approved: r.approved}
-	if ctx.Changes, err = WholeTree(r.root, files); err != nil {
+	if staged {
+		err = UseStagedTree(ctx)
+	} else {
+		ctx.Changes, err = WholeTree(r.root, files)
+	}
+	if err != nil {
 		r.t.Fatal(err)
 	}
 	res, err := RecordBuiltinBaseline(ctx, only)

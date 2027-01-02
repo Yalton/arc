@@ -94,14 +94,36 @@ type Context struct {
 // or no longer exists.
 func (ctx *Context) ReadFile(path string) (data []byte, ok bool, err error) {
 	if ctx.Staged {
-		// Analyzers read every owned file; one shared reader keeps that to
-		// two git processes instead of two per file (arc-tv8).
-		if ctx.index == nil {
-			ctx.index = gitx.NewIndexReader(ctx.Root)
-		}
-		return ctx.index.File(path)
+		return ctx.stagedIndex().File(path)
 	}
 	return readRegular(filepath.Join(ctx.Root, filepath.FromSlash(path)))
+}
+
+// stagedIndex returns the run's reader of staged contents. Analyzers read
+// every owned file; one shared reader keeps that to two git processes
+// instead of two per file (arc-tv8).
+func (ctx *Context) stagedIndex() *gitx.IndexReader {
+	if ctx.index == nil {
+		ctx.index = gitx.NewIndexReader(ctx.Root)
+	}
+	return ctx.index
+}
+
+func (ctx *Context) closeIndex() {
+	if ctx.index != nil {
+		_ = ctx.index.Close()
+		ctx.index = nil
+	}
+}
+
+// treeFiles lists the files of the tree being judged: with Staged those in
+// the index, so a file that unstaged work adds or deletes does not change
+// what the analyzers see (arc-u5q).
+func (ctx *Context) treeFiles() ([]string, error) {
+	if ctx.Staged {
+		return ctx.stagedIndex().Files()
+	}
+	return ctx.Files, nil
 }
 
 func readRegular(p string) ([]byte, bool, error) {
@@ -157,12 +179,7 @@ type Report struct {
 // the deadline passes; the running check is abandoned, not stopped, so the
 // caller should exit soon after.
 func Run(ctx *Context, only []string) (*Report, error) {
-	defer func() {
-		if ctx.index != nil {
-			_ = ctx.index.Close()
-			ctx.index = nil
-		}
-	}()
+	defer ctx.closeIndex()
 	selected, err := selectChecks(append(Checks[:len(Checks):len(Checks)], externalChecks(ctx.Reg)...), only)
 	if err != nil {
 		return nil, err
@@ -238,9 +255,26 @@ func CheckIDs() []string {
 // its lines, so checks judge the whole tree uniformly (gate --all).
 // Binary files get no lines.
 func WholeTree(root string, files []string) (*gitx.ChangeSet, error) {
+	return wholeTree(&Context{Root: root}, files)
+}
+
+// UseStagedTree makes ctx judge the whole staged tree: the files and
+// contents of the index, whatever the working tree holds on top of them.
+func UseStagedTree(ctx *Context) error {
+	ctx.Staged = true
+	files, err := ctx.treeFiles()
+	if err != nil {
+		return err
+	}
+	ctx.Files = files
+	ctx.Changes, err = wholeTree(ctx, files)
+	return err
+}
+
+func wholeTree(ctx *Context, files []string) (*gitx.ChangeSet, error) {
 	cs := &gitx.ChangeSet{}
 	for _, f := range files {
-		data, ok, err := readRegular(filepath.Join(root, filepath.FromSlash(f)))
+		data, ok, err := ctx.ReadFile(f)
 		if err != nil {
 			return nil, err
 		}

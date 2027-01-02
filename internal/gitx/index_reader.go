@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,6 +52,20 @@ func (r *IndexReader) File(path string) ([]byte, bool, error) {
 		return nil, false, fmt.Errorf("git cat-file: %s: %w", path, err)
 	}
 	return data, true, nil
+}
+
+// Files returns the sorted paths of the regular files in the index.
+func (r *IndexReader) Files() ([]string, error) {
+	r.listOnce.Do(r.list)
+	if r.listErr != nil {
+		return nil, r.listErr
+	}
+	paths := make([]string, 0, len(r.objects))
+	for p := range r.objects {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	return paths, nil
 }
 
 func (r *IndexReader) list() {

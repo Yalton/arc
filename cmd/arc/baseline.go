@@ -18,7 +18,7 @@ func runBaseline(out *output, args []string) int {
 		return runBuiltinBaseline(out, args[1:])
 	}
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		return out.fail(exitUsage, "baseline: usage: arc baseline <check-id> | arc baseline --builtin [--only <checks>]")
+		return out.fail(exitUsage, "baseline: usage: arc baseline <check-id> | arc baseline --builtin [--staged] [--only <checks>]")
 	}
 	r, err := openRepo()
 	if err != nil {
@@ -65,6 +65,7 @@ func runBuiltinBaseline(out *output, args []string) int {
 	fs.SetOutput(io.Discard)
 	var only stringList
 	fs.Var(&only, "only", "record only these checks: "+strings.Join(gate.BuiltinBaselineChecks, ", ")+" (repeatable)")
+	staged := fs.Bool("staged", false, "record the staged tree instead of the working tree")
 	if err := fs.Parse(args); err != nil {
 		return out.fail(exitUsage, "baseline: "+err.Error())
 	}
@@ -85,7 +86,12 @@ func runBuiltinBaseline(out *output, args []string) int {
 		AnalyzerOverrides: overrides,
 		Now:               time.Now().UTC(),
 	}
-	if ctx.Changes, err = gate.WholeTree(r.root, r.files); err != nil {
+	if *staged {
+		err = gate.UseStagedTree(ctx)
+	} else {
+		ctx.Changes, err = gate.WholeTree(r.root, r.files)
+	}
+	if err != nil {
 		return out.fail(exitUsage, "baseline: "+err.Error())
 	}
 	res, err := gate.RecordBuiltinBaseline(ctx, only)
