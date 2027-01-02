@@ -111,6 +111,38 @@ func (c *Client) Show(id string) (Bead, error) {
 	return bs[0], nil
 }
 
+// ShowMany fetches ids in one 'bd show <ids...> --json' call when len(ids) > 1,
+// falling back to per-id Show if any id is invalid or the batch fails.
+func (c *Client) ShowMany(ids []string) ([]Bead, map[string]error) {
+	errs := map[string]error{}
+	if len(ids) > 1 && allValidIDs(ids) {
+		if out, err := c.run(nil, append(append([]string{"show"}, ids...), "--json")...); err == nil {
+			var raw []Bead
+			if json.Unmarshal(out, &raw) == nil && len(raw) == len(ids) {
+				return raw, errs
+			}
+		}
+	}
+	var bs []Bead
+	for _, id := range ids {
+		if b, err := c.Show(id); err != nil {
+			errs[id] = err
+		} else {
+			bs = append(bs, b)
+		}
+	}
+	return bs, errs
+}
+
+func allValidIDs(ids []string) bool {
+	for _, id := range ids {
+		if checkID(id) != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // List returns beads with the given status ('bd list --status=<s> --json'),
 // leaving out those carrying any label that starts with withoutLabelPrefix
 // (no filter when it is empty).
@@ -166,6 +198,30 @@ func (c *Client) RemoveLabel(id, label string) error {
 	}
 	_, err := c.run(nil, "label", "remove", id, label)
 	return err
+}
+
+// UpdateTriage applies note and label changes in one 'bd update' call.
+func (c *Client) UpdateTriage(id, appendNote, addLabel, removeLabel string) error {
+	if err := checkID(id); err != nil {
+		return err
+	}
+	args := []string{"update", id}
+	if appendNote != "" {
+		args = append(args, "--append-notes="+appendNote)
+	}
+	if addLabel != "" {
+		args = append(args, "--add-label="+addLabel)
+	}
+	if removeLabel != "" {
+		args = append(args, "--remove-label="+removeLabel)
+	}
+	if len(args) == 2 {
+		return nil
+	}
+	if _, err := c.run(nil, args...); err != nil {
+		return fmt.Errorf("bd update %s: %w", id, err)
+	}
+	return nil
 }
 
 // Note appends text to the bead's notes ('bd note <id> --stdin').

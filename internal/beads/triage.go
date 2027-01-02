@@ -96,7 +96,7 @@ func Analyze(reg *registry.Registry, provides map[string][]symbols.Symbol, b Bea
 	if len(r.Concepts) == 0 {
 		r.Reasons = append(r.Reasons, "no registry concept resolved from the bead text; name concept ids, aliases or repo paths")
 	}
-	if closest := fieldValue(text, "Closest existing thing"); len(closest) == 0 || isNone(cleanEntry(strings.Join(closest, " "))) {
+	if needsProvides(text) {
 		if hits := symbols.Covered(reg, provides, withoutFieldNames(b.Title+"\n"+b.Description), maxCovered); len(hits) > 0 {
 			var names []string
 			for _, h := range hits {
@@ -204,23 +204,23 @@ func Triage(c *Client, reg *registry.Registry, provides map[string][]symbols.Sym
 	if dryRun {
 		return r, nil
 	}
+	var appendNote, addLabel, removeLabel string
 	if !sameDecision(b.Notes, r.Note) {
-		if err := c.Note(b.ID, r.Note); err != nil {
-			return r, err
-		}
-		r.NoteAdded = true
+		appendNote = r.Note
 	}
 	if !b.HasLabel(r.Label) {
-		if err := c.AddLabel(b.ID, r.Label); err != nil {
-			return r, err
-		}
-		r.LabelAdded = true
+		addLabel = r.Label
 	}
 	if opp := opposite(r.Label); b.HasLabel(opp) {
-		if err := c.RemoveLabel(b.ID, opp); err != nil {
+		removeLabel = opp
+	}
+	if appendNote != "" || addLabel != "" || removeLabel != "" {
+		if err := c.UpdateTriage(b.ID, appendNote, addLabel, removeLabel); err != nil {
 			return r, err
 		}
-		r.LabelRemoved = opp
+		r.NoteAdded = appendNote != ""
+		r.LabelAdded = addLabel != ""
+		r.LabelRemoved = removeLabel
 	}
 	return r, nil
 }
@@ -419,15 +419,22 @@ func Run(c *Client, reg *registry.Registry, ids []string, since, now time.Time, 
 			}
 		}
 	}
-	for _, id := range ids {
-		b, err := c.Show(id)
-		if err != nil {
-			results = append(results, Result{ID: id, Error: err.Error()})
-			continue
+	if len(ids) > 0 {
+		shown, errs := c.ShowMany(ids)
+		bs = append(bs, shown...)
+		for _, id := range ids {
+			if err := errs[id]; err != nil {
+				results = append(results, Result{ID: id, Error: err.Error()})
+			}
 		}
-		bs = append(bs, b)
 	}
-	provides := repoProvides(reg, c.Root)
+	var provides map[string][]symbols.Symbol
+	for _, b := range bs {
+		if needsProvides(Text(b)) {
+			provides = loadProvides(reg, c.Root)
+			break
+		}
+	}
 	for _, b := range bs {
 		r, err := Triage(c, reg, provides, b, now, dryRun)
 		if err != nil {
@@ -437,6 +444,14 @@ func Run(c *Client, reg *registry.Registry, ids []string, since, now time.Time, 
 	}
 	return results, nil
 }
+
+func needsProvides(text string) bool {
+	closest := fieldValue(text, "Closest existing thing")
+	return len(closest) == 0 || isNone(cleanEntry(strings.Join(closest, " ")))
+}
+
+// loadProvides is a seam for tests that assert Run skips scanning the repo.
+var loadProvides = repoProvides
 
 // repoProvides reads what each concept of the repository at root exports.
 // It is best effort: an unreadable tree only skips the existing-code check.

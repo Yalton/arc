@@ -67,7 +67,7 @@ func TestClaudePostBashBdCreateTriages(t *testing.T) {
 		!strings.Contains(h.AdditionalContext, "arc-1: arch:ok (concepts: goal)") {
 		t.Fatalf("got %+v stderr %q", h, stderr)
 	}
-	if calls := readFake(t, state, "calls"); !strings.Contains(calls, "show arc-1 --json") || !strings.Contains(calls, "label add arc-1 arch:ok") {
+	if calls := readFake(t, state, "calls"); !strings.Contains(calls, "show arc-1 --json") || !strings.Contains(calls, "update arc-1") || !strings.Contains(calls, "--add-label=arch:ok") {
 		t.Fatalf("calls %q", calls)
 	}
 }
