@@ -76,6 +76,7 @@ type Input struct {
 	Thresholds   map[string]float64 // effective thresholds (defaults merged with overrides)
 	AllowedIn    []string           // optional adapter exemption globs
 	ReadFile     ReadFunc
+	Notice       func(string) // receives what an analyzer could not measure; nil drops it
 
 	// graph memoizes the component graph across the analyzers of one RunAll;
 	// nil outside RunAll, where each call builds its own.

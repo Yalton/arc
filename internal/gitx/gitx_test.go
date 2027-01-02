@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	_ "github.com/Yalton/arc/internal/gitx/gittest"
 )
 
 // newRepo creates an empty git repository with a hermetic configuration.

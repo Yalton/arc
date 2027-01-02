@@ -113,3 +113,17 @@ func TestPyNeedles(t *testing.T) {
 		}
 	}
 }
+
+// arc-l9m: with the automatic JSX runtime no file imports react.
+func TestUnusedPackagesReactJSXRuntime(t *testing.T) {
+	const pkg = `{"dependencies": {"react": "19", "left-pad": "1"}}`
+	leftPad := flagged("left-pad", "package.json")
+	for file, want := range map[string][]string{
+		"src/App.tsx": {leftPad},
+		"src/app.ts":  {leftPad, flagged("react", "package.json")},
+	} {
+		if got := unusedDeps(t, map[string]string{"package.json": pkg, file: "export const a = 1\n"}); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %v, want %v", file, got, want)
+		}
+	}
+}

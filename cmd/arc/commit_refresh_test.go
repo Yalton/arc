@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	_ "github.com/Yalton/arc/internal/gitx/gittest"
 )
 
 // TestMain lets the test binary stand in for arc, so the hook 'arc init'
@@ -286,5 +288,42 @@ func TestCommitRefreshLimits(t *testing.T) {
 	}
 	if got := r.read(archMD); got != before {
 		t.Errorf("view of an invalid registry was written:\n%s", got)
+	}
+}
+
+// arc-i29: whatever a refresh leaves old is named on stderr.
+func TestCommitNamesWhatItLeavesOld(t *testing.T) {
+	r := newCommitRepo(t)
+	r.edit(regYML, "First summary.", "Second summary.")
+	out, err := r.try("commit", "-m", "named path", regYML)
+	if err != nil || !strings.Contains(out, "run: git add "+archMD) {
+		t.Errorf("git commit <path>: %v\n%s", err, out)
+	}
+
+	r = newCommitRepo(t)
+	r.edit(regYML, "First summary.", "Second summary.")
+	r.git("add", regYML)
+	r.write(archMD, strings.ReplaceAll(r.read(archMD), "\n", "\r\n"))
+	if out, err = r.try("commit", "-m", "line ends"); err != nil || !strings.Contains(out, archMD+": the working copy keeps its own generated block") {
+		t.Errorf("working copy with CRLF: %v\n%s", err, out)
+	}
+
+	// The staged registry names a folder that only exists untracked.
+	r = newCommitRepo(t)
+	r.edit(regYML, "  - {id: util,", "  - {id: later, summary: Later., reason: R., paths: [\"later/**\"]}\n  - {id: util,")
+	r.write("later/l.py", "Z = 1\n")
+	r.git("add", regYML)
+	if out, _ = r.try("commit", "-m", "untracked"); !strings.Contains(out, "generated files not refreshed") {
+		t.Errorf("registry ahead of the tracked files:\n%s", out)
+	}
+}
+
+func TestSyncStageSaysItDidNothing(t *testing.T) {
+	newCommitRepo(t)
+	if code, _, errOut := runArc("sync", "--stage"); code != exitOK || !strings.Contains(errOut, "nothing done") {
+		t.Errorf("code %d, stderr %q", code, errOut)
+	}
+	if code, _, errOut := runArc("sync", "--stage", "--quiet"); code != exitOK || errOut != "" {
+		t.Errorf("--quiet: code %d, stderr %q", code, errOut)
 	}
 }

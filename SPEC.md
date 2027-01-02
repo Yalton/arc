@@ -1332,7 +1332,7 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
 cmd/arc/            main, flag parsing, commands (incl. arc module, serve, sync)
 internal/registry/  schema, load, validate, glob ownership, render,
                     yaml.Node edits for arc module
-internal/gitx/      diff, staged set, history stats
+internal/gitx/      diff, staged set, history stats; gittest/ keeps git quiet in tests
 internal/gate/      one file per check (incl. tile, standards, rules)
 internal/imports/   import extraction: go, python, ts/js, c#, gdscript
 internal/brief/     brief and place

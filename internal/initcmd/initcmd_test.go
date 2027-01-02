@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	_ "github.com/Yalton/arc/internal/gitx/gittest"
 	"github.com/Yalton/arc/internal/registry"
 )
 

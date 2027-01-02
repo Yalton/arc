@@ -39,10 +39,13 @@ func (unusedPkgsAnalyzer) Run(in Input) ([]Finding, error) {
 
 	// Build a single lowercase corpus of all code file contents for fast O(n) check.
 	var corpus strings.Builder
+	jsx := false
 	for _, f := range in.Files {
 		if !isCodeFile(f) {
 			continue
 		}
+		ext := strings.ToLower(filepath.Ext(f))
+		jsx = jsx || ext == ".jsx" || ext == ".tsx"
 		if data, ok := readFile(in, f); ok {
 			corpus.WriteString(strings.ToLower(string(data)))
 			corpus.WriteByte('\n')
@@ -62,6 +65,10 @@ func (unusedPkgsAnalyzer) Run(in Input) ([]Finding, error) {
 
 	used := func(dep string) bool {
 		if css[strings.ToLower(dep)] {
+			return true
+		}
+		// The automatic JSX runtime needs react without an import (arc-l9m).
+		if dep == "react" && jsx {
 			return true
 		}
 		for _, n := range pyNeedles(dep) {

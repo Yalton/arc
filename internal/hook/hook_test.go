@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	_ "github.com/Yalton/arc/internal/gitx/gittest"
 )
 
 var now = time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
