@@ -91,13 +91,11 @@ func installVersion() (string, bool) {
 // ciModule is the package the workflow installs.
 const ciModule = "github.com/Yalton/arc/cmd/arc"
 
-// ciRunners is the default runs-on label per provider. On gitea it is the
-// fast-lane label 'gate', so the gate job does not queue behind long test
-// jobs (arc-0s6); --ci-runner overrides it for hosts without such a runner.
-var ciRunners = map[string]string{
-	"github": "ubuntu-latest",
-	"gitea":  "gate",
-}
+// ciRunner is the gate job's default runs-on label. Every host has a runner
+// for it; one with a runner for light checks names that one's label with
+// --ci-runner or ARC_CI_RUNNER, so the gate does not queue behind long test
+// jobs (arc-0s6).
+const ciRunner = "ubuntu-latest"
 
 // ciWorkflow is the workflow text. %[1]s is the provider, %[2]s the module
 // path, %[3]s the version to install and %[4]s the runs-on label.
@@ -116,6 +114,7 @@ on:
 jobs:
   gate:
     runs-on: %[4]s
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -157,7 +156,7 @@ func ensureCI(root, provider, runner string, res *Result) error {
 	full := filepath.Join(root, filepath.FromSlash(rel))
 	pin, release := installVersion()
 	if runner == "" {
-		runner = ciRunners[provider]
+		runner = ciRunner
 	}
 	want := fmt.Sprintf(ciWorkflow, provider, ciModule, pin, runner)
 
