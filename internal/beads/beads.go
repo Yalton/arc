@@ -181,25 +181,6 @@ func (c *Client) ListLabelled(pattern string) ([]Bead, error) {
 	return bs, nil
 }
 
-// AddLabel adds label to the bead ('bd label add <id> <label>').
-func (c *Client) AddLabel(id, label string) error {
-	if err := checkID(id); err != nil {
-		return err
-	}
-	_, err := c.run(nil, "label", "add", id, label)
-	return err
-}
-
-// RemoveLabel removes label from the bead ('bd label remove <id> <label>';
-// bd 1.3.0 succeeds when the label is absent).
-func (c *Client) RemoveLabel(id, label string) error {
-	if err := checkID(id); err != nil {
-		return err
-	}
-	_, err := c.run(nil, "label", "remove", id, label)
-	return err
-}
-
 // UpdateTriage applies note and label changes in one 'bd update' call.
 func (c *Client) UpdateTriage(id, appendNote, addLabel, removeLabel string) error {
 	if err := checkID(id); err != nil {
@@ -222,15 +203,6 @@ func (c *Client) UpdateTriage(id, appendNote, addLabel, removeLabel string) erro
 		return fmt.Errorf("bd update %s: %w", id, err)
 	}
 	return nil
-}
-
-// Note appends text to the bead's notes ('bd note <id> --stdin').
-func (c *Client) Note(id, text string) error {
-	if err := checkID(id); err != nil {
-		return err
-	}
-	_, err := c.run(strings.NewReader(text), "note", id, "--stdin")
-	return err
 }
 
 // Create files a bead and returns its id

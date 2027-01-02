@@ -309,22 +309,30 @@ func TestRunBatchShowAndPartialError(t *testing.T) {
 	if !strings.Contains(calls, "show t-1 t-2 t-3 --json\n") {
 		t.Fatalf("want single batched show, got:\n%s", calls)
 	}
-	// Missing middle id: the valid ones still succeed and the bad one gets an error.
-	res, err = Run(c, reg, []string{"t-1", "t-missing", "t-3"}, time.Time{}, now, true)
-	if err != nil || len(res) != 3 {
-		t.Fatalf("got %+v %v", res, err)
-	}
-	var gotOK int
-	var gotErr string
-	for _, r := range res {
-		if r.ID == "t-missing" {
-			gotErr = r.Error
-		} else if r.Label == LabelOK && r.Error == "" {
-			gotOK++
+	// Missing middle id: both when batch show errors and when it exits 0 with
+	// only the found beads (as real bd does), valid ones succeed once and the
+	// missing one is reported once.
+	for _, partial := range []bool{false, true} {
+		if partial {
+			writeState(t, state, "show-partial", "")
 		}
-	}
-	if gotOK != 2 || !strings.Contains(gotErr, "t-missing") {
-		t.Fatalf("want 2 ok + error for t-missing, got %+v", res)
+		res, err = Run(c, reg, []string{"t-1", "t-missing", "t-3"}, time.Time{}, now, true)
+		if err != nil || len(res) != 3 {
+			t.Fatalf("partial=%v got %+v %v", partial, res, err)
+		}
+		seen := map[string]int{}
+		var gotErr string
+		for _, r := range res {
+			seen[r.ID]++
+			if r.ID == "t-missing" {
+				gotErr = r.Error
+			} else if r.Label != LabelOK || r.Error != "" {
+				t.Fatalf("partial=%v unexpected result %+v", partial, r)
+			}
+		}
+		if seen["t-1"] != 1 || seen["t-3"] != 1 || seen["t-missing"] != 1 || !strings.Contains(gotErr, "t-missing") {
+			t.Fatalf("partial=%v want each id once + error for t-missing, got %+v", partial, res)
+		}
 	}
 }
 
