@@ -1232,12 +1232,16 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   and unique-local IPv6; the RFC 5737 documentation ranges are public
   addresses by definition and never match, and the reserved blocks
   themselves, `10.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12` and
-  `192.168.0.0/16`, pass as an SSRF blocklist writes them, arc-z0r) and `host-path` (the home
+  `192.168.0.0/16`, pass as an SSRF blocklist writes them, arc-z0r; so do exact
+  values that identify no one's network: the gateways of Docker's first two
+  bridge networks and four textbook example hosts, listed in `leaks.yaml`)
+  and `host-path` (the home
   directories `/home/`, `/Users/` and `C:\Users\`, plus the workstation
   path prefixes in the class's `prefixes` list and the lines of its
   `env` variable, one per line as the names list is read, `#` and blank
   lines skipped; unset means the `prefixes` alone, which ship with
-  `/data/`), each with a `public` and a `private` action: `block`,
+  `/data/`; the home folders of the container image users `worker` and
+  `jenkins` and of the placeholder `someone` pass), each with a `public` and a `private` action: `block`,
   `warn`, `allow`, or `rule` (warn before the config's `warn_until`, block
   from it). The repository's visibility is the registry's
   `leaks.visibility`, private when unset. The defaults follow the rulebook:

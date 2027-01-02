@@ -347,7 +347,7 @@ var (
 	fakePrivateIP = "192.168." + "77.1"
 	fakeULA       = "fd" + "7a:115c:a1e0::1"
 	fakeWorkPath  = "/data/" + "fast/Projects/app"
-	fakeHomePath  = "/home/" + "someone/project"
+	fakeHomePath  = "/home/" + "jroe/project"
 	fakeWinPath   = `C:\Users\` + `someone\repo`
 	fakeSrvPath   = "/srv/" + "team/data"
 )
@@ -483,5 +483,52 @@ func TestLeaks_PublicAllowsReservedBlocks(t *testing.T) {
 	}, "\n")
 	if got := entries(runLeaks(t, ctx)); got != want {
 		t.Fatalf("findings:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Six pull requests were stopped for values that name no real network or
+// person: textbook example addresses, the gateways of Docker's default
+// bridges, and a container image's home folder. Exactly these values pass;
+// their neighbours still block.
+func TestLeaks_PublicAllowsExampleValues(t *testing.T) {
+	ten, docker, home := "10.", "172.", "/home/"
+	for _, c := range []struct{ name, line string }{
+		{"example host in an ssh target", "ssh deploy@" + ten + "0.0.5 and restart"},
+		{"example gateway", `"http://` + ten + `0.0.1:8794"`},
+		{"counting example", ten + "1.2.3"},
+		{"link-local example", "[fe80" + "::1%eth0]:8794"},
+		{"docker default bridge", "listen on " + docker + "17.0.1:8792"},
+		{"docker default bridge, mapped", "[::ffff:" + docker + "17.0.1]:8794"},
+		{"first docker network", docker + "18.0.1:8794"},
+		{"container home", `go = "` + home + `worker/go"`},
+		{"container home, hidden folder", `"CONFIG_DIR=` + home + `worker/.claude"`},
+		{"placeholder home", `"` + home + `someone/.config/token"`},
+		{"Jenkins agent image's home", "WORKDIR " + home + "jenkins/agent"},
+		{"SSH cipher name", "Ciphers chacha20-poly1305" + "@openssh.com,aes256-ctr"},
+		{"SSH key exchange name", "curve25519-sha256" + "@libssh.org"},
+		{"placeholder token", "curl -H 'Authorization: " + "Bearer change-me' http://localhost:8090/"},
+	} {
+		if got := entries(runLeaks(t, leakCtx(true, nil, added("docs/a.md", c.line)))); got != "" {
+			t.Errorf("%s: want no findings, got:\n%s", c.name, got)
+		}
+	}
+	for _, c := range []struct{ name, line, want string }{
+		{"longer last number", ten + "0.0.50", "private-ip:ipv4"},
+		{"other host", ten + "0.0.7", "private-ip:ipv4"},
+		{"example host with a subnet", ten + "0.0.5/24", "private-ip:ipv4"},
+		{"container on the docker bridge", docker + "17.0.2", "private-ip:ipv4"},
+		{"longer docker address", docker + "17.0.10", "private-ip:ipv4"},
+		{"later docker network", docker + "19.0.1", "private-ip:ipv4"},
+		{"other link-local host", "fe80" + "::1234", "private-ip:ipv6"},
+		{"name starting like the container user", home + "workerbee/x", "host-path:home"},
+		{"name starting like the Jenkins user", home + "jenkinson/x", "host-path:home"},
+		{"host that only starts like the SSH project's", "jane" + "@openssh.company.com", "email"},
+		{"token that only starts like the placeholder", "curl -H 'Authorization: " + "Bearer change-me-9f3Kq7Zx' http://localhost/", "secret:curl-auth-header"},
+		{"real address after an example", ten + "0.0.5 " + fakePrivateIP, "private-ip:ipv4"},
+		{"real home after the container's", home + "worker/a " + fakeHomePath, "host-path:home"},
+	} {
+		if got := entries(runLeaks(t, leakCtx(true, nil, added("docs/a.md", c.line)))); got != "error docs/a.md:1 leaks:"+c.want {
+			t.Errorf("%s: want leaks:%s, got:\n%s", c.name, c.want, got)
+		}
 	}
 }
