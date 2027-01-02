@@ -94,7 +94,7 @@ func TestTriageOKAndReview(t *testing.T) {
 		}
 	}
 	calls := fakeState(t, state, "calls")
-	for _, want := range []string{"label add t-1 arch:ok", "label add t-2 arch:review", "label add t-3 arch:review", "note t-1 --stdin"} {
+	for _, want := range []string{"update t-1 --append-notes=", "--add-label=arch:ok", "update t-2 --append-notes=", "--add-label=arch:review", "update t-3 --append-notes="} {
 		if !strings.Contains(calls, want) {
 			t.Errorf("missing call %q in %q", want, calls)
 		}
@@ -114,7 +114,7 @@ func TestTriageReplacesReviewWithOK(t *testing.T) {
 		t.Fatalf("code %d out %s stderr %q", code, out, errOut)
 	}
 	calls := fakeState(t, state, "calls")
-	if !strings.Contains(calls, "label add t-1 arch:ok\n") || !strings.Contains(calls, "label remove t-1 arch:review\n") ||
+	if !strings.Contains(calls, "--add-label=arch:ok") || !strings.Contains(calls, "--remove-label=arch:review") ||
 		strings.Contains(calls, "other") {
 		t.Fatalf("calls %q", calls)
 	}

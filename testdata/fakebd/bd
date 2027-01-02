@@ -16,19 +16,48 @@ where)
 	fi
 	echo "$d/.beads" ;;
 show)
-	f="$d/show-$2.json"
-	if [ ! -f "$f" ]; then
-		echo "Issue $2 not found" >&2
-		echo '{"error": "no issues found matching the provided IDs"}'
-		exit 1
-	fi
-	cat "$f" ;;
+	shift
+	out=""
+	nids=0
+	for arg in "$@"; do
+		case "$arg" in
+		--*) continue ;;
+		esac
+		nids=$((nids + 1))
+		f="$d/show-$arg.json"
+		if [ ! -f "$f" ]; then
+			echo "Issue $arg not found" >&2
+			if [ -e "$d/show-partial" ] && [ "$nids" -gt 1 -o -n "$out" ]; then
+				continue
+			fi
+			echo '{"error": "no issues found matching the provided IDs"}'
+			exit 1
+		fi
+		inner=$(sed '1s/^[[:space:]]*\[//;$s/\][[:space:]]*$//' "$f")
+		if [ -n "$out" ]; then out="$out,"; fi
+		out="$out$inner"
+	done
+	printf '[%s]\n' "$out" ;;
 list)
 	if [ -f "$d/list.json" ]; then cat "$d/list.json"; else echo '[]'; fi ;;
 note)
 	printf '== note %s\n' "$2" >> "$d/stdin"
 	cat >> "$d/stdin"
 	echo "✓ Note added to $2" ;;
+update)
+	id=$2
+	if [ -e "$d/fail-update-$id" ]; then
+		cat "$d/fail-update-$id" >&2
+		exit 1
+	fi
+	shift 2
+	for arg in "$@"; do
+		case "$arg" in
+		--append-notes=*)
+			printf '== note %s\n%s\n' "$id" "${arg#--append-notes=}" >> "$d/stdin" ;;
+		esac
+	done
+	echo "✓ Updated issue: $id" ;;
 label)
 	case "$2" in
 	add) echo "✓ Added label '$4' to $3" ;;

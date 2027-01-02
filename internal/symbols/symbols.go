@@ -79,7 +79,7 @@ func ByConcept(reg *registry.Registry, root string, files []string, ids map[stri
 	owner := map[string]string{}
 	var read []string
 	for _, f := range files {
-		if reg.IsIgnored(f) {
+		if extractor(f) == nil || reg.IsIgnored(f) {
 			continue
 		}
 		c := reg.Owner(f)

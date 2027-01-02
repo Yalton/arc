@@ -111,13 +111,7 @@ func TestListFiltersLabelPrefix(t *testing.T) {
 func TestWritesUseExpectedCommands(t *testing.T) {
 	c, state := fakeBd(t)
 	writeState(t, state, "create.json", `{"id": "tst-new", "title": "T", "status": "open"}`)
-	if err := c.AddLabel("tst-1", "arch:ok"); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.RemoveLabel("tst-1", "arch:review"); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.Note("tst-1", "-starts with a dash\nline 2"); err != nil {
+	if err := c.UpdateTriage("tst-1", "-starts with a dash\nline 2", "arch:ok", "arch:review"); err != nil {
 		t.Fatal(err)
 	}
 	id, err := c.Create("T", "desc", []string{"x", "y"})
@@ -126,9 +120,7 @@ func TestWritesUseExpectedCommands(t *testing.T) {
 	}
 	calls := readState(t, state, "calls")
 	for _, want := range []string{
-		"label add tst-1 arch:ok",
-		"label remove tst-1 arch:review",
-		"note tst-1 --stdin",
+		"update tst-1 --append-notes=-starts with a dash\nline 2 --add-label=arch:ok --remove-label=arch:review",
 		"create --title=T --stdin --json --labels=x,y",
 	} {
 		if !strings.Contains(calls, want+"\n") {
@@ -201,19 +193,10 @@ func TestRealBd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Note(id, "first"); err != nil {
+	if err := c.UpdateTriage(id, "-first", "arch:review", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Note(id, "second"); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.AddLabel(id, "arch:review"); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.AddLabel(id, "arch:ok"); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.RemoveLabel(id, "arch:review"); err != nil {
+	if err := c.UpdateTriage(id, "second", "arch:ok", "arch:review"); err != nil {
 		t.Fatal(err)
 	}
 	b, err := c.Show(id)
@@ -221,7 +204,7 @@ func TestRealBd(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b.Title != "Add goal export" || b.Description != "Concepts touched: goal\nline 2" ||
-		!strings.Contains(b.Notes, "first") || !strings.Contains(b.Notes, "second") ||
+		!strings.Contains(b.Notes, "-first") || !strings.Contains(b.Notes, "second") ||
 		!b.HasLabel("arch:ok") || b.HasLabel("arch:review") || !b.HasLabel("foo") || b.Status != "open" {
 		t.Fatalf("got %+v", b)
 	}
