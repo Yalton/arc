@@ -13,13 +13,11 @@
 # private when unset): block, warn, allow, or rule (warn before warn_until,
 # block from that date). A finding in a file matched by warn_files warns where
 # it would block, but only in private repositories; in a public one every
-# class blocks everywhere, test files included (arc-4ze). Patterns are Go
-# (RE2) regular expressions. RE2 has no
-# lookaround, so reject_before and reject_after are expressions the rest of
-# the line before or after a match may not match. allow_values and
-# stopwords are matched against the value (the matched text, or the secret's
-# capture group), allow_paths (expressions) and allow_files and skip_files
-# (globs) against the repository path.
+# class blocks everywhere, test files included (arc-4ze). Patterns are Go (RE2)
+# regular expressions. RE2 has no lookaround, so reject_before and reject_after
+# are expressions the rest of the line before or after a match may not match.
+# allow_values and stopwords are matched against the value (the matched text, or the
+# secret's capture group), allow_paths (expressions), allow_files and skip_files (globs) against the path.
 
 warn_until: "2026-12-20"
 
@@ -35,9 +33,8 @@ skip_files:
 
 names:
   says: personal name from the owner's list
-  # One name per line; blank lines and lines starting with # are ignored. A
-  # name matches case-insensitively as whole words; spaces match any run of
-  # white space. When the variable is unset or empty the names are not checked.
+  # One name per line; blank lines and # lines are ignored. Names match whole words in any
+  # case; spaces match any run of white space. Unset or empty: names are not checked.
   env: NO_LEAKS_NAMES
   public: block
   private: rule
@@ -80,9 +77,8 @@ classes:
     allow_values:
       - '(?i)[@.]example\.(?:com|org|net)$' # reserved for documentation (RFC 2606)
       - '(?i)^[a-z0-9]@[a-z0-9]\.[a-z]+$' # one-letter placeholders such as a@x.net
-      - '(?i)^(?:no-?reply|noreply)@'
-      - '(?i)@users\.noreply\.'
-      - '(?i)^(?:git|forgejo|gitea)@' # SSH remote users, not mailboxes
+      - '(?i)^no-?reply@|@users\.noreply\.'
+      - '(?i)^(?:git|forgejo|gitea)@|@(?:openssh\.com|libssh\.org)$' # SSH remote users and algorithm names, not mailboxes
     # A URL's user and password (scheme://user:pass@host) is not a mailbox.
     reject_before: '://(?:[^\s/@:]*:)?$'
     allow_files: *examples
@@ -311,6 +307,7 @@ classes:
         pattern: '\bcurl\b(?:.*?|.*?(?:[\r\n]{1,2}.*?){1,5})[ \t\n\r](?:-H|--header)(?:=|[ \t]{0,5})(?:"(?i)(?:Authorization:[ \t]{0,5}(?:Basic[ \t]([a-z0-9+/]{8,}={0,3})|(?:Bearer|(?:Api-)?Token)[ \t]([\w=~@.+/-]{8,})|([\w=~@.+/-]{8,}))|(?:(?:X-(?:[a-z]+-)?)?(?:Api-?)?(?:Key|Token)):[ \t]{0,5}([\w=~@.+/-]{8,}))"|''(?i)(?:Authorization:[ \t]{0,5}(?:Basic[ \t]([a-z0-9+/]{8,}={0,3})|(?:Bearer|(?:Api-)?Token)[ \t]([\w=~@.+/-]{8,})|([\w=~@.+/-]{8,}))|(?:(?:X-(?:[a-z]+-)?)?(?:Api-?)?(?:Key|Token)):[ \t]{0,5}([\w=~@.+/-]{8,}))'')(?:\B|\s|\z)'
         entropy: 2.75
         keywords: ['curl']
+        allow_values: ['(?i)^change[-_]?(?:it|me)$'] # a placeholder
       - id: curl-auth-user
         pattern: '\bcurl\b(?:.*|.*(?:[\r\n]{1,2}.*){1,5})[ \t\n\r](?:-u|--user)(?:=|[ \t]{0,5})("(:[^"]{3,}|[^:"]{3,}:|[^:"]{3,}:[^"]{3,})"|''([^:'']{3,}:[^'']{3,})''|((?:"[^"]{3,}"|''[^'']{3,}''|[\w$@.-]+):(?:"[^"]{3,}"|''[^'']{3,}''|[\w${}@.-]+)))(?:\s|\z)'
         entropy: 2
@@ -983,9 +980,11 @@ classes:
     patterns:
       - id: ipv4
         pattern: '\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})\b(?:/\d{1,2}\b)?'
-        allow_values: ['^(?:10\.0\.0\.0/8|169\.254\.0\.0/16|172\.16\.0\.0/12|192\.168\.0\.0/16)$']
+        # The reserved blocks, Docker's default bridge gateways, and exact textbook example hosts.
+        allow_values: ['^(?:10\.0\.0\.0/8|169\.254\.0\.0/16|172\.16\.0\.0/12|192\.168\.0\.0/16)$', '^172\.1[78]\.0\.1$', '^10\.(?:0\.0\.[15]|1\.2\.3)$']
       - id: ipv6 # unique-local (fc00::/7) and link-local (fe80::/10)
         pattern: '(?i)\b(?:f[cd][0-9a-f]{2}:[0-9a-f:]*|fe[89ab][0-9a-f]:(?:[0-9a-f]{0,4}:){1,7}[0-9a-f]{0,4})\b'
+        allow_values: ['(?i)^fe80::1$'] # the textbook link-local example
   - id: host-path
     says: home or workstation path
     fix: use a relative path, config, or an environment variable
@@ -998,3 +997,4 @@ classes:
     patterns:
       - id: home
         pattern: '(?:/home/[A-Za-z0-9._-]+/|/Users/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+\\)'
+        allow_values: ['^/home/(?:worker|jenkins|someone)/$'] # container images' users, a placeholder
