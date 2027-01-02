@@ -39,6 +39,14 @@ names:
   public: block
   private: rule
 
+# Who made the commits from the merge base to HEAD (with --base). An address no
+# allow_emails expression matches is reported; signed reports signed commits.
+commits:
+  public: block
+  private: allow
+  allow_emails: ['(?i)@(?:users\.)?noreply\.[a-z0-9.-]+$', '(?i)^no-?reply@'] # GitHub, Forgejo and Gitea; bots
+  signed: true
+
 classes:
   - id: lan
     says: .lan host name
@@ -55,15 +63,7 @@ classes:
       - "**/*.example"
       - "**/*.example.*"
       - "docs/examples/**"
-    warn_files: &tests
-      - "**/*_test.go"
-      - "**/*.test.*"
-      - "**/*_test.py"
-      - "**/test_*.py"
-      - "**/test/**"
-      - "**/tests/**"
-      - "**/testdata/**"
-      - "**/fixtures/**"
+    warn_files: &tests ["**/*_test.go", "**/*.test.*", "**/*_test.py", "**/test_*.py", "**/test/**", "**/tests/**", "**/testdata/**", "**/fixtures/**"]
 
   - id: email
     says: email address

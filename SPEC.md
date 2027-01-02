@@ -585,7 +585,7 @@ unchanged.
 | `checks.*` | an external command reports a finding not in its baseline (compared as a multiset: a finding fails when its normalized form occurs more times than in the baseline); for the duplicate-code ids `dupl` and `jscpd` the message is `duplicates existing code: <line>; extend or reuse the existing code instead of copying` |
 | `reasons` | the change adds a non-draft concept (or turns a draft into one) without a `reason`; skipped when the comparison point has no registry (adoption); with `--all`, every non-draft concept needs one |
 | `approval` | `--base` only: the registry change is structural (below) and the pull request lacks the `arch-approved` label |
-| `leaks` | an added line carries a secret, email address, phone number, `.lan` host name, private IP address, home or workstation path or one of the owner's personal names, in a class the repository's visibility blocks (see "leaks"); in a public repository with `--base`, a commit message from the merge base to HEAD carrying one of the message classes does too |
+| `leaks` | an added line carries a secret, email address, phone number, `.lan` host name, private IP address, home or workstation path or one of the owner's personal names, in a class the repository's visibility blocks (see "leaks"); in a public repository with `--base`, a commit message from the merge base to HEAD carrying one of the message classes does too, as does a commit whose author or committer address is not on the allow list or that is signed |
 | `drafts` | warning only: draft concepts exist; in diff modes only when the change touches the registry or a draft's files (arc-fkf); `--all` lists every draft |
 | `baseline` | never fails: an info line when `.arch/baseline.json` has file entries for paths the repository no longer has, naming `arc baseline --builtin` to drop them without approval (arc-u6e) |
 
@@ -1268,7 +1268,18 @@ Single-binary daemon (pure-Go SQLite via `modernc.org/sqlite`, zero CGO):
   included, is scanned too for the classes that opt in with `messages:
   true` (`lan`, `email` and `private-ip` by default); a finding names the
   commit's short hash and the rule, never the message. Private repositories
-  do not read commit messages. The workstation path prefixes come from the
+  do not read commit messages. The same commits are judged by who made them
+  (the config's `commits` block, with its own `public` and `private` action):
+  an author or committer address that no `allow_emails` expression matches
+  (by default every address at a `noreply.` or `users.noreply.` host, and
+  `noreply@` anywhere) is `leaks:author` or `leaks:committer`, and with
+  `signed: true` a commit whose header carries a signature is
+  `leaks:signature`, because a signature names its key. A finding names the
+  commit and the field, never the address. Commits already on the target
+  branch, such as the forge's merges of other pull requests, are not read,
+  nor is the trial merge a forge checks out to test a pull request (HEAD,
+  with the merge base as first parent and an allowed committer), which is
+  never pushed (arc-ifq). The workstation path prefixes come from the
   class's `env` variable (`ARC_LEAKS_PATH_PREFIXES`, one prefix per line,
   added to the configured `prefixes`; a missing trailing separator is
   added), never from code.

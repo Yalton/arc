@@ -30,10 +30,11 @@ const (
 )
 
 type leaksConfig struct {
-	WarnUntil string      `yaml:"warn_until"`
-	SkipFiles []string    `yaml:"skip_files"`
-	Names     *leakNames  `yaml:"names"`
-	Classes   []leakClass `yaml:"classes"`
+	WarnUntil string       `yaml:"warn_until"`
+	SkipFiles []string     `yaml:"skip_files"`
+	Names     *leakNames   `yaml:"names"`
+	Commits   *leakCommits `yaml:"commits"`
+	Classes   []leakClass  `yaml:"classes"`
 
 	warnUntil time.Time
 }
@@ -136,6 +137,11 @@ func parseLeaksConfig(data []byte) (*leaksConfig, error) {
 			return nil, fmt.Errorf("names.env is empty")
 		}
 		if err := checkActions("names", n.Public, n.Private); err != nil {
+			return nil, err
+		}
+	}
+	if cfg.Commits != nil {
+		if err := cfg.Commits.compile(); err != nil {
 			return nil, err
 		}
 	}

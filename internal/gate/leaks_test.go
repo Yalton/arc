@@ -284,7 +284,7 @@ func TestLeaks_BaseModeAndApproval(t *testing.T) {
 	r.commitAll("base")
 	r.git("branch", "base")
 	r.write("main.go", "package main\n\nconst token = \""+fakeGitHubToken+"\"\n")
-	r.commitAll("leak")
+	r.commitAs(noreply, noreply, "leak")
 	rep := r.gate("base", "leaks")
 	if got := entries(rep); got != "error main.go:3 leaks:secret:github-pat" {
 		t.Fatalf("base mode: %s", got)
