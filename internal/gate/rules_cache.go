@@ -57,14 +57,15 @@ func checkCachedRules(ctx *Context) ([]Finding, error) {
 		filtered.Files = append(filtered.Files, fc)
 	}
 
-	vs := rules.Evaluate(list, rules.EvalOptions{
+	opts := rules.EvalOptions{
 		Root:         ctx.Root,
 		Changes:      filtered,
 		AllFiles:     ctx.Files,
 		Approved:     ctx.Approved,
 		RunExternals: true,
 		ReadFile:     ctx.ReadFile,
-	})
+	}
+	vs := dropMoved(ctx, filtered, rules.Evaluate(list, opts), list, opts)
 	var out []Finding
 	for _, v := range vs {
 		sev := Error

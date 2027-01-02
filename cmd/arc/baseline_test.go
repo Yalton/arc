@@ -125,6 +125,21 @@ func TestBaselineBuiltin(t *testing.T) {
 	if code, out, _ := runArc("baseline", "--builtin", "--only", "size,standards"); code != exitOK {
 		t.Fatalf("--only size,standards: code %d out %q", code, out)
 	}
+
+	// --staged records the index, not the unstaged growth on top of it.
+	if out, err := exec.Command("git", "-C", root, "add", "-A").CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v\n%s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(root, "app", "big.py"), []byte(strings.Repeat("x = 1\n", 9)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ARC_APPROVED", "")
+	if code, out, _ := runArc("baseline", "--builtin", "--staged"); code != exitOK {
+		t.Errorf("--staged: code %d out %q", code, out)
+	}
+	if code, out, _ := runArc("baseline", "--builtin"); code != exitViolations || !strings.Contains(out, "app/big.py: lines 9 (was 6)") {
+		t.Errorf("working tree: code %d out %q", code, out)
+	}
 }
 
 // An unapproved arc baseline --builtin still drops the entry of a deleted

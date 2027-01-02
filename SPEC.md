@@ -769,7 +769,7 @@ exit non-zero with findings, so the command reports added/removed counts and
 prints up to 5 newly accepted lines (`added_sample` in `--json`) for a human
 to check that the check is configured right.
 
-### `arc baseline --builtin [--only <checks>]`
+### `arc baseline --builtin [--staged] [--only <checks>]`
 
 Records the legacy findings of the built-in `size`, `standards`,
 `boundaries` and `analyzers` checks over the whole tree in `.arch/baseline.json`, so a
@@ -785,6 +785,12 @@ Component entries already in the file are kept.
 of the others as they are, so a repository records only the checks its CI
 runs (arc-742). An unknown id is a usage error.
 
+`--staged` records the tree in the index instead of the working tree, which is
+what the pre-commit hook judges. Use it when unstaged work lies on top of the
+commit: without it the recorded keys describe a tree that is not being
+committed. The file is still written to the working tree, so stage it
+afterwards (arc-u5q).
+
 Under `gate --all`, a baselined file passes while it stays at or below its
 line and function ceilings (a metric not recorded is held to the clean
 limit); its `standards` and `boundaries` errors are reported as info while
@@ -795,7 +801,10 @@ runs (`--base`, `--staged`) judge the change as before, except that a graph
 analyzer finding the base comparison keeps (new or worse) is still turned
 into info by a recorded entry that covers it, so an owner-approved baseline
 unblocks a local commit (arc-im0); per-file analyzers and the other checks
-are not excused this way.
+are not excused this way. A renamed file is no new code: in diff-scoped runs
+`standards` and `rules` drop a finding the file already had at its old path, with
+the same rule and the same line, so a pure move passes; an edited line, or a
+line only the new path forbids, still fails (arc-bdo).
 
 Adding or raising an entry needs `ARC_APPROVED=1`; without it those
 entries are not written, they are listed and the command exits 1. Lowering a

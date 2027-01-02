@@ -36,8 +36,8 @@ var BuiltinBaselineChecks = []string{"size", "standards", "boundaries", "analyze
 // fails only what grows past them. only, when not empty, limits recording to
 // those checks; entries of the others are kept as they are. Entries that
 // would be added or raised need ctx.Approved; lowering a ceiling or dropping
-// a fixed entry never does, and is written even while additions wait. ctx must be an --all context (Changes from
-// WholeTree).
+// a fixed entry never does, and is written even while additions wait. ctx must
+// be an --all context (Changes from WholeTree or UseStagedTree).
 func RecordBuiltinBaseline(ctx *Context, only []string) (*BuiltinBaselineResult, error) {
 	want := map[string]bool{}
 	for _, id := range only {
@@ -57,6 +57,7 @@ func RecordBuiltinBaseline(ctx *Context, only []string) (*BuiltinBaselineResult,
 	}
 	ctx.rawFindings = true
 	defer func() { ctx.rawFindings, ctx.rawAnalyzers = false, nil }()
+	defer ctx.closeIndex()
 
 	// Start from the old entries of the checks not being recorded.
 	next := Baseline{Version: 1, Files: map[string]FileBaseline{}, Components: old.Components}

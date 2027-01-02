@@ -42,7 +42,7 @@ func checkStandards(ctx *Context) ([]Finding, error) {
 		}
 	}
 
-	vs := rules.Evaluate(activePacks, rules.EvalOptions{
+	opts := rules.EvalOptions{
 		Root:         ctx.Root,
 		Changes:      filtered,
 		AllFiles:     ctx.Files,
@@ -50,7 +50,8 @@ func checkStandards(ctx *Context) ([]Finding, error) {
 		Approved:     ctx.Approved,
 		RunExternals: false, // fast built-in pattern/import checks in <50ms; external linters opt-in via policy
 		ReadFile:     ctx.ReadFile,
-	})
+	}
+	vs := dropMoved(ctx, filtered, rules.Evaluate(activePacks, opts), activePacks, opts)
 
 	var out []Finding
 	for _, v := range vs {

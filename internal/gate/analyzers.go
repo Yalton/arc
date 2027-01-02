@@ -50,10 +50,14 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 	// policy sets.
 	overrides["dead-code"] = analyzer.RuleConfig{Mode: analyzer.ModeOff}
 
+	files, err := ctx.treeFiles()
+	if err != nil {
+		return nil, err
+	}
 	fs, err := analyzer.Default.RunAll(analyzer.Input{
 		Root:         ctx.Root,
 		Reg:          ctx.Reg,
-		Files:        ctx.Files,
+		Files:        files,
 		ChangedFiles: changed,
 		ReadFile:     ctx.ReadFile,
 	}, overrides, nil)
@@ -76,7 +80,7 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 	// importer makes the imported module a hub).
 	judged := map[string]bool{}
 	if !ctx.All && ctx.BaseRev != "" {
-		fs, judged = dropPreExisting(ctx, fs, overrides)
+		fs, judged = dropPreExisting(ctx, files, fs, overrides)
 		// What the base comparison leaves of a graph analyzer is new or
 		// worse; an owner-approved baseline entry still covers it, as under
 		// --all (arc-im0). Per-file analyzers are not excused here.
@@ -121,12 +125,12 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 // adding a new importer to it still fails. If the base revision cannot be
 // analyzed, every finding is kept. The returned set holds the ids of the
 // analyzers that were compared.
-func dropPreExisting(ctx *Context, fs []analyzer.Finding, overrides map[string]analyzer.RuleConfig) ([]analyzer.Finding, map[string]bool) {
+func dropPreExisting(ctx *Context, tree []string, fs []analyzer.Finding, overrides map[string]analyzer.RuleConfig) ([]analyzer.Finding, map[string]bool) {
 	ids := analyzer.Default.BaseComparedIDs()
 	if len(ids) == 0 {
 		return fs, nil
 	}
-	baseFs, err := analyzer.Default.RunAll(baseInput(ctx), overrides, ids)
+	baseFs, err := analyzer.Default.RunAll(baseInput(ctx, tree), overrides, ids)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "arc: warning: analyzers at %s failed (%v); judging analyzer findings without the base\n", ctx.BaseRev, err)
 		return fs, nil
@@ -202,17 +206,17 @@ func findingKey(f analyzer.Finding) string {
 	return f.AnalyzerID + " | " + f.Code + " | " + f.Component + " | " + f.Path + " | " + digits.ReplaceAllString(f.Message, "#")
 }
 
-// baseInput is the analyzer input as of ctx.BaseRev: the current file list
+// baseInput is the analyzer input as of ctx.BaseRev: tree, the current file list,
 // without added files and with deleted ones, the base registry when there is
 // one, and changed files read from the base revision. Unchanged files read
 // as they do for the current run, since their content is the same.
-func baseInput(ctx *Context) analyzer.Input {
+func baseInput(ctx *Context, tree []string) analyzer.Input {
 	status := map[string]gitx.Status{}
 	for _, fc := range ctx.Changes.Files {
 		status[fc.Path] = fc.Status
 	}
 	var files []string
-	for _, f := range ctx.Files {
+	for _, f := range tree {
 		if st, ok := status[f]; !ok || st != gitx.Added {
 			files = append(files, f)
 		}

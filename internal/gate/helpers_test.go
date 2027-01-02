@@ -143,3 +143,11 @@ func names(fs []Finding) string {
 	}
 	return strings.Join(s, "\n")
 }
+
+// remove deletes path from the working tree only.
+func (r *testRepo) remove(path string) {
+	r.t.Helper()
+	if err := os.Remove(filepath.Join(r.root, filepath.FromSlash(path))); err != nil {
+		r.t.Fatal(err)
+	}
+}
