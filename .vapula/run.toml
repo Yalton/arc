@@ -1,0 +1,10 @@
+# Lets `vapula run` put arc's full test runs on the compute pool, e.g.
+#   vapula run --wait 1800 -- go test -count=1 ./...
+image    = "run-go:local"
+requires = ["go"]
+cpus     = 4
+timeout  = 1800
+
+[cache]
+mod   = "/home/worker/go"
+build = "/home/worker/.cache/go-build"
