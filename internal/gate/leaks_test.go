@@ -141,6 +141,7 @@ func TestLeaks_AllowListsAndBoundaries(t *testing.T) {
 		added("src/x.go",
 			`a := "someone@example.com"`,
 			`b := "noreply@forge.org"`,
+			"Signed-off-by: dependabot[bot] <support"+"@github.com>",
 			`c := "git@forge.com:owner/repo.git"`,
 			`d := "(312) 555-0199"`,
 			`d2 := "(555) 234-0101, 555.678.0199, +1 555-321-4321"`, // area code 555

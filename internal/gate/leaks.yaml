@@ -77,7 +77,7 @@ classes:
     allow_values:
       - '(?i)[@.]example\.(?:com|org|net)$' # reserved for documentation (RFC 2606)
       - '(?i)^[a-z0-9]@[a-z0-9]\.[a-z]+$' # one-letter placeholders such as a@x.net
-      - '(?i)^no-?reply@|@users\.noreply\.'
+      - '(?i)^no-?reply@|@users\.noreply\.|^support@github\.com$'
       - '(?i)^(?:git|forgejo|gitea)@|@(?:openssh\.com|libssh\.org)$' # SSH remote users and algorithm names, not mailboxes
     # A URL's user and password (scheme://user:pass@host) is not a mailbox.
     reject_before: '://(?:[^\s/@:]*:)?$'
