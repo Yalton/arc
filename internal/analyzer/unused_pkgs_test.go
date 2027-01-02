@@ -113,3 +113,45 @@ func TestPyNeedles(t *testing.T) {
 		}
 	}
 }
+
+// arc-9iu: packages of nested projects count, and one the code only reaches
+// through another package's namespace is not called unused.
+func TestUnusedPackagesNestedDotnetProjects(t *testing.T) {
+	const proj = `<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <PackageReference Include="xunit" Version="2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8" />
+    <PackageReference Include="GodotSharp" Version="4" />
+    <PackageReference Include="Some.Generator" Version="1">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Newtonsoft.Json" Version="13" />
+  </ItemGroup>
+</Project>`
+	got := unusedDeps(t, map[string]string{
+		"App.sln":            "",
+		"src/App/App.csproj": proj,
+		"src/App/Db.cs":      "using Godot;\nusing Microsoft.EntityFrameworkCore;\nclass Db { void F(B b) => b.UseSqlServer(); }\n",
+	})
+	want := []string{flagged("Newtonsoft.Json", "src/App/App.csproj")}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// arc-l9m: with the automatic JSX runtime no file imports react.
+func TestUnusedPackagesReactJSXRuntime(t *testing.T) {
+	const pkg = `{"dependencies": {"react": "19", "left-pad": "1"}}`
+	leftPad := flagged("left-pad", "package.json")
+	for file, want := range map[string][]string{
+		"src/App.tsx": {leftPad},
+		"src/app.ts":  {leftPad, flagged("react", "package.json")},
+	} {
+		if got := unusedDeps(t, map[string]string{"package.json": pkg, file: "export const a = 1\n"}); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %v, want %v", file, got, want)
+		}
+	}
+}

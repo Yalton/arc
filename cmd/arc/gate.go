@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -130,11 +131,19 @@ func stagedChanges(root string, refresh bool) (*gitx.ChangeSet, error) {
 	if err != nil || !refresh || len(cs.Files) == 0 {
 		return cs, err
 	}
-	changed, err := audit.RefreshStaged(root)
+	changed, notes, err := audit.RefreshStaged(root)
+	for _, n := range notes {
+		fmt.Fprintf(os.Stderr, "arc gate: %s\n", n)
+	}
 	if err != nil || len(changed) == 0 {
 		return cs, err
 	}
 	fmt.Fprintf(os.Stderr, "arc gate: refreshed and staged %s\n", strings.Join(changed, ", "))
+	// 'git commit <paths>' commits from a temporary index, so the normal one
+	// does not get the refreshed copies.
+	if strings.HasPrefix(filepath.Base(os.Getenv("GIT_INDEX_FILE")), "next-index") {
+		fmt.Fprintf(os.Stderr, "arc gate: this commit names its paths, so git still has the old copies staged; afterwards run: git add %s\n", strings.Join(changed, " "))
+	}
 	return gitx.StagedChangeSet(root)
 }
 

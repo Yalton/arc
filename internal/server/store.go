@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -342,6 +343,10 @@ func (s *Store) ListFindings(repo, severity string) ([]RepoFinding, error) {
 	return out, rows.Err()
 }
 
+// ruleID is the form of a rule id a client may choose. Ids end up in URLs and
+// pages, so quotes, markup, spaces and slashes are refused (arc-8il).
+var ruleID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
 // ProposeRule inserts a new candidate rule. Candidate rules are never
 // auto-approved; they require explicit human approval via DecideRule.
 func (s *Store) ProposeRule(r RuleRecord) (RuleRecord, error) {
@@ -350,6 +355,8 @@ func (s *Store) ProposeRule(r RuleRecord) (RuleRecord, error) {
 	}
 	if r.ID == "" {
 		r.ID = fmt.Sprintf("rule-%d", time.Now().UTC().UnixNano())
+	} else if !ruleID.MatchString(r.ID) {
+		return RuleRecord{}, errors.New("rule id may hold only letters, digits, '.', '_' and '-', start with a letter or digit, and be at most 100 characters; leave it out to get one")
 	}
 	if r.Kind == "" {
 		r.Kind = "regex"

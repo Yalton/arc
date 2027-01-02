@@ -31,6 +31,9 @@ func (p *progress) printf(format string, args ...any) {
 	fmt.Fprintf(p.ctx.Progress, "arc gate: "+format+"\n", args...)
 }
 
+// notice passes on what an analyzer could not measure.
+func (p *progress) notice(msg string) { p.printf("%s", msg) }
+
 // run runs one check, reporting it when it is slow (or always with
 // Verbose), and gives up when deadline (if set) passes first.
 func (p *progress) run(c Check, deadline time.Time) ([]Finding, error) {

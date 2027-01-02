@@ -40,6 +40,9 @@ func runSync(out *output, args []string) int {
 	*push = *push && strings.TrimSpace(*serverURL) != ""
 	if *stage {
 		if !*push {
+			if !*quiet {
+				fmt.Fprintln(out.stderr, "sync: --stage only pushes to an arc server and none is configured; nothing done")
+			}
 			return exitOK
 		}
 		*writeFile = false

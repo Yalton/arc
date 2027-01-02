@@ -70,6 +70,22 @@ func TestServer_AdminVsAgentAuthAndSignedPolicy(t *testing.T) {
 	_ = json.NewDecoder(r.Body).Decode(&created)
 	r.Body.Close()
 
+	// A client may choose an id, but not one that carries markup or a path.
+	for id, want := range map[string]int{
+		"no-print_2.1":  http.StatusCreated,
+		"x')+alert('1":  http.StatusBadRequest,
+		"<b>x</b>":      http.StatusBadRequest,
+		"../approve":    http.StatusBadRequest,
+		"-starts-wrong": http.StatusBadRequest,
+	} {
+		body, _ := json.Marshal(RuleRecord{ID: id, Title: "t", Pattern: "p"})
+		resp := doReq(http.MethodPost, "/api/v1/rules/propose", "agent-secret", string(body))
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("propose id %q: status=%d, want %d", id, resp.StatusCode, want)
+		}
+	}
+
 	// 3. Agent token MUST get 403 Forbidden on ALL admin mutations!
 	for _, tc := range []struct{ method, path, body string }{
 		{http.MethodPut, "/api/v1/repos/sundering/rules/cycles", `{"mode":"off"}`},

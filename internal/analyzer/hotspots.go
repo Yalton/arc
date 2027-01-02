@@ -33,7 +33,10 @@ func (hotspotsAnalyzer) Run(in Input) ([]Finding, error) {
 	if in.Root == "" {
 		return nil, nil
 	}
-	churn := gitChurn30d(in.Root)
+	churn, err := gitChurn30d(in.Root)
+	if err != nil && in.Notice != nil {
+		in.Notice("hotspots: " + err.Error() + "; churn hotspots were not checked")
+	}
 	if len(churn) == 0 {
 		return nil, nil
 	}
@@ -88,14 +91,22 @@ func (hotspotsAnalyzer) Run(in Input) ([]Finding, error) {
 	return out, nil
 }
 
-func gitChurn30d(root string) map[string]int {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+// churnTimeout bounds the history read; a loaded machine can take longer.
+var churnTimeout = 3 * time.Second
+
+// gitChurn30d counts the commits of the last 30 days per file. Only running
+// out of time is an error: a folder without git or commits has no churn.
+func gitChurn30d(root string) (map[string]int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), churnTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "log", "--since=30 days ago", "--name-only", "--pretty=format:")
 	cmd.Dir = root
 	raw, err := cmd.Output()
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("git log took longer than %s", churnTimeout)
+	}
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	counts := map[string]int{}
 	for _, line := range strings.Split(string(raw), "\n") {
@@ -104,5 +115,5 @@ func gitChurn30d(root string) map[string]int {
 			counts[f]++
 		}
 	}
-	return counts
+	return counts, nil
 }

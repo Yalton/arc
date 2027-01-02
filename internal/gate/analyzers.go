@@ -56,6 +56,7 @@ func checkAnalyzers(ctx *Context) ([]Finding, error) {
 		Files:        ctx.Files,
 		ChangedFiles: changed,
 		ReadFile:     ctx.ReadFile,
+		Notice:       newProgress(ctx).notice,
 	}, overrides, nil)
 	if err != nil {
 		return nil, err

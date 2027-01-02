@@ -194,9 +194,10 @@ func Build(o Options) (*Report, error) {
 	rep.addSizes(o)
 	rep.noteGenerated()
 	if fs, err := analyzer.Default.RunAll(analyzer.Input{
-		Root:  o.Root,
-		Reg:   o.Reg,
-		Files: o.Files,
+		Root:   o.Root,
+		Reg:    o.Reg,
+		Files:  o.Files,
+		Notice: func(msg string) { rep.Notices = append(rep.Notices, msg) },
 	}, o.AnalyzerOverrides, nil); err == nil && fs != nil {
 		rep.ArchitectureFindings = fs
 	}

@@ -20,27 +20,29 @@ import (
 // its block already differs from the staged one (a render of unstaged
 // registry edits). Files that are untracked or have no markers are not
 // arc's and are left alone. An unreadable staged registry is an error;
-// an invalid one is left to the gate's registry check.
-func RefreshStaged(root string) ([]string, error) {
+// an invalid one is left to the gate's registry check. The second result
+// says, one line each, what was left old and why (arc-i29).
+func RefreshStaged(root string) (changed, notes []string, err error) {
 	idx := gitx.NewIndexReader(root)
 	defer idx.Close()
 	data, ok, err := idx.File(registry.Path)
 	if err != nil || !ok {
-		return nil, err
+		return nil, nil, err
 	}
 	reg, err := registry.Parse(data)
 	if err != nil {
-		return nil, fmt.Errorf("staged %s: %w", registry.Path, err)
+		return nil, nil, fmt.Errorf("staged %s: %w", registry.Path, err)
 	}
 	files, err := gitx.TrackedFiles(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if len(reg.Validate(files)) > 0 {
-		return nil, nil // the gate refuses this commit; do not publish the mistake
+	// Do not publish a mistake. The gate judges the working tree, untracked
+	// files included, so it may still pass this commit: say what was skipped.
+	if errs := reg.Validate(files); len(errs) > 0 {
+		return nil, []string{fmt.Sprintf("generated files not refreshed: the staged registry does not match the tracked files: %v", errs[0])}, nil
 	}
 
-	var changed []string
 	refresh := func(path, doc, old, block string) error {
 		if old == "" || old == block {
 			return nil
@@ -50,32 +52,38 @@ func RefreshStaged(root string) ([]string, error) {
 		}
 		changed = append(changed, path)
 		work, ok, err := imports.WorkingTree(root)(path)
-		if err != nil || !ok || !strings.Contains(string(work), old) {
+		if err != nil || !ok {
 			return err
+		}
+		if !strings.Contains(string(work), old) {
+			if !strings.Contains(string(work), block) {
+				notes = append(notes, path+": the working copy keeps its own generated block, which differs from the committed one; 'arc render' and 'arc sync' rewrite it")
+			}
+			return nil
 		}
 		return os.WriteFile(filepath.Join(root, filepath.FromSlash(path)), []byte(strings.Replace(string(work), old, block, 1)), 0o644)
 	}
 
 	doc, _, err := idx.File(registry.ArchitectureFile)
 	if err != nil {
-		return nil, err
+		return nil, notes, err
 	}
 	old := between(string(doc), registry.BeginMarker, registry.EndMarker)
 	block := registry.BeginMarker + "\n" + reg.RenderArchitecture() + registry.EndMarker
 	if err := refresh(registry.ArchitectureFile, string(doc), old, block); err != nil {
-		return changed, err
+		return changed, notes, err
 	}
 
 	res, src := resolveLikeC4(root, reg, files, idx.File)
 	if res.Kind != ResolveMarked {
-		return changed, nil
+		return changed, notes, nil
 	}
 	g, err := importGraph(root, reg, files, idx.File)
 	if err != nil {
-		return changed, err
+		return changed, notes, err
 	}
 	err = refresh(res.Path, src, ExtractGeneratedLikeC4(src), RenderLikeC4(reg, g))
-	return changed, err
+	return changed, notes, err
 }
 
 // between returns the text of doc from begin through end, "" without both.

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Yalton/arc/internal/gitx"
+	_ "github.com/Yalton/arc/internal/gitx/gittest"
 	"github.com/Yalton/arc/internal/registry"
 )
 

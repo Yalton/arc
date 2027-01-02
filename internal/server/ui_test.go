@@ -119,8 +119,14 @@ func TestUIStoredValuesNeverRunAsScript(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("UpsertRepo: %v", err)
 	}
-	if _, err := store.ProposeRule(RuleRecord{ID: hostileRuleID, Title: "Demo rule", Pattern: "x", Message: "demo"}); err != nil {
+	rule, err := store.ProposeRule(RuleRecord{Title: "Demo rule", Pattern: "x", Message: "demo"})
+	if err != nil {
 		t.Fatalf("ProposeRule: %v", err)
+	}
+	// The store refuses such an id now (arc-8il); a row from before must
+	// still be harmless on the page.
+	if _, err := store.db.Exec("UPDATE rules SET id = ? WHERE id = ?", hostileRuleID, rule.ID); err != nil {
+		t.Fatalf("plant hostile rule id: %v", err)
 	}
 
 	page := bytes.Replace(uiHTML, []byte("</body>"), []byte(uiDriver+"</body>"), 1)
