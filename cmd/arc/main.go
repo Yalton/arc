@@ -115,29 +115,7 @@ func resolveVersion(stamped string, info *debug.BuildInfo, ok bool) string {
 	if ok && info != nil && info.Main.Version != "" && info.Main.Version != "(devel)" {
 		return info.Main.Version
 	}
-	if ok && info != nil {
-		return "dev" + sourceRevision(info)
-	}
 	return "dev"
-}
-
-// sourceRevision names the commit a source build was made from
-// ("+<12 characters>", "-dirty" with uncommitted changes), "" when the build
-// recorded none (arc-c7k).
-func sourceRevision(info *debug.BuildInfo) string {
-	var rev, dirty string
-	for _, s := range info.Settings {
-		switch {
-		case s.Key == "vcs.revision":
-			rev = s.Value[:min(12, len(s.Value))]
-		case s.Key == "vcs.modified" && s.Value == "true":
-			dirty = "-dirty"
-		}
-	}
-	if rev == "" {
-		return ""
-	}
-	return "+" + rev + dirty
 }
 
 func usage() string {

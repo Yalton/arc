@@ -26,44 +26,32 @@ func (unusedPkgsAnalyzer) Meta() Meta {
 }
 
 var (
-	goModReqRe = regexp.MustCompile(`(?m)^[ \t]+([A-Za-z0-9._/-]+)[ \t]+v[0-9]`)
-	pyDepRe    = regexp.MustCompile(`"([A-Za-z0-9._-]+)(?:[<>=!~;\[]|")`)
+	goModReqRe  = regexp.MustCompile(`(?m)^[ \t]+([A-Za-z0-9._/-]+)[ \t]+v[0-9]`)
+	csprojPkgRe = regexp.MustCompile(`<PackageReference\s+Include="([^"]+)"`)
+	pyDepRe     = regexp.MustCompile(`"([A-Za-z0-9._-]+)(?:[<>=!~;\[]|")`)
 )
 
 func (unusedPkgsAnalyzer) Run(in Input) ([]Finding, error) {
 	declared := collectDeclaredDeps(in.Root)
-	nuget, usings := nugetDeps(in.Root, in.Files)
-	for dep, project := range nuget {
-		if _, ok := declared[dep]; !ok {
-			declared[dep] = project
-		}
-	}
 	if len(declared) == 0 {
 		return nil, nil
 	}
 
 	// Build a single lowercase corpus of all code file contents for fast O(n) check.
-	// .NET code also gets its own, for the looser match of NuGet names.
-	var corpus, dotnet strings.Builder
+	var corpus strings.Builder
 	jsx := false
 	for _, f := range in.Files {
-		isDotnet := len(nuget) > 0 && isDotnetCode(f)
-		if !isCodeFile(f) && !isDotnet {
+		if !isCodeFile(f) {
 			continue
 		}
-		data, ok := readFile(in, f)
-		if !ok {
-			continue
-		}
-		low := strings.ToLower(string(data))
-		if isDotnet {
-			dotnet.WriteString(low + "\n")
-		}
-		corpus.WriteString(low + "\n")
 		ext := strings.ToLower(filepath.Ext(f))
 		jsx = jsx || ext == ".jsx" || ext == ".tsx"
+		if data, ok := readFile(in, f); ok {
+			corpus.WriteString(strings.ToLower(string(data)))
+			corpus.WriteByte('\n')
+		}
 	}
-	haystack, dotnetCode := corpus.String(), dotnet.String()
+	haystack := corpus.String()
 	if haystack == "" {
 		return nil, nil
 	}
@@ -81,9 +69,6 @@ func (unusedPkgsAnalyzer) Run(in Input) ([]Finding, error) {
 		}
 		// The automatic JSX runtime needs react without an import (arc-l9m).
 		if dep == "react" && jsx {
-			return true
-		}
-		if _, ok := nuget[dep]; ok && (dotnetCode == "" || nugetUsed(dep, usings+dotnetCode)) {
 			return true
 		}
 		for _, n := range pyNeedles(dep) {
@@ -142,6 +127,17 @@ func collectDeclaredDeps(root string) map[string]string {
 	if data, err := os.ReadFile(filepath.Join(root, "pyproject.toml")); err == nil {
 		for _, name := range pyprojectDeps(string(data)) {
 			deps[name] = "pyproject.toml"
+		}
+	}
+
+	// 4. *.csproj
+	if matches, _ := filepath.Glob(filepath.Join(root, "*.csproj")); len(matches) > 0 {
+		for _, p := range matches {
+			if data, err := os.ReadFile(p); err == nil {
+				for _, m := range csprojPkgRe.FindAllStringSubmatch(string(data), -1) {
+					deps[m[1]] = filepath.Base(p)
+				}
+			}
 		}
 	}
 	return deps
