@@ -20,7 +20,8 @@ import (
 // leaks.visibility) and the class's action in the configuration (leaks.yaml,
 // or ARC_LEAKS_CONFIG). In a public repository warn_files does not soften:
 // test files block like any other, and the full messages of the commits from
-// the merge base to HEAD are scanned for the classes that opt in (messages).
+// the merge base to HEAD are scanned for the classes that opt in (messages),
+// and their author, committer and signature are judged (commits).
 // Findings name the file, line and rule, never the matched text. Unlike the
 // standards check it reads every added line: comments, docs and data files
 // leak too. With --all nothing blocks: the rule judges what a change adds, so
@@ -60,6 +61,10 @@ func checkLeaks(ctx *Context) ([]Finding, error) {
 	if s.public && ctx.Base && ctx.BaseRev != "" {
 		fs, err := s.commitMessages(prefixes)
 		if err != nil {
+			return nil, err
+		}
+		out = append(out, fs...)
+		if fs, err = s.commitPeople(); err != nil {
 			return nil, err
 		}
 		out = append(out, fs...)
