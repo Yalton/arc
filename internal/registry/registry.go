@@ -106,6 +106,14 @@ type Concept struct {
 	// cannot link them itself (AUDIT-UNTESTED-COMPONENTS). Unlike paths they
 	// grant no ownership, so several concepts may list the same files.
 	Tests []string `yaml:"tests,omitempty"`
+	// Hub marks a concept that many others import on purpose, with a non-empty
+	// written reason. AUDIT-HUBS skips its fan-in finding (fan-out is still judged).
+	Hub *string `yaml:"hub,omitempty"`
+}
+
+// IsHub reports whether the concept declares a non-empty hub exception reason.
+func (c *Concept) IsHub() bool {
+	return c != nil && c.Hub != nil && strings.TrimSpace(*c.Hub) != ""
 }
 
 // Concept kinds accepted in Concept.Kind; the empty kind is an ordinary concept.

@@ -264,3 +264,25 @@ func TestConceptTestsGlobs(t *testing.T) {
 		t.Errorf("tests glob made %s the owner of a test file", c.ID)
 	}
 }
+
+func TestConceptHubValidation(t *testing.T) {
+	r, err := Parse([]byte("version: 1\nconcepts:\n" +
+		"  - {id: api, paths: [\"internal/api/**\"], hub: \"shared server bootstrap\"}\n" +
+		"  - {id: queue, paths: [\"internal/queue/**\"], hub: \"\"}\n" +
+		"  - {id: work, paths: [\"internal/workgraph/**\"], hub: \"   \"}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.Concept("api").IsHub() {
+		t.Error("api.IsHub() = false, want true")
+	}
+	if r.Concept("queue").IsHub() || r.Concept("work").IsHub() {
+		t.Error("empty hub values should not report IsHub() = true")
+	}
+	ps := r.Validate(fixtureFiles)
+	wantProblem(t, ps, "concepts[queue].hub: hub reason must not be empty")
+	wantProblem(t, ps, "concepts[work].hub: hub reason must not be empty")
+	if len(ps) != 2 {
+		t.Fatalf("problems = %v, want 2", ps)
+	}
+}

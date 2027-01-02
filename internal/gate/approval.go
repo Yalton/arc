@@ -120,6 +120,9 @@ func (a *approval) concepts(base, head *registry.Registry) {
 		if f, n := widened(a.files, old.Paths, c.Paths); f != "" {
 			a.add("concepts["+c.ID+"].paths", "concept %s paths widened to own %s%s", c.ID, f, more(n))
 		}
+		if !old.IsHub() && c.IsHub() {
+			a.add("concepts["+c.ID+"].hub", "concept %s marked as a hub (skips AUDIT-HUBS fan-in)", c.ID)
+		}
 	}
 	for _, old := range base.Concepts {
 		c := head.Concept(old.ID)

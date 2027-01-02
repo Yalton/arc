@@ -264,3 +264,20 @@ func TestApprovalIgnoreDefaultsWidens(t *testing.T) {
 		t.Fatalf("got %v", fs)
 	}
 }
+
+func TestApprovalConceptHubRequiresApproval(t *testing.T) {
+	head := strings.Replace(approvalBase,
+		"  - id: store\n    paths: [\"internal/store/**\"]\n",
+		"  - id: store\n    paths: [\"internal/store/**\"]\n    hub: \"shared persistence layer\"\n", 1)
+	fs := approveFrom(t, approvalBase, head, false)
+	if len(fs) != 1 || fs[0].Entry != "concepts[store].hub" || !strings.Contains(fs[0].Message, "arch-approved") {
+		t.Fatalf("adding hub: got %+v, want concepts[store].hub approval finding", fs)
+	}
+	if fs := approveFrom(t, approvalBase, head, true); len(fs) != 1 || fs[0].Severity != Info {
+		t.Fatalf("with ARC_APPROVED=1: got %+v", fs)
+	}
+	// Removing hub tightens the check and needs no approval.
+	if fs := approveFrom(t, head, approvalBase, false); len(fs) != 0 {
+		t.Fatalf("removing hub should need no approval, got %+v", fs)
+	}
+}

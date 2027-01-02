@@ -284,6 +284,9 @@ func (v *validator) runtimeLinks() {
 		default:
 			v.add(entry+".kind", "unknown kind %q (want %s, %s or %s)", c.Kind, KindEntrypoint, KindData, KindDeploy)
 		}
+		if c.Hub != nil && strings.TrimSpace(*c.Hub) == "" {
+			v.add(entry+".hub", "hub reason must not be empty")
+		}
 		seen := map[string]bool{}
 		for i, t := range c.TalksTo {
 			e := fmt.Sprintf("%s.talks_to[%d]", entry, i)
