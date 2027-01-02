@@ -28,7 +28,7 @@ type Options struct {
 
 	CI string // "github" or "gitea" ("none" or ""): write a CI workflow running arc gate (ci.go)
 	// CIRunner is the gate job's runs-on label; "" uses the provider
-	// default (ubuntu-latest on github, gate on gitea).
+	// default (ubuntu-latest).
 	CIRunner string
 	// CIDetected marks CI as chosen by detection rather than requested: an
 	// existing workflow arc does not manage is then a notice, not an error.

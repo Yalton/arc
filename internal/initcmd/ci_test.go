@@ -176,7 +176,7 @@ func TestCIWorkflowApproval(t *testing.T) {
 				} `yaml:"steps"`
 			} `yaml:"jobs"`
 		}
-		text := fmt.Sprintf(ciWorkflow, provider, ciModule, "v1.2.3", ciRunners[provider])
+		text := fmt.Sprintf(ciWorkflow, provider, ciModule, "v1.2.3", ciRunner)
 		if err := yaml.Unmarshal([]byte(text), &wf); err != nil {
 			t.Fatalf("%s: %v", provider, err)
 		}
@@ -253,14 +253,14 @@ func TestCIGiteaUsesDirectoryTheHostReads(t *testing.T) {
 func TestCIRunnerOverride(t *testing.T) {
 	pinVersion(t, "v1.2.3")
 	root := newRepo(t, "main.go")
-	if _, err := Run(root, Options{CI: "gitea", CIRunner: "ubuntu-latest"}); err != nil {
+	if _, err := Run(root, Options{CI: "gitea", CIRunner: "light"}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(root, ".gitea", "workflows", "arc.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(got), "    runs-on: ubuntu-latest\n") || strings.Contains(string(got), "runs-on: gate") {
+	if !strings.Contains(string(got), "    runs-on: light\n") || strings.Contains(string(got), "ubuntu-latest") {
 		t.Errorf("runner not overridden:\n%s", got)
 	}
 }

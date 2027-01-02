@@ -51,6 +51,7 @@ concepts:
     aliases: [command, flag, output, exit code]
     env:
       - PATH # arc init searches it for harness CLIs to detect (internal/initcmd/detect.go)
+      - ARC_CI_RUNNER # runs-on label of the workflow 'arc init --ci gitea' writes, where the host has a runner for light checks (cmd/arc/init.go)
       - ARC_APPROVED # set to 1 by CI from the arch-approved PR label; gate's approval check passes (internal/gate/approval.go)
     reason: One place for argument parsing and output so behaviour stays testable in internal packages.
     rules:

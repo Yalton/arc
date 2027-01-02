@@ -378,9 +378,11 @@ without arc's marker is left alone with a notice instead of failing init.
 `.gitea/workflows` and `.github/workflows` (Forgejo, and Gitea for the last
 two, runs only the first that exists), else `.gitea/workflows/arc.yml`. An
 arc-managed `gitea` workflow left in a directory the host now skips is
-removed. The gate job runs on `ubuntu-latest` for `github` and on the
-label `gate` for `gitea` (a fast-lane runner, so the gate does not queue
-behind long test jobs; arc-0s6); `--ci-runner LABEL` sets another label.
+removed. The gate job runs on `ubuntu-latest`, within 15 minutes;
+`--ci-runner LABEL` sets another label, such as that of a runner for light
+checks, so the gate does not queue behind long test jobs (arc-0s6). For
+`gitea`, `ARC_CI_RUNNER` (environment or `~/.config/arc/tokens.env`) sets it
+for every repository of a machine.
 The workflow runs `arc gate --base
 origin/<target>` on pull requests (with `ARC_APPROVED` from the
 `arch-approved` label, rerun on label changes; see `approval`), checking out with full history.

@@ -12,7 +12,7 @@ on:
 
 jobs:
   gate:
-    runs-on: gate
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
